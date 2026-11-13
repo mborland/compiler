@@ -85,7 +85,7 @@ and the register marks that audit "non-Mythos". SEC-4 must run on Mythos.
 | Audit | When | Scope |
 | --- | --- | --- |
 | SEC-1 Baseline | At the start of M6.1a, on a snapshot of the rebased tree (after M6.R); triaged in M6.1b | The whole surface: the reader and validator; the C API (lifetime, dlclose); crash recovery (decision 15: audit it, do not change it); file I/O and environment hooks; trusted facts; the FE writer on untrusted source (count truncation, recursion); `util/eccp.sh` and `cpfe-cir-2p`; the gate tooling on clang4; the supply chain |
-| SEC-2 Semantics | At the start of M6.4a | The builtins and facts of M6.2 and M6.3 (`llvm.is.constant`, `llvm.objectsize`, memory orders, `__builtin_clear_padding`); the M6.1b fixes; the fuzzer's findings |
+| SEC-2 Semantics | At the start of M6.4a | The builtins and facts of M6.2 and M6.3 (`llvm.is.constant`, `llvm.objectsize`, memory orders, `__builtin_clear_padding`); the M6.1c reader and validator changes (M6.1b's are reviewed in M6.1c, `delta-m61b`); the fuzzer's findings |
 | SEC-3 Format | At the start of M6.11 | The reader delta of ECIL 1.4 (builtins, atomics, must-understand facts, the C gaps, debug supp keys); the M6.10 validator; the M6.4b hardening output; DWARF privacy (paths, prefix maps) |
 | SEC-4 Release | M6.12; it blocks the M6 gate | Everything since SEC-1; the security claims in the docs; the supply chain again |
 
@@ -140,12 +140,12 @@ cir-review). They are input for SEC-1, not findings.
 
 SEC-1 ran on Mythos (`claude-mythos-5-1`) on 2026-11-08 against the M6.R
 tree (`70b1a2e326`); its line numbers are those of the audited tree. Its
-report is `.tmp/m6/s3/inputs/sec-1.md` in the `cir` checkout, beside the
-probe reproducers for P-1, P-2 and P-4; its proof-of-concept runs (clang4
+report is `.tmp/m6/s4/inputs/sec-1.md` in the `cir` checkout (carried
+from session to session), beside the probe reproducers for P-1, P-2 and
+P-4; its proof-of-concept runs (clang4
 `~/cir-sec-scratch/sec1`, runs 1 to 4) became tests in M6.1b, and the
 scratch was pruned after it. `P-n` are findings of the M6.1a feature
-probes. "Proposed" dispositions are triaged in M6.1b
-(`plans/M6.1b-sec1-triage-housekeeping-fuzzing.md`). The user accepted the
+probes. The proposed dispositions were triaged in M6.1b. The user accepted the
 medium dispositions on 2026-11-12 (project.md decision 59). From M6.1b the
 auditor runs on `claude-mythos-5-2`.
 
@@ -157,9 +157,12 @@ numbers are those of `40c1a4a04a`, and its sandbox runs 1 to 3 (clang4
 `~/cir-sec-scratch/delta-m61a/work`) were pruned after M6.1b; the inputs
 that matter are tests or are quoted in the rows.
 
-The reader and validator changes of M6.1b (`ecil_format.md` §13.1, the
-vtable-slot budget, the decision-12 check at `finish`) are reviewed by
-SEC-2 at M6.4a.
+The reader, validator and emitter changes of M6.1b (`ecil_format.md`
+§13.1, the vtable-slot budget, the decision-12 check at `finish`) get the
+delta review `delta-m61b` in M6.1c (standing trigger; user, 2026-11-13;
+project.md decision 61); its findings will be the `SEC-D2-k` rows. The
+reader and validator changes of M6.1c itself (the `FBITS` length rule,
+the default `max_depth`) are reviewed by SEC-2 at M6.4a.
 
 | Id | Severity | CWE | Area | Summary | Status | Fixed in | Test |
 | --- | --- | --- | --- | --- | --- | --- | --- |

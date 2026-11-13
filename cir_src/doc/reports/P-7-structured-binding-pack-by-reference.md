@@ -112,8 +112,8 @@ What was and was not checked:
   a `-negative` file only if a diagnostic is involved (none is here).
 - The fix is ungated front-end code, so on `cir` it changes the reference
   configurations too: the CIR gate then needs the `shared-src` area and
-  entries in `tests/.edgy/filters/cir-identity-allowed.txt`
-  (`plans/M6.1b-sec1-triage-housekeeping-fuzzing.md`, Phase 0 step 2).
+  entries in `tests/.edgy/filters/cir-identity-allowed.txt`, or a re-cut
+  identity baseline (M6.1b re-cut it as `identity-m61b`).
 - After the cherry-pick onto `cir`: add a by-reference case to
   `tests/tests/cir/features/cxx/cxx26-structured-binding-packs.sft.cpp`,
   set the row `cxx26.structured_binding_packs` to `yes`, and close P-7 in

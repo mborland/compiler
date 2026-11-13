@@ -152,7 +152,7 @@ state, decisions and process are in `project.md`.
   test the rows name and then `make_support.py --check --gate SUPPORT_GATE` (`edg-cir-gate-evidence`; bump `SUPPORT_GATE` at
   each gate). Render and check by hand: `python3 cir_src/doc/support/make_support.py` then
   `PYTHONPATH=dev_tools/pylibs python3 cir_src/doc/support/make_support.py --check --gate M6.x`.
-- Prune: `edg-cir-checkpoint --prune N | --prune-only | --prune-evidence`; it keeps trees with a KEEP file, entries under 6 h, and `PROTECTED_TREES` (`day-base`, `m5-int`); the default tree is `m6r-int`. A protected tree (or one with a KEEP file) is refused (exit 2) before any sync or
+- Prune: `edg-cir-checkpoint --prune N | --prune-only | --prune-evidence`; it keeps trees with a KEEP file, entries under 6 h, and `PROTECTED_TREES` (`day-base`); the default tree is `m6r-int`. A protected tree (or one with a KEEP file) is refused (exit 2) before any sync or
   `build/cir*` wipe: run it as it is with `--no-sync --incremental`, or override with `--allow-protected`
   (`--prune-only` is exempt; `--check-baselines` needs `--no-sync`).
 
@@ -172,19 +172,19 @@ state, decisions and process are in `project.md`.
 
 ## 2. Lean gates: area → steps
 
-Read from `AREA_STEPS` in `edg-cir-gate-evidence` (about line 392); `build` is added to every area except `tooling`.
+Read from `AREA_STEPS` in `edg-cir-gate-evidence` (about line 455); `build` is added to every area except `tooling`.
 
 | Area | Steps added |
 | --- | --- |
-| writer | cir-suite corpus cpp-corpus asm-diff cpp-asm-diff modes cpp-modes poison opt-corpus writer-stress cpp-writer-stress symbols mixed-tu |
-| library | ctest cir-suite corpus cpp-corpus asm-diff cpp-asm-diff opt-corpus modes cpp-modes |
+| writer | cir-suite corpus cpp-corpus asm-diff cpp-asm-diff modes cpp-modes poison opt-corpus writer-stress cpp-writer-stress symbols mixed-tu support-sweep |
+| library | ctest cir-suite corpus cpp-corpus asm-diff cpp-asm-diff opt-corpus modes cpp-modes support-sweep |
 | fe-options / linkage | release-smoke / symbols mixed-tu |
-| eccp | cir-suite corpus cpp-corpus opt-corpus mixed-tu |
+| eccp / support | cir-suite corpus cpp-corpus opt-corpus mixed-tu support-sweep / support-sweep |
 | tests / tests-triage / tests-crashes | cir-suite corpus cpp-corpus / opt-corpus / crash-sweep |
 | tests-smoke / tests-reference | smoke cpp-smoke opt-corpus release-smoke / day day32 |
 | tooling / pylibs / twop | tools-test / smoke day day32 / smoke cpp-smoke modes cpp-modes |
 | goldens / summary | cir-suite / smoke cpp-smoke cir-suite corpus cpp-corpus |
-| toolchain | ctest smoke cpp-smoke cir-suite corpus cpp-corpus opt-corpus asm-diff cpp-asm-diff mixed-tu symbols eh-probes m4-stress cpp-stress crash-sweep perf rss stress release-smoke (TOOLCHAIN_SKIPS for the rest) |
+| toolchain | ctest smoke cpp-smoke cir-suite corpus cpp-corpus opt-corpus asm-diff cpp-asm-diff mixed-tu symbols eh-probes m4-stress cpp-stress crash-sweep perf rss stress release-smoke support-sweep (TOOLCHAIN_SKIPS for the rest) |
 | shared-src | identity isolation day day32 |
 | lazy / chunk / names / attr / crashes | lazy-identity / chunk-identity chunk-rss slow-below-threshold / names-check / attr-diff codequality / crash-sweep |
 | speed / perf | perf rss stress cpp-stress m4-stress crash-sweep / perf |

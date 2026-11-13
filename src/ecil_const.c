@@ -76,6 +76,24 @@ STATIC_THREAD size_t
 STATIC_THREAD size_t
                 level_stack_capacity;
 
+static uint64_t nonzero_leaves = 0;
+/* The leaves that may be non-zero emitted so far by the constant being built
+   (an array level compares it with its value at C_AGG_BEGIN). */
+
+static a_boolean leaf_may_be_nonzero(a_constant_ptr c)
+/*
+Return FALSE only for an integer constant that is zero and for a dynamic
+element (static storage is zero before its dynamic initialization).
+*/
+{
+  a_boolean  ovflo = FALSE;
+
+  return !((c->kind == (a_constant_repr_kind)ck_integer &&
+            unsigned_value_of_integer_constant(c, &ovflo) == 0 && !ovflo) ||
+           c->kind == (a_constant_repr_kind)ck_dynamic_init);
+}  /* leaf_may_be_nonzero */
+
+
 void ecil_const_reset(void)
 /*
 Release the writer's constant-building storage at the end of a compilation.
@@ -549,6 +567,10 @@ Start walking the entries of an aggregate (see ecil_write.h).
   level->partial_count = 0;
   level->partial_type = NULL;
   level->entry_count = 1;
+  level->max_end = 0;
+  level->cur_entry_end = 0;
+  level->nz_end = 0;
+  level->nz_start = nonzero_leaves;
   level->entry_is_char = FALSE;
   for (s = 0; s < num_sources - 1 &&
               sources[s]->kind != (a_constant_repr_kind)ck_aggregate; s++) {
@@ -869,14 +891,16 @@ Append a floating constant as an f32, f64 or FBITS operand.  Return FALSE
 }  /* arg_float_value */
 
 
-static void emit_string_bytes(an_ecil_frame *frame,
-                              a_constant_ptr c,
-                              uint32_t       type_gid)
+static a_boolean emit_string_bytes(an_ecil_frame *frame,
+                                   a_constant_ptr c,
+                                   uint32_t       type_gid)
 /*
 C_STRING for an array initializer: the bytes of the string, cut to the
-array's size (the consumer zero-pads any tail).
+array's size (the consumer zero-pads any tail).  Return FALSE, having
+noted why and sent nothing, for a string whose zero tail is too long.
 */
 {
+  a_boolean         ok = TRUE;
   an_ecil_gid_info  *info = ecil_gid_info(type_gid);
   uint64_t          length = (uint64_t)c->variant.string.length;
 
@@ -884,10 +908,31 @@ array's size (the consumer zero-pads any tail).
       length > info->size) {
     length = info->size;
   }  /* if */
-  ecil_rec_begin(frame, eop_c_string);
-  ecil_arg_uint(frame, type_gid);
-  ecil_arg_bin(frame, c->variant.string.value, (size_t)length);
-  ecil_rec_end(frame);
+  if (info->kind == egk_array && info->count > 0x7FFFFFFFu) {
+    /* The library cannot hold the trailing zeros of an array of more than
+       2^31 elements after a non-zero element. */
+    uint64_t  step = ecil_gid_info(info->ref)->size;
+    uint64_t  last = 0;
+    uint64_t  i;
+
+    for (i = 0; i < length; i++) {
+      if (c->variant.string.value[i] != 0) {
+        last = i / (step != 0 ? step : 1) + 1;
+      }  /* if */
+    }  /* for */
+    if (last != 0 && info->count - last > 0x7FFFFFFFu) {
+      ok = FALSE;
+      ecil_note_unsupported("a string constant for an array of more than "
+                            "2^31 elements");
+    }  /* if */
+  }  /* if */
+  if (ok) {
+    ecil_rec_begin(frame, eop_c_string);
+    ecil_arg_uint(frame, type_gid);
+    ecil_arg_bin(frame, c->variant.string.value, (size_t)length);
+    ecil_rec_end(frame);
+  }  /* if */
+  return ok;
 }  /* emit_string_bytes */
 
 
@@ -926,6 +971,12 @@ is the one the record names, whatever t is.
     } else {
       ecil_rec2(frame, is_initializer ? eop_c_ptr : eop_const_ptr, t, value);
     }  /* if */
+  } else if (kind == egk_opaque) {
+    /* An integer constant of a _BitInt type: ECIL has no integer value of
+       an opaque type. */
+    ok = FALSE;
+    ecil_note_unsupported("an integer constant of a bit-precise integer "
+                          "type");
   } else {
     ecil_rec_begin(frame, is_initializer ? eop_c_int : eop_const_int);
     ecil_arg_uint(frame, t);
@@ -1146,6 +1197,7 @@ char[5]).
   a_boolean ok = TRUE;
   uint32_t  t = ecil_type_id(frame, c->type);
 
+  if (leaf_may_be_nonzero(c)) nonzero_leaves++;
   if (t == 0) {
     ok = FALSE;
   } else {
@@ -1166,9 +1218,9 @@ char[5]).
         }  /* if */
         break;
       case ck_string:
-        emit_string_bytes(frame, c, (target != 0 &&
-                                     ecil_gid_info(target)->kind ==
-                                                      egk_array) ? target : t);
+        ok = emit_string_bytes(frame, c, (target != 0 &&
+                                          ecil_gid_info(target)->kind ==
+                                                    egk_array) ? target : t);
         break;
       case ck_address:
         { a_boolean is_function;
@@ -1279,18 +1331,19 @@ NULL if memory ran out).
 }  /* push_level */
 
 
-uint32_t ecil_member_type_gid(an_ecil_frame *frame, an_init_level *level,
-                              uint64_t index)
+a_type_ptr ecil_member_type(an_ecil_frame *frame, an_init_level *level,
+                            uint64_t index)
 /*
-The G-id of the type of member or element index of the aggregate of level.
+The type of member or element index of the aggregate of level (NULL if there
+is none).
 The members of a record are put in an array on first use, so that entries in
 any order (designators) cost one step each.
 */
 {
-  uint32_t  gid = 0;
+  a_type_ptr  result = NULL;
 
   if (level->is_array) {
-    gid = ecil_type_id(frame, level->type->variant.array.element_type);
+    result = level->type->variant.array.element_type;
   } else if (index < level->lead) {
     /* An entry of a base class. */
     a_base_class_ptr  base = NULL;
@@ -1305,7 +1358,7 @@ any order (designators) cost one step each.
         }  /* if */
       }  /* for */
     }  /* if */
-    if (base != NULL) gid = ecil_type_id(frame, base->type);
+    if (base != NULL) result = base->type;
   } else {
     a_field_ptr  field = NULL;
 
@@ -1338,9 +1391,21 @@ any order (designators) cost one step each.
         index--;
       }  /* while */
     }  /* if */
-    if (field != NULL) gid = ecil_type_id(frame, field->type);
+    if (field != NULL) result = field->type;
   }  /* if */
-  return gid;
+  return result;
+}  /* ecil_member_type */
+
+
+uint32_t ecil_member_type_gid(an_ecil_frame *frame, an_init_level *level,
+                              uint64_t index)
+/*
+The G-id of the type of member or element index of the aggregate of level.
+*/
+{
+  a_type_ptr  type = ecil_member_type(frame, level, index);
+
+  return type != NULL ? ecil_type_id(frame, type) : 0;
 }  /* ecil_member_type_gid */
 
 
@@ -1412,6 +1477,7 @@ emitted nothing and noted why, if it cannot be expressed.
   scratch->size = 0;
   scratch->failed = FALSE;
   frame->current = scratch;
+  nonzero_leaves = 0;
   if (constant->kind == (a_constant_repr_kind)ck_aggregate) {
     ok = begin_aggregate(frame, constant, sources, num_sources, FALSE);
     while (ok && level_stack_size > base) {
@@ -1420,10 +1486,46 @@ emitted nothing and noted why, if it cannot be expressed.
       a_constant_ptr  value = NULL;
 
       if (!ecil_init_level_next(level, &index, &value)) {
+        if (level->is_array) {
+          /* The library materializes the listed elements of an array, and
+             all of them if the element has a pointer to a data member (its
+             null is not zero bytes). */
+          a_type_ptr  at = level->type;
+          uint64_t    count = (uint64_t)at->variant.array.variant.
+                                                           number_of_elements;
+          a_boolean   dmp = ecil_type_has_dmp(at->variant.array.element_type);
+
+          if (!ecil_charge_expansion(dmp && count > level->max_end ?
+                                     count : level->max_end)) {
+            ok = FALSE;
+          } else if (nonzero_leaves > level->nz_start &&
+                     count > level->nz_end &&
+                     count - level->nz_end > 0x7FFFFFFFu) {
+            /* The library keeps the trailing zeros of an array constant in
+               an int. */
+            ecil_note_unsupported("an array constant of more than 2^31 "
+                                  "elements that is not all zero");
+            ok = FALSE;
+          }  /* if */
+        }  /* if */
+        a_boolean  has_nonzero = nonzero_leaves > level->nz_start;
+
         ecil_rec0(frame, eop_c_agg_end);
         ecil_init_level_end(level);
         level_stack_size--;
+        if (has_nonzero && level_stack_size > base) {
+          /* The entry of the enclosing array that this aggregate is. */
+          an_init_level  *parent = &level_stack[level_stack_size - 1];
+
+          if (parent->nz_end < parent->cur_entry_end) {
+            parent->nz_end = parent->cur_entry_end;
+          }  /* if */
+        }  /* if */
       } else if (level->entry_is_char) {
+        if (level->max_end < index + 1) level->max_end = index + 1;
+        level->cur_entry_end = index + 1;
+        level->nz_end = index + 1;
+        nonzero_leaves++;
         ecil_rec1(frame, eop_c_sel, index + level->vptr_shift);
         ecil_emit_string_char(frame, level, value, index);
       } else if (value->kind == (a_constant_repr_kind)ck_init_repeat) {
@@ -1440,6 +1542,10 @@ emitted nothing and noted why, if it cannot be expressed.
                                 "multi-dimensional array");
           ok = FALSE;
         } else {
+          if (level->max_end < index + level->entry_count) {
+            level->max_end = index + level->entry_count;
+          }  /* if */
+          level->cur_entry_end = index + level->entry_count;
           ecil_rec2(frame, eop_c_repeat, index + level->vptr_shift,
                     level->entry_count);
         }  /* if */
@@ -1448,20 +1554,34 @@ emitted nothing and noted why, if it cannot be expressed.
         } else if (repeated->kind == (a_constant_repr_kind)ck_aggregate) {
           ok = begin_aggregate(frame, repeated, NULL, 0, FALSE);
         } else {
+          uint64_t  before = nonzero_leaves;
+
           ok = emit_leaf(frame, repeated,
                          ecil_member_type_gid(frame, level, index));
+          if (nonzero_leaves > before &&
+              level->nz_end < level->cur_entry_end) {
+            level->nz_end = level->cur_entry_end;
+          }  /* if */
         }  /* if */
       } else {
         a_constant_ptr  *srcs = level->entry_sources;
         size_t          num_srcs = level->entry_num_sources;
 
+        if (level->max_end < index + 1) level->max_end = index + 1;
+        level->cur_entry_end = index + 1;
         ecil_rec1(frame, eop_c_sel, index + level->vptr_shift);
         if (value->kind == (a_constant_repr_kind)ck_aggregate) {
           ok = begin_aggregate(frame, value, srcs, num_srcs,
                                !level->is_array && index < level->lead);
         } else {
+          uint64_t  before = nonzero_leaves;
+
           ok = emit_leaf(frame, value,
                          ecil_member_type_gid(frame, level, index));
+          if (nonzero_leaves > before &&
+              level->nz_end < level->cur_entry_end) {
+            level->nz_end = level->cur_entry_end;
+          }  /* if */
         }  /* if */
       }  /* if */
     }  /* while */
@@ -1551,7 +1671,7 @@ one literal to the next.
                              ECIL_DECL_VAR_STRING_LITERAL, 0, name_sid,
                              FALSE);
           saved = ecil_frame_enter_decl(frame);
-          emit_string_bytes(frame, constant, t);
+          (void)emit_string_bytes(frame, constant, t);
           ecil_rec1(frame, eop_var_init, gid);
           ecil_frame_leave_decl(frame, saved);
         }  /* if */

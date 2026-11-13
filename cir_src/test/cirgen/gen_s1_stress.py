@@ -4,6 +4,7 @@
 # the limit: the lit test runs the code generator under `ulimit -s 256`).
 #
 #   gen_s1_stress.py wide N     one class with N virtual functions
+#   gen_s1_stress.py slots K N  a class with N functions and K derived classes
 #   gen_s1_stress.py chain N    N classes, each derived from the previous one
 #                               and overriding its virtual function, the last
 #                               one with a constructor (VPTR_INIT) and every
@@ -72,6 +73,51 @@ def wide(n):
     ids.lines.append("  END auto 0")
     return "\n".join(ids.lines) + "\n"
 
+def slots(k, n):
+    """A class W with n virtual functions and K derived classes (primary base
+    W) that add none: each of the K vtables has n components, for a few
+    dozen bytes of stream each."""
+    ids = Ids()
+    ids.lines.append("frame DECLS")
+    s_name = ids.string("W"); s_mangle = ids.string("1W"); s_x = ids.string("x")
+    rec, ptr, fn_type = ids.gid(), ids.gid(), ids.gid()
+    ids.emit("TY_VPTR 90")
+    ids.emit("TY_RECORD_DECL %d 0 %d" % (rec, s_name))
+    ids.emit("TY_RECORD_BODY %d 16 12 8 4 2" % rec)
+    ids.emit("REC_FIELD 90 0 nil nil nil 1")
+    ids.emit("REC_FIELD 1 8 nil nil %d 0" % s_x)
+    ids.emit("CLASS_MANGLE %d %d" % (rec, s_mangle))
+    ids.emit("CLASS_INFO %d 12 8 nil %d" % (rec, n))
+    ids.emit("CLASS_BASES %d []" % rec)
+    ids.emit("TY_PTR %d %d" % (ptr, rec))
+    ids.emit("TY_FUNC %d 11 0 [%d]" % (fn_type, ptr))
+    entries = []
+    for i in range(n):
+        sid = ids.string(mangled_member("W", "f%d" % i, "v"))
+        g = ids.gid()
+        ids.emit("DECL_FUNC %d %d 0 0 %d" % (g, fn_type, sid))
+        entries.append("%d, %d, 0, %d" % (g, i, i + 1))
+    ids.emit("CLASS_VFUNCS %d [%s]" % (rec, ", ".join(entries)))
+    ids.emit("CLASS_OVERRIDES %d []" % rec)
+    ids.emit("DECL_ABI_DATA %d 2 %d 0 1 nil" % (ids.gid(), rec))
+    for i in range(k):
+        dname = "D%d" % i
+        s_dn = ids.string(dname)
+        s_dm = ids.string("%d%s" % (len(dname), dname))
+        d = ids.gid()
+        ids.emit("TY_RECORD_DECL %d 0 %d" % (d, s_dn))
+        ids.emit("TY_RECORD_BODY %d 16 12 8 4 1" % d)
+        ids.emit("REC_FIELD %d 0 nil nil nil 16" % rec)
+        ids.emit("CLASS_MANGLE %d %d" % (d, s_dm))
+        ids.emit("CLASS_INFO %d 12 8 0 %d" % (d, n))
+        ids.emit("CLASS_BASES %d [0, 1]" % d)
+        ids.emit("CLASS_VFUNCS %d []" % d)
+        ids.emit("CLASS_OVERRIDES %d []" % d)
+        ids.emit("DECL_ABI_DATA %d 2 %d 0 1 nil" % (ids.gid(), d))
+    ids.lines.append("frame END")
+    ids.lines.append("  END auto 0")
+    return "\n".join(ids.lines) + "\n"
+
 def chain(n):
     ids = Ids()
     ids.lines.append("frame DECLS")
@@ -98,7 +144,7 @@ def chain(n):
         ids.emit("CLASS_BASES %d [%s]" % (rec, "" if k == 0 else "0, 1"))
         ids.emit("TY_PTR %d %d" % (ptr, rec))
         ids.emit("TY_FUNC %d 11 0 [%d]" % (fn_type, ptr))
-        ids.emit("DECL_FUNC %d %d 0 1 %d" % (fn, fn_type, s_fn))
+        ids.emit("DECL_FUNC %d %d 0 0 %d" % (fn, fn_type, s_fn))
         ids.emit("CLASS_VFUNCS %d [%d, 0, 0, 1]" % (rec, fn))
         overrides = ["%d, 0, %d, 0" % (fns[j], fn) for j in range(k)]
         ids.emit("CLASS_OVERRIDES %d [%s]" % (rec, ", ".join(overrides)))
@@ -124,4 +170,9 @@ def chain(n):
 
 if __name__ == "__main__":
     kind, n = sys.argv[1], int(sys.argv[2])
-    sys.stdout.write(wide(n) if kind == "wide" else chain(n))
+    if kind == "wide":
+        sys.stdout.write(wide(n))
+    elif kind == "slots":
+        sys.stdout.write(slots(n, int(sys.argv[3])))
+    else:
+        sys.stdout.write(chain(n))

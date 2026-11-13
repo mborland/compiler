@@ -423,6 +423,21 @@ typedef enum an_ecil_gid_kind {
 #define ECIL_GF_ABI_DONE     0x400000u
                                     /* A dynamic class whose vtable and
                                        typeinfo were decided. */
+#define ECIL_GF_DMP_CHARGED  0x10000000u
+                                    /* An array type of data member pointers
+                                       whose count was charged to the
+                                       constant budget (ecil_charge_expansion):
+                                       the definition of a variable does not
+                                       charge it again. */
+#define ECIL_GF_SLOTS_OVER   0x20000000u
+                                    /* A class whose virtual function slots
+                                       passed the slot budget
+                                       (ecil_charge_slots). */
+#define ECIL_GF_HAS_VOLATILE 0x8000000u
+                                    /* A record with a volatile-qualified
+                                       data member, base or nested member
+                                       (set for records only: an array
+                                       gid is shared by its cv variants). */
 
 /* The variant of a constructor or destructor G-id. */
 #define ECIL_VARIANT_NONE     0u
@@ -457,6 +472,10 @@ typedef struct an_ecil_gid_info {
                                      dsize). */
   uint32_t      ref;              /* Pointer: pointee; array: element;
                                      function type: return type. */
+  uint32_t      chain;            /* Pointer, array: the number of pointer
+                                     and array types chained from it (the
+                                     library bounds it: ECIL_TYPE_CHAIN_MAX
+                                     below). */
   uint64_t      count;            /* Array: elements.  Record: members. */
   unsigned int  float_format;     /* An an_ecil_float_format value. */
   void          *entity;          /* Record: its IL type; function and
@@ -480,6 +499,8 @@ typedef struct an_ecil_gid_info {
   uint32_t      aux2;
   uint32_t      nvsize;           /* A record whose CLASS_INFO was sent: its
                                      nvsize (a base ends there, spec 12.2). */
+  uint32_t      nslots;           /* ... and its nslots (the virtual function
+                                     slots of its vtable). */
 } an_ecil_gid_info;
 
 /* Why the current function or initializer cannot be expressed, or NULL.  The
@@ -1019,6 +1040,19 @@ typedef struct an_init_level {
   uint64_t      num_members;
   /* The entry last returned by ecil_init_level_next. */
   uint64_t      entry_count;
+  uint64_t      nz_start;         /* Arrays: the number of non-zero leaves
+                                     emitted when the level began. */
+  uint64_t      cur_entry_end;    /* Arrays: the end of the entry being
+                                     emitted. */
+  uint64_t      nz_end;           /* Arrays: the end of the last entry that
+                                     has a leaf that may be non-zero. */
+  uint64_t      max_end;          /* Arrays: the end (index + count) of the
+                                     furthest element listed so far (the
+                                     elements the library materializes). */
+  a_boolean     volatile_obj;     /* The object is volatile (the aggregate
+                                     or one that holds it is volatile-
+                                     qualified): its leaf stores are
+                                     volatile accesses (P-4). */
   a_boolean     entry_is_char;    /* The entry is a character of a string. */
   a_constant_ptr
                 *entry_sources;   /* NULL unless merged. */
@@ -1082,6 +1116,11 @@ extern uint32_t ecil_address_constant_gid(an_ecil_frame *frame,
                                           a_constant_ptr c,
                                           a_boolean      *is_function);
 
+extern a_type_ptr ecil_member_type(an_ecil_frame *frame,
+                                   an_init_level *level, uint64_t index);
+extern a_boolean ecil_type_has_volatile(a_type_ptr type, a_boolean inherited);
+extern void ecil_charge_dmp_array_levels(uint32_t type);
+extern a_boolean ecil_type_has_dmp(a_type_ptr type);
 extern uint32_t ecil_member_type_gid(an_ecil_frame *frame,
                                      an_init_level  *level,
                                      uint64_t       index);
@@ -1123,6 +1162,24 @@ extern void ecil_drain_variable_definitions(an_ecil_frame *frame);
 extern void ecil_emit_globals(an_ecil_frame *frame);
 
 extern void ecil_const_reset(void);
+
+/* Charge n listed elements of an array constant (or the count of an array
+   of data member pointers) to the stream's constant expansion budget, which
+   the library limits (ECIL_EXPAND_BASE, ECIL_EXPAND_PER_BYTE).  Return FALSE,
+   having noted why, if that passes half of the budget: the writer diagnoses
+   a constant that large instead of sending it. */
+extern a_boolean ecil_charge_expansion(uint64_t n);
+
+/* The virtual function slots of the classes (CLASS_INFO) are charged to a
+   budget of their own: a class has its slots, and the slots of each direct
+   base that is not its primary base (whose vtable it shares).  The library
+   validator limits the sum like the constants; the writer diagnoses at
+   half of it. */
+extern a_boolean ecil_charge_slots(uint64_t n);
+
+/* The library rejects pointer and array types chained deeper than this
+   (type_chain_max in lib/format/ecil_ids.h); the writer diagnoses them. */
+#define ECIL_TYPE_CHAIN_MAX 1024u
 
 extern void cir_be_warning(const char *message);
 

@@ -105,6 +105,11 @@ typedef struct an_ecil_stream {
   enum an_ecil_stream_state
                 state;
   unsigned long num_frames;       /* Frames submitted so far. */
+  uint64_t      bytes_submitted;  /* Bytes handed to the sink so far. */
+  uint64_t      expand_charge;    /* The constant elements charged so far
+                                     (ecil_charge_expansion). */
+  uint64_t      slot_charge;      /* The virtual function slots charged so far
+                                     (ecil_charge_slots). */
   an_ecil_string
                 *strings;         /* strings[sid - 1] */
   uint32_t      num_strings;
@@ -2122,6 +2127,7 @@ obtained from the sink and submit it.  The frame is left empty.
                frame->body.data, frame->body.size);
       }  /* if */
       stream->num_frames++;
+      stream->bytes_submitted += (uint64_t)ECIL_FRAME_HEADER_SIZE + payload;
       if (!ecil_sink_submit(stream->sink, buffer,
                             (size_t)ECIL_FRAME_HEADER_SIZE + payload) &&
           stream->state == ess_open) {
@@ -2132,6 +2138,56 @@ obtained from the sink and submit it.  The frame is left empty.
   }  /* if */
   ecil_frame_reset(frame, frame->kind);
 }  /* ecil_submit_frame */
+
+
+a_boolean ecil_charge_expansion(uint64_t n)
+/*
+Add n elements to the stream's constant expansion charge.  The library fails a
+stream whose charge passes ECIL_EXPAND_BASE + ECIL_EXPAND_PER_BYTE times the
+bytes it has read; the writer's limit is half of that, computed with the bytes
+submitted so far (the library has read at least those).  Return FALSE, having
+noted why, if the charge would pass it.
+*/
+{
+  an_ecil_stream  *stream = &ecil_stream;
+  uint64_t        limit = ((uint64_t)ECIL_EXPAND_BASE +
+                           (uint64_t)ECIL_EXPAND_PER_BYTE *
+                                          stream->bytes_submitted) / 2;
+  a_boolean       ok = TRUE;
+
+  if (n > limit || stream->expand_charge > limit - n) {
+    ok = FALSE;
+    ecil_note_unsupported("an array constant with more elements than the "
+                          "CIR back end accepts in one translation unit");
+  } else {
+    stream->expand_charge += n;
+  }  /* if */
+  return ok;
+}  /* ecil_charge_expansion */
+
+
+a_boolean ecil_charge_slots(uint64_t n)
+/*
+Add n virtual function slots to the stream's slot charge, which has a budget of
+its own (the same formula as the constants').  Return FALSE, having noted why,
+if the charge would pass half of it.
+*/
+{
+  an_ecil_stream  *stream = &ecil_stream;
+  uint64_t        limit = ((uint64_t)ECIL_EXPAND_BASE +
+                           (uint64_t)ECIL_EXPAND_PER_BYTE *
+                                          stream->bytes_submitted) / 2;
+  a_boolean       ok = TRUE;
+
+  if (n > limit || stream->slot_charge > limit - n) {
+    ok = FALSE;
+    ecil_note_unsupported("the CIR back end does not support this many "
+                          "virtual function slots in one translation unit");
+  } else {
+    stream->slot_charge += n;
+  }  /* if */
+  return ok;
+}  /* ecil_charge_slots */
 
 
 static a_boolean ecil_target_is_supported(a_boolean in_process)
@@ -2330,6 +2386,7 @@ nothing.
           preamble[13] = 0;
           preamble[14] = 0;
           preamble[15] = 0;
+          stream->bytes_submitted += ECIL_PREAMBLE_SIZE;
           if (!ecil_sink_submit(stream->sink, preamble,
                                 ECIL_PREAMBLE_SIZE)) {
             stream->state = ess_failed;

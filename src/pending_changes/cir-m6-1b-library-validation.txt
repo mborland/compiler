@@ -1,0 +1,24 @@
+//allowed_words: ECIL ecil nodelete validator
+[]
+CIR back end: M6.1b library validates more of an ECIL stream and has limits
+
+In the CIR library (cir_src), which only the CIR back end uses: a stream that
+makes the library build a very large constant is now a format error instead
+of exhausting memory (the elements that the constants of a stream may
+materialize are limited to a base plus a number per byte read, and a
+selector on an array without a count is rejected); the type chain of
+pointers and arrays is limited to 1024 levels, a class with more than 65535
+virtual function slots is rejected, an alignment above 2^28 or one that is
+not a power of two, a bit-field wider than its type or than 128 bits, an
+object of void or function type and a zero constant of such a type are now
+format errors, and the validator no longer takes time that grows with the
+square of the nesting of cleanups.  A name operand that is the integer 0 is
+a format error (it was taken for "no name" by the validator and for a string
+by the emitter), and a session that failed no longer frees the reader and
+handler that its other objects point into.  A function that the stream
+defines and references but gives no body is an internal error that names the
+symbol (it was an undefined reference at link time).  The environment hooks
+EDG_CIR_TEE and EDG_CIR_NO_VERIFY now exist only in a library built with
+EDG_CIR_TEST_HOOKS, and the library is linked with -z nodelete because its
+worker thread and signal handlers outlive every session.  The ecil-dump tool
+has the option --max-depth.  The other configurations are not affected.

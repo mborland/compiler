@@ -15,8 +15,10 @@ option(EDG_CIR_FORMAT_ONLY
   "Build only lib/format, ecil-dump and ecil-asm (needs no LLVM)" OFF)
 option(EDG_CIR_WERROR "Compile cir_src code with -Werror" ON)
 option(EDG_CIR_BUILD_TESTS "Build and register the tests" ON)
+option(EDG_CIR_FUZZ "Build the fuzz targets and drivers (fuzz/)" OFF)
+option(EDG_CIR_FUZZ_LIBFUZZER "Also build the libFuzzer targets (clang)" OFF)
 option(EDG_CIR_TEST_HOOKS
-  "Compile the EDG_CIR_TEST_CRASH environment hook into the library" ON)
+  "Compile the test hooks (the EDG_CIR_TEST_* and the EDG_CIR_TEE, EDG_CIR_NO_VERIFY environment hooks) into the library" ON)
 set(EDG_LLVM_CIR_PREFIX "$ENV{EDG_LLVM_CIR_PREFIX}" CACHE PATH
   "Prefix of the installed llvm+clang+mlir toolchain (see LLVM_REVISION)")
 
@@ -72,6 +74,11 @@ if(NOT EDG_CIR_FORMAT_ONLY)
   add_subdirectory(runtime)
   add_subdirectory(tools/edg-cir)
   include(cmake/EdgCirPackaging.cmake)
+endif()
+
+if(EDG_CIR_FUZZ)
+  find_package(Threads REQUIRED)
+  add_subdirectory(fuzz)
 endif()
 
 if(EDG_CIR_BUILD_TESTS)

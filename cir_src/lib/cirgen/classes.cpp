@@ -1844,6 +1844,9 @@ vtable (CIRGenVTables::createVTableInitializer).
     mlir::Type array_type = compat::array_of(byte_pointer, size);
     std::vector<mlir::Attribute> elements;
 
+    /* One component per slot, up to 65535 per class whatever the stream's
+       size: charged against a bound of their own (charge_vtable). */
+    ok = charge_vtable(size);
     for (size_t k = first; ok && k < first + size; ++k)
       elements.push_back(vtable_component(db, layout, k, thunks, ok));
     if (ok) {

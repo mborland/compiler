@@ -604,6 +604,19 @@ private:
   bool v1_flags(const ecil::an_operand &op, uint32_t mask, const char *what);
   /* False (an unsupported error) if the flags operand has C++ bits of mask
      set: ECIL v1 flags that no slice implements yet. */
+  bool charge_expansion(uint64_t elements);
+  /* Charge the elements an array constant is about to materialize against
+     the stream's budget (ECIL_EXPAND_BASE + ECIL_EXPAND_PER_BYTE times the
+     bytes read so far, in the reader's options).  False with a format error
+     when it is exceeded. */
+  bool charge_vtable(uint64_t components);
+  /* Charge the components of a vtable (slots, offset-to-top, RTTI, vcall and
+     vbase offsets) against a counter and a bound of their own: eight times
+     the budget of charge_expansion.  The validator's slot charge (spec 13.1)
+     is the real bound; this is the backstop for what it cannot count
+     (secondary vtables of indirect bases, the offsets), and must not fire on
+     a stream it accepted from a writer that keeps its counts under half the
+     budget. */
   bool internal(const std::string &text);
   /* A failed internal check: the validator guarantees what was checked, so
      this is a library bug.  Always on (never an assert); sets
@@ -994,6 +1007,13 @@ private:
      are copied at finish). */
   std::vector<std::pair<a_entity *, a_entity *>> thunk_pairs_;
   uint64_t                   emitted_bodies_ = 0;
+  uint64_t                   expanded_elements_ = 0;  /* charge_expansion. */
+  uint64_t                   vtable_components_ = 0;  /* charge_vtable. */
+  uint64_t                   expanded_offset_ = 0;    /* The furthest stream
+                                                         offset it charged at
+                                                         (a replayed body
+                                                         reports an earlier
+                                                         one). */
   uint64_t                                walks_done_ = 0;
   uint64_t                                pending_body_gid_ = 0;
 

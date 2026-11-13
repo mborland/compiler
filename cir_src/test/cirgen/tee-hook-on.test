@@ -1,0 +1,14 @@
+; M6.1b (L5): EDG_CIR_TEE=<path> copies the incoming stream to a file; it is a
+; test hook (EDG_CIR_TEST_HOOKS).  With the hooks the copy is the stream.
+; REQUIRES: test-hooks
+; RUN: cat %S/Inputs/header.txt %s > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: rm -f %t.tee
+; RUN: env EDG_CIR_TEE=%t.tee %edg-cir --emit=cir -o /dev/null %t.ecil
+; RUN: cmp %t.ecil %t.tee
+
+frame DECLS
+  STR 10 "v"
+  DECL_VAR 42 1 0 1 4 10
+frame END
+  END auto 0

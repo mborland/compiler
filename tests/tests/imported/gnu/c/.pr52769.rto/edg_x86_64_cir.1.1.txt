@@ -1,0 +1,5 @@
+eccp -DTEST_NUMBER=1 --gnu_version=999999 -e 200 --no_wrap --no_wrap_diagnostics --gcc Test_name.c
+"Test_name.c", line 26: warning: CIR back end: does not support the volatile initialization of an aggregate that is not completely initialized (the elements that are not listed are zeroed without volatile stores): its stores are not volatile (-O2 may drop them)
+  }
+  ^
+

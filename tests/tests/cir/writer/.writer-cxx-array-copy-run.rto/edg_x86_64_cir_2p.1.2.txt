@@ -1,0 +1,14 @@
+./a.out
+copy 101 102 103 copies=3
+move 1001 1002 1003 moves=3
+throw at 7: copies=0 live delta=0
+throw at 7: copies=1 live delta=0
+throw at 7: copies=2 live delta=0
+2d copy 100 102 110 112 tag=5 copies=6
+2d move 1001 1011 moves=6
+defaulted 107 108 copies=2
+outer 101 102 103 109 copies=4
+derived 101 102 103 x=4 copies=3
+string copy [the first string is long enough to be heap allocated] [second] 2
+string move [the first string is long enough to be heap allocated] [second] 2 moved-from sizes 0 0
+live=0

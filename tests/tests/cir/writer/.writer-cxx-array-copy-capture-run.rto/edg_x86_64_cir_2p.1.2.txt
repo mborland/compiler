@@ -1,0 +1,18 @@
+./a.out
+bind copy 1020303 copies=3
+bind move 3006 moves=3
+bind 2d 424 copies=6
+capture copy 1020303 copies=3
+capture 2d 424 copies=6
+capture two 309 copies=4
+bind throw at 0: copies=0 live delta=0
+capture throw at 0: copies=0 live delta=0
+bind throw at 1: copies=1 live delta=0
+capture throw at 1: copies=1 live delta=0
+bind throw at 2: copies=2 live delta=0
+capture throw at 2: copies=2 live delta=0
+capture two throw: copies=3 live delta=0
+string bind [the first string is long enough to be heap allocated|second]
+string capture [the first string is long enough to be heap allocated|second]
+string bind move [the first string is long enough to be heap allocated|second] moved-from sizes 0 0
+live=0

@@ -11,10 +11,10 @@ Run it on the machine that runs the docker images (the x86-64 host clang4),
 from any directory, as a user that can run docker (directly on clang4; the old
 box needed `sg docker -c "..."`):
 
-  edg-cir-gate-evidence --tree ~/edg-cir-config/m5-int --milestone
-  edg-cir-gate-evidence --tree ~/edg-cir-config/m5-int --lean writer \\
+  edg-cir-gate-evidence --tree ~/edg-cir-config/m6r-int --milestone
+  edg-cir-gate-evidence --tree ~/edg-cir-config/m6r-int --lean writer \\
       --lean-base HEAD
-  edg-cir-gate-evidence --tree ~/edg-cir-config/m5-int --milestone \\
+  edg-cir-gate-evidence --tree ~/edg-cir-config/m6r-int --milestone \\
       --check-baselines          # list the baselines the steps need
 
 The evidence goes into a dated directory (default
@@ -30,13 +30,15 @@ against eager emission over both corpora and the pinned units) with the C++,
 ABI, EH, optimization, attribute, chunking and support-sweep steps.
 
 Baselines: the steps compare with baselines in ~/edg-cir-config (the defaults
-of the --*-baseline options: m6r-base-asm, m6r-base-cpp-asm, m6r-base-status,
-m6r-base-perf.json, m5a-base-perf.json for --perf-targets, identity-m6r,
-day-base).  A missing, empty or unreadable baseline is a failure, never a
-silent skip: before the first step the gate lists the baselines of the
-selected steps and stops (status 2) if one is unusable; --check-baselines only
-prints that list (status 1 if one is unusable) and --allow-missing-baselines
-runs anyway, with the status checks off.  --record-images BASELINE writes the
+of the --*-baseline options: m61b-base-asm, m61b-base-cpp-asm (the M6.1b
+gate's assembly; m61a-base-* are the M6.1a one's), m6r-base-status,
+m6r-base-perf.json, m5a-base-perf.json for
+--perf-targets, identity-m61b, day-base).  A missing, empty or unreadable
+baseline is a failure, never a silent skip: before the first step the gate
+lists the baselines of the selected steps and stops (status 2) if one is
+unusable; --check-baselines only prints that list (status 1 if one is
+unusable) and --allow-missing-baselines runs anyway, with the status checks
+off.  --record-images BASELINE writes the
 IDs of the dev-env, llvm-cir and cir-env images next to a new baseline
 (BASELINE.images.txt); a step that compares with a baseline made with other
 images, or with no record, says so in its detail.
@@ -163,7 +165,7 @@ Steps (names for --only/--skip):
   build      build cir_src (build/cir), cpfe-cir (build/gcc-cir) and the
              non-ASan cpfe-cir (build/gcc-release-cir) and the util tools
   identity   cpfe, cpfe-cp, cdisp and util preprocessed output and
-             --dump_configuration identical to the identity-m6r capture
+             --dump_configuration identical to the identity-m61b capture
              (4 presets), except the preprocessed output of the files on the
              allow-list tests/.edgy/filters/cir-identity-allowed.txt
              (approved ungated changes, each with its reason; a stale entry
@@ -341,7 +343,14 @@ Steps (names for --only/--skip):
              scratch (its build directory is wiped first, unless
              --keep-ctest-builds): ninja decides what to rebuild by file
              times, and a tree synced with `rsync -a` keeps the sources'
-             old times, so an older build directory would not be rebuilt
+             old times, so an older build directory would not be rebuilt.
+             The lit test is configured with -DEDG_CIR_LIT and run apart
+             from the rest (the cir-env image has no lit): a checkout of lit
+             (--lit-dir, default the pinned llvm-project's llvm/utils/lit)
+             is mounted read-only at /lit.  The step fails if lit did not
+             run (not registered, no summary, nothing discovered) or any lit
+             test fails; its detail has "lit PASSED/DISCOVERED" per preset
+             (the format-only preset has no lit and says so)
   asm-diff   the in-process assembly of every corpus test case of this tree
              against that of an earlier commit (--asm-baseline, a directory
              that `edg-cir-compare-modes --save-asm D --in-process-only`
@@ -534,6 +543,9 @@ AREA_RULES: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
   ('util/eccp.sh', ('eccp',)),
   ('bases/docker/cir-env/', ('eccp',)),
   ('dev_tools/cir-mixed-tu-cases/', ('linkage',)),
+  # edgtest runs every edgy step (it is the test runner and the status
+  # buckets), so its changes reach the tests and the summaries too.
+  ('dev_tools/pylibs/edgtest/', ('tooling', 'pylibs', 'summary', 'tests')),
   ('dev_tools/pylibs/', ('tooling', 'pylibs')),
   # The product front end of every _2p run.
   ('dev_tools/bin/cpfe-cir-2p', ('tooling', 'eccp', 'twop')),
@@ -589,7 +601,10 @@ DEFAULT_DAY_BASELINE = '~/edg-cir-config/day-base/baseline-64'
 DEFAULT_DAY32_BASELINE = '~/edg-cir-config/day-base/baseline-32'
 DEFAULT_DAY32_POSTURE = 'tests/.edgy/postures/day32.json'
 # The jobs of slow-below-threshold: it counts instructions under valgrind and
-# flaked at 16 under load (the edg-cir runs time out), so it is not run wide.
+# flaked at 16 under load (the edg-cir runs timed out).  The cause was the
+# guard-worker exit race (the detached worker was woken at process exit and
+# raced exit(); fixed in M5.1, see design.md), not the load itself; the
+# cap stays as a cheap margin.
 SLOW_JOBS = 2
 
 
@@ -845,7 +860,10 @@ def edgy_run(ctx: Context, step: str, config: str, filters: str,
 def step_build(ctx: Context) -> Tuple[bool, str]:
   base = 'export EDG_BASE=/edg/workspace/bases/docker/cir-env/gcc; '
   commands = [
-    'cd cir_src && cmake --preset linux-cir-relwithdebinfo',
+    # -DEDG_CIR_LIT registers the lit test of build/cir, which the fallback
+    # of support-sweep runs (see run_lit; the path is the lit mount).
+    f"cd cir_src && cmake --preset linux-cir-relwithdebinfo "
+    f"-DEDG_CIR_LIT={LIT_MOUNT}/lit.py",
     f"cmake --build build/cir -j{BUILD_JOBS}",
     base + 'cmake --preset linux-gcc-debug-cir -DEDG_CIR_LINK_LIBRARY=ON',
     f"cmake --build build/gcc-cir --target cpfe-cir edg_prelink edg_decode "
@@ -1965,18 +1983,18 @@ RSS_ROWS = ('inproc', 'keep', '2p-fe', '2p-edg-cir')
 # bodies) used to be lowered in 13 chunks and is now one piece, as L-a
 # predicted (138-147 MB for edg-cir alone); both stay under their ceiling of
 # 200 MB.  The other rows are at or below the session-1 values
-# (m5-base-rss.txt), the highest at 77% of its ceiling.
+# (the M5.1 session 3 trial run, C3a), the highest at 77% of its ceiling there
+# and at 79% in the M5.1 gate.
 # M6.R (decision 56): the C rows are 1.25 times the M5.1 values of
-# m51-base-rss.txt (clang4, m51-int: ASan in-process 438, keep 571, 2p-fe 113,
+# the M5.1 gate's (clang4, m51-int: ASan in-process 438, keep 571, 2p-fe 113,
 # 2p-edg-cir 232 MB; release 183, 251, 65, 211), rounded up to a multiple of
 # 10 MB (550, 720, 150, 290; 90), except the release in-process, keep and
 # 2p-edg-cir rows (320, 430 and 290 MB): the M6.R gate measured 253, 344 and
 # 232 MB there.  The M5.1 release front end and library (m51-int) measure the
-# same on that input today (249-250 and 340-341; M5, m5-base-rss.txt: 255, 344
-# and 232) while their own record says 183, 251 and 211: the host, not main's
-# front end (same ECIL stream, same 14 chunks), moved them
-# (.tmp/m6/s1/cir-config-gate.md).  Those three are 1.25 times the gate's
-# values.
+# same on that input today (249-250 and 340-341; the M5 gate: 255, 344 and
+# 232) while their own record says 183, 251 and 211: the host, not main's
+# front end (same ECIL stream, same 14 chunks), moved them (the M6.R gate
+# evidence).  Those three are 1.25 times the gate's values.
 RSS_CEILINGS_MB: Dict[Tuple[str, str, str], int] = {
   ('c', 'asan', 'inproc'): 550,
   ('c', 'asan', 'keep'): 720,
@@ -2221,11 +2239,98 @@ def step_day32(ctx: Context) -> Tuple[bool, str]:
                    ('edg_x86_32', 'edg_x86_32_cp'), ctx.args.day32_posture)
 
 
+# The cir-env image has no lit: the gate mounts a checkout of it read-only.
+LIT_MOUNT = '/lit'
+LIT_DEFAULT_DIR = '~/edg-cir-config/llvm-project/llvm/utils/lit'
+# A preset with this cache variable ON builds only lib/format and the two
+# tools (no test/driver, so no lit test): the step names it instead of
+# running lit there.
+LIT_FREE_VARIABLE = 'EDG_CIR_FORMAT_ONLY'
+LIT_TOTAL_REGEX = re.compile(r'Total Discovered Tests:\s*(\d+)')
+# lit pads the labels of its summary to one width ("Passed     : 227").
+LIT_PASSED_REGEX = re.compile(r'\bPassed\s*:\s*(\d+)')
+LIT_UNSUPPORTED_REGEX = re.compile(r'\bUnsupported\s*:\s*(\d+)')
+
+
+def lit_dir_problem(ctx: Context) -> str:
+  '''"" if the lit checkout of --lit-dir has lit.py, else why not.'''
+  lit_dir = Path(ctx.args.lit_dir).expanduser()
+  if not (lit_dir / 'lit.py').is_file():
+    return f"no lit.py in {lit_dir} (--lit-dir)"
+  return ''
+
+
+def lit_counts(text: str) -> Optional[Tuple[int, int]]:
+  '''(passed, discovered) from the summary that lit prints (ctest -V puts
+  "10: " in front of each line), or None if the text has none (lit did not
+  run).  A summary without a "Passed:" line
+  (nothing passed) counts as 0 passed.'''
+  totals = LIT_TOTAL_REGEX.findall(text)
+  if not totals:
+    return None
+  passed = LIT_PASSED_REGEX.findall(text)
+  return (int(passed[-1]) if passed else 0, int(totals[-1]))
+
+
+def lit_docker_command(ctx: Context, step: str, command: str) -> List[str]:
+  '''The command line that runs `bash -c command` in a cir-env container
+  with the tree as workspace and the lit checkout of --lit-dir mounted
+  read-only at /lit (edg-exec has no extra mounts; the cir_src scripts do
+  the same).  The container is named and labelled like the ones of
+  run_logged, so a time-out stops it.'''
+  try:
+    import edgdocker
+    image = edgdocker.get_latest_image_tag('cir-env')
+  except ImportError:
+    image = 'ghcr.io/edgcpp/cir-env:latest'
+  prefix = job_prefix(ctx, step)
+  lit_dir = Path(ctx.args.lit_dir).expanduser().resolve()
+  return docker_argv([
+    'docker', 'run', '--rm', '--init', '--name', f"{prefix}-lit-{os.getpid()}",
+    '--label', f"edg.job={prefix}", '--user', f"{os.getuid()}:{os.getgid()}",
+    '-e', 'HOME=/tmp', '-e', f"LIT_OPTS=-j{BUILD_JOBS}",
+    '-v', f"{ctx.tree}:/edg/workspace", '-v', f"{lit_dir}:{LIT_MOUNT}:ro",
+    '-w', '/edg/workspace', image, 'nice', '-n', '10',
+    'bash', '-c', command])
+
+
+def run_lit(ctx: Context, step: str, binary: str) -> Tuple[bool, str]:
+  '''Run the lit test of the CMake build directory `binary` (ctest -R lit,
+  with lit mounted) and return (passed, "lit P/T" or why not).  It fails if
+  lit was not registered (ctest finds no test), did not print a summary, or
+  discovered nothing: a green ctest alone says nothing about lit.'''
+  problem = lit_dir_problem(ctx)
+  if problem:
+    return False, problem
+  log = ctx.out / step / 'log.txt'
+  start = log.stat().st_size if log.exists() else 0
+  command = (f"ctest --test-dir {binary} -R '^lit$' --no-tests=error -V "
+             f"--output-on-failure")
+  code = run_logged(ctx, step, lit_docker_command(ctx, step, command),
+                    label = f"[lit mounted at {LIT_MOUNT}] {command}")
+  text = log.read_bytes()[start:].decode(errors = 'replace')
+  counts = lit_counts(text)
+  if counts is None:
+    return False, (f"lit did not run in {binary} (exit {code}; no summary; "
+                   'is -DEDG_CIR_LIT set?)')
+  passed, total = counts
+  detail = f"lit {passed}/{total}"
+  unsupported = LIT_UNSUPPORTED_REGEX.findall(text)
+  if unsupported and int(unsupported[-1]):
+    detail += f" ({unsupported[-1]} unsupported)"
+  if code != 0:
+    return False, f"{detail} (ctest exit {code})"
+  if total == 0 or passed == 0:
+    return False, f"{detail}: lit discovered no tests or passed none"
+  return True, detail
+
+
 def step_ctest(ctx: Context) -> Tuple[bool, str]:
   presets_file = ctx.tree / 'cir_src' / 'CMakePresets.json'
   data = json.loads(presets_file.read_text())
   failures = []
   ran = []
+  lit_notes = []
   wanted = [p for p in ctx.args.ctest_presets.split(',') if p]
   for preset in data['configurePresets']:
     if preset.get('hidden') or (wanted and preset['name'] not in wanted):
@@ -2234,21 +2339,31 @@ def step_ctest(ctx: Context) -> Tuple[bool, str]:
     binary = preset['binaryDir'].replace('${sourceDir}', 'cir_src')
     binary = os.path.normpath(binary)
     commands = [] if ctx.args.keep_ctest_builds else [f"rm -rf {binary}"]
+    # -DEDG_CIR_LIT turns the lit test on (see cir_src/test/driver); the
+    # path is the mount of run_lit below.
     commands += [
-      f"cd cir_src && cmake --preset {name}",
+      f"cd cir_src && cmake --preset {name} "
+      f"-DEDG_CIR_LIT={LIT_MOUNT}/lit.py",
       f"cmake --build {binary} -j{BUILD_JOBS}",
-      f"ctest --test-dir {binary} --output-on-failure -j{BUILD_JOBS}"
+      f"ctest --test-dir {binary} --output-on-failure -j{BUILD_JOBS} "
+      f"-E '^lit$'"
     ]
     # The lit test of the preset would use every CPU of the box otherwise.
     codes = [in_cir_env(ctx, 'ctest', c,
                         extra_env = {'LIT_OPTS': f"-j{BUILD_JOBS}"})
              for c in commands]
     ran.append(name)
-    if any(codes):
+    if preset.get('cacheVariables', {}).get(LIT_FREE_VARIABLE) == 'ON':
+      lit_passed, lit_detail = True, 'no lit (format-only)'
+    else:
+      lit_passed, lit_detail = run_lit(ctx, 'ctest', binary)
+    lit_notes.append(f"{name}: {lit_detail}")
+    if any(codes) or not lit_passed:
       failures.append(name)
   return not failures, (f"{len(ran) - len(failures)}/{len(ran)} presets pass"
                         + (f"; failed: {', '.join(failures)}"
-                           if failures else ''))
+                           if failures else '')
+                        + f"; {'; '.join(lit_notes)}")
 
 
 # A label that starts a symbol block: a name, or a local label that names
@@ -3934,7 +4049,7 @@ def check_baselines(args: argparse.Namespace, steps: List[str]
 # The support table's gate (cir_src/doc/support/make_support.py --gate): the
 # gate whose thresholds support-sweep enforces.  Every gate sets it to its
 # own id (it must be one of make_support.py's GATES).
-SUPPORT_GATE = 'M6.1a'
+SUPPORT_GATE = 'M6.1b'
 SUPPORT_DIR = 'cir_src/doc/support'
 SUPPORT_FEATURES = 'tests/tests/cir/features'
 # The configurations that the sweep runs; the second one only runs the
@@ -4040,10 +4155,12 @@ def support_external(ctx: Context, selection: Dict[str, List[str]]
     if earlier is None:
       code = in_cir_env(
         ctx, 'support-sweep',
-        f"ctest --test-dir build/cir --output-on-failure -j{BUILD_JOBS}",
+        f"ctest --test-dir build/cir --output-on-failure -j{BUILD_JOBS} "
+        f"-E '^lit$'",
         extra_env = {'LIT_OPTS': f"-j{BUILD_JOBS}"})
-      earlier = 'PASS' if code == 0 else 'FAIL'
-      notes.append(f"ctest ran in build/cir: {earlier}")
+      lit_passed, lit_detail = run_lit(ctx, 'support-sweep', 'build/cir')
+      earlier = 'PASS' if code == 0 and lit_passed else 'FAIL'
+      notes.append(f"ctest ran in build/cir: {earlier} ({lit_detail})")
     else:
       notes.append(f"ctest of this evidence: {earlier}")
     if earlier != 'PASS':
@@ -4170,6 +4287,11 @@ def main() -> None:
                       help = 'evidence directory (reuse one to resume)')
   parser.add_argument('--only', default = '', help = 'comma separated steps')
   parser.add_argument('--skip', default = '', help = 'comma separated steps')
+  parser.add_argument('--skip-reason', action = 'append', default = [],
+                      metavar = 'STEP=REASON',
+                      help = 'the reason that the table gives for a step that '
+                             'this run does not run (--skip, or not reached '
+                             'by the areas); repeatable')
   parser.add_argument('--lean', default = '', metavar = 'AREAS',
                       help = 'lean gate: run the steps that these changed '
                              'areas can affect (' + ','.join(AREA_STEPS) +
@@ -4204,8 +4326,9 @@ def main() -> None:
                       help = 'write the image IDs next to BASELINE '
                              '(BASELINE.images.txt) and exit')
   parser.add_argument('--identity-baseline',
-                      default = '~/edg-cir-config/identity-m6r',
-                      help = 'identity capture of the M6.R gate tree (a '
+                      default = '~/edg-cir-config/identity-m61b',
+                      help = 'identity capture of b1c6c60d7c, the GH #525 '
+                             'cherry-pick, from git archive (a '
                              'edg-macro-identity-check capture tree)')
   parser.add_argument('--identity-allow', default = IDENTITY_ALLOW,
                       help = 'the allow-list of the identity step (a file of '
@@ -4229,14 +4352,14 @@ def main() -> None:
                       help = 'run only these suites in the day step (for '
                              'trying the script; the gate run has none)')
   parser.add_argument('--asm-baseline',
-                      default = '~/edg-cir-config/m6r-base-asm',
+                      default = '~/edg-cir-config/m61b-base-asm',
                       help = 'directory of the corpus assembly of the '
                              'baseline commit (step asm-diff)')
   parser.add_argument('--asm-new', default = '',
                       help = 'compare this --save-asm directory instead of '
                              'compiling the corpus (step asm-diff)')
   parser.add_argument('--cpp-asm-baseline',
-                      default = '~/edg-cir-config/m6r-base-cpp-asm',
+                      default = '~/edg-cir-config/m61b-base-cpp-asm',
                       help = 'directory of the C++ corpus assembly of the '
                              'baseline commit (step cpp-asm-diff)')
   parser.add_argument('--cpp-asm-new', default = '',
@@ -4303,6 +4426,10 @@ def main() -> None:
   parser.add_argument('--perf-sample', type = int, default = 1,
                       help = 'step perf measures every Nth corpus case only '
                              '(for trying the script)')
+  parser.add_argument('--lit-dir', default = LIT_DEFAULT_DIR,
+                      help = 'a checkout of lit (it has lit.py) that the '
+                             'ctest step mounts read-only for the lit test; '
+                             'the cir-env image has none')
   parser.add_argument('--keep-ctest-builds', action = 'store_true',
                       help = 'the ctest step reuses the existing cir_src '
                              'build directories instead of wiping them')
@@ -4467,6 +4594,11 @@ def main() -> None:
   unknown = [s for s in [*only, *skip] if s not in STEPS]
   if unknown:
     parser.error(f"unknown step(s): {', '.join(unknown)}")
+  for item in args.skip_reason:
+    step, _, reason = item.partition('=')
+    if step not in STEPS or not reason.strip():
+      parser.error(f"--skip-reason {item!r}: STEP=REASON with a known step")
+    skip_reasons[step] = reason.strip()
   selected = [s for s in STEPS if s in only and s not in skip]
   # A baseline that is missing or empty is a failure, not a silent skip.
   baselines_ok, baseline_lines = check_baselines(args, selected)

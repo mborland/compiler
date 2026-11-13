@@ -1,0 +1,23 @@
+; M6.1b: ConstArrayAttr counts its trailing zeros in an int (upstream: the
+; builder truncates typeSize - listed), so an array constant of more than 2^31
+; elements that is not all zero cannot be built: it used to assert (an internal
+; crash).  One non-zero element in an array of 2^40: an unsupported
+; construct, found at once.
+; RUN: cat %S/Inputs/header.txt %s > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: %not timeout 120 %edg-cir --emit=cir %t.ecil 2>&1 | %FileCheck %s
+; CHECK: error [{{[0-9]+}}]: {{.*}}an array constant of more than 2^31 elements that is not all zero
+
+frame DECLS
+  TY_ARRAY 41 1 1099511627776 0
+  STR 10 "v"
+  DECL_VAR 42 41 0 1 4 10
+  C_AGG_BEGIN 41
+  C_SEL 0
+  C_INT 1 1
+  C_REPEAT 1 1099511627775
+  C_INT 1 0
+  C_AGG_END
+  VAR_INIT 42
+frame END
+  END auto 0

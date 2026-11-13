@@ -139,9 +139,9 @@ status the front end reported.
              "F_HEADER lacks HDR_TARGET or HDR_LANG");
       result = false;
     } else {
-      an_edg_cir_status status;
-      s.module = edg_cir::create_cir_module(s, status);
-      result = status == EDG_CIR_OK && s.module != nullptr;
+      an_edg_cir_status module_status;
+      s.module = edg_cir::create_cir_module(s, module_status);
+      result = module_status == EDG_CIR_OK && s.module != nullptr;
       if (result)
         edg_cir::set_module_type_widths(s);
       result = result && s.status == EDG_CIR_OK;
@@ -251,9 +251,9 @@ Process one record.
     break;
   }
   case eop_end: {
-    uint64_t status = 0;
-    operand_uint(record.ops[1], status);
-    end_status = static_cast<uint32_t>(status);
+    uint64_t end_value = 0;
+    operand_uint(record.ops[1], end_value);
+    end_status = static_cast<uint32_t>(end_value);
     break;
   }
   default:
@@ -299,9 +299,13 @@ Copy the options (strings included) and set up the stream reader.
     output_path = options.output_path;
   if (options.target_triple_override != nullptr)
     triple_override = options.target_triple_override;
-  /* Debug aid: EDG_CIR_TEE=<path> copies the incoming stream to a file. */
+#if EDG_CIR_TEST_HOOKS
+  /* Test hook: EDG_CIR_TEE=<path> copies the incoming stream to a file.  A
+     build without the hooks (the release posture) never writes a file for an
+     environment variable. */
   if (const char *tee_path = std::getenv("EDG_CIR_TEE"))
     tee = std::fopen(tee_path, "wb");
+#endif
   handler.reset(new a_handler(*this));
   reader.reset(new ecil::a_stream_reader(*handler));
   if (stats_on)
@@ -318,8 +322,15 @@ destroyed.
   if (tee != nullptr)
     std::fclose(tee);
   if (poisoned) {
-    (void)emitter.release();
-    (void)module.release();
+    /* The emitter and module may be corrupt, and they point into the
+       reader's id tables and the handler: all four are leaked together, kept
+       reachable from a static so that leak checking does not report them. */
+    static std::vector<void *> *leaked = new std::vector<void *>;
+
+    leaked->push_back(emitter.release());
+    leaked->push_back(module.release());
+    leaked->push_back(reader.release());
+    leaked->push_back(handler.release());
   }
   if (emitter || module) {
     if (edg_cir::on_guard_worker_thread()) {

@@ -1,0 +1,101 @@
+; P-8 (M6.1b, review R2): a weak constructor and destructor
+; (__attribute__((weak)) S::S() ...).  The writer sends the pair with weak
+; linkage and a body for the base variant (C2/D2) only; the complete variants
+; (C1/D1) must be weak aliases of them, as clang emits.  Until M6.1a they were
+; extern_weak declarations (the program called address 0: a crash); M6.1b's
+; "referenced but no body" check made it an internal error.  The program calls
+; C1 and D1 and checks that the constructor and destructor ran.
+; RUN: cat %S/Inputs/header08_cxx.txt %s > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: %edg-cir --emit=cir %t.ecil > %t.cir
+; RUN: %FileCheck %s < %t.cir
+; RUN: %edg-cir -O0 --emit=obj -o %t.o0 %t.ecil
+; RUN: gcc %t.o0 -o %t.exe0
+; RUN: %t.exe0
+; RUN: %edg-cir -O2 --emit=obj -o %t.o2 %t.ecil
+; RUN: gcc %t.o2 -o %t.exe2
+; RUN: %t.exe2
+; RUN: nm %t.o2 | %FileCheck %s --check-prefix=SYMS
+
+; CHECK-DAG: cir.func weak private @_ZN1VC1Ei({{.*}}) alias(@_ZN1VC2Ei)
+; CHECK-DAG: cir.func weak private @_ZN1VD1Ev({{.*}}) alias(@_ZN1VD2Ev)
+; SYMS-DAG: {{[Ww]}} _ZN1VC1Ei
+; SYMS-DAG: {{[Ww]}} _ZN1VC2Ei
+
+frame DECLS
+  STR 11 "V"
+  STR 24 "_ZN1VC2Ei"
+  STR 25 "_ZN1VC1Ei"
+  STR 26 "_ZN1VD2Ev"
+  STR 27 "_ZN1VD1Ev"
+  STR 34 "main"
+  STR 35 "this"
+  STR 36 "x"
+  STR 37 "g_dtors"
+  TY_RECORD_DECL 41 0 11
+  TY_RECORD_BODY 41 4 4 4 0 1
+  REC_FIELD 1 0 nil nil nil 0
+  TY_PTR 51 41
+  TY_FUNC 61 11 0 [51, 1]
+  TY_FUNC 71 11 0 [51]
+  TY_FUNC 90 1 0 []
+  DECL_FUNC 110 61 5 1 24
+  DECL_FUNC 111 61 5 1 25
+  STRUCTOR 111 110 0
+  DECL_FUNC 112 71 5 1 26
+  DECL_FUNC 113 71 5 1 27
+  STRUCTOR 113 112 1
+  DECL_FUNC 140 90 0 9 34
+  DECL_VAR 150 1 0 1 4 37
+frame REGION
+  FUNC_BEGIN 110 0
+  PARAM 1 51 51 35 1
+  PARAM 2 1 1 36 0
+  LREF 1
+  LOAD 0
+  DEREF
+  FIELD 41 0
+  LREF 2
+  LOAD 0
+  STORE 0 0
+  FUNC_END 1
+  FUNC_BEGIN 112 0
+  PARAM 1 51 51 35 1
+  GREF 150
+  GREF 150
+  LOAD 0
+  CONST_INT 1 1
+  ADD 1
+  STORE 0 0
+  FUNC_END 1
+  FUNC_BEGIN 140 0
+  LOCAL 1 41 nil 4 0
+  LREF 1
+  ADDR
+  CONST_INT 1 10
+  CALL 111 61 2 0
+  LREF 1
+  FIELD 41 0
+  LOAD 0
+  CONST_INT 1 10
+  CMP 5
+  IF_BEGIN 0
+  CONST_INT 1 1
+  RETURN_STMT true
+  IF_END
+  LREF 1
+  ADDR
+  CALL 113 71 1 0
+  GREF 150
+  LOAD 0
+  CONST_INT 1 1
+  CMP 5
+  IF_BEGIN 0
+  CONST_INT 1 5
+  RETURN_STMT true
+  IF_END
+  CONST_INT 1 0
+  RETURN_STMT true
+  FUNC_END 0
+frame END
+  END auto 0

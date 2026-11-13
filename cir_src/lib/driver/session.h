@@ -180,7 +180,7 @@ struct an_edg_cir_session {
   std::string                           status_message;
   bool                                  finished;
   bool                                  in_worker;
-  std::FILE                            *tee;  /* EDG_CIR_TEE debug copy */
+  std::FILE                            *tee;  /* EDG_CIR_TEE test hook copy */
   bool                                  crash_held;  /* hold_crash_recovery */
   bool                                  poisoned;  /* A crash was recovered:
                                                       the MLIR state may be

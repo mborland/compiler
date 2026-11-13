@@ -1,0 +1,13 @@
+eccp -DTEST_NUMBER=1 --gnu_version=999999 -e 200 --no_wrap --no_wrap_diagnostics --gcc Test_name.c
+"Test_name.c", line 12: warning: unknown attribute "noclone"
+  void __attribute__((noinline, noclone))
+                                ^
+
+"Test_name.c", line 19: warning: CIR back end: does not support the volatile initialization of a character array by a string: its stores are not volatile (-O2 may drop them)
+  }
+  ^
+
+"Test_name.c", line 21: warning: unknown attribute "noclone"
+  u128 __attribute__ ((noinline, noclone))
+                                 ^
+

@@ -45,3 +45,6 @@ imported/gnu/cpp/init/new41.sft.cpp | -DTEST_NUMBER=1 | upstream | permitted all
 
 # The M5 milestone gate (tree m5-int): pr100382 passes at -O0 now (its call of a pure function that can throw is kept) and fails at -O2.
 imported/gnu/cpp/torture/pr100382.sft.cpp | -DTEST_NUMBER=1 | dg-option | needs -fno-delete-dead-exceptions (dg-additional-options, which the corpus no longer carries): g++ -O0 passes and g++ -O2 aborts without it, clang -O0 and -O2 abort too
+
+# The M6.1b gate (tree m6r-int, W1: volatile locals are initialized by volatile stores).
+imported/gnu/c/torture/pr82692.sft.c | -DTEST_NUMBER=1 | upstream | clang -O2 also aborts: LLVM without strictfp turns fcmp ogt/ole (what clang emits for __builtin_isgreater/islessequal) into the branch-free cmpltsd/cmplesd, which raise FE_INVALID on a quiet NaN, and the test checks fetestexcept; gcc uses ucomisd. It passed at M6.1a only because the volatile store to x was dropped (W1 keeps it), so foo(nan) never ran. Evidence: gcc -O0 rc=0, -O2 rc=0; clang -O0 rc=0, -O2 rc=-6

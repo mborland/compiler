@@ -4,11 +4,14 @@
 //script:edg-cir-ecil-dump
 // The copy or move constructor of a class with an array member of class
 // objects (non-trivial elements) copies the elements one by one with the
-// source element implied.  The writer does not express that loop (it would
-// call the element constructor without the source), so each such function is
-// dropped with a reason: the implicit constructors, the defaulted ones, and a
-// nested array.  Arrays of trivially copyable elements, and the assignment
-// operators of the same classes, are translated (no warning).
+// source element implied: each element of the destination is constructed from
+// the element of the source at the same index (the destination base, the
+// source base and the element pointer are kept in locals, and the source is
+// base + (element - destination base)).  The implicit constructors, the
+// defaulted ones and a nested array are all translated since M6.1b (the
+// writer used to drop them, P-5; the run test is writer-cxx-array-copy-run).
+// The assignment operators, and arrays of trivially copyable elements, are
+// unchanged.
 struct E {
   int v;
   E() : v(0) {}

@@ -1,0 +1,31 @@
+; M6.1b (L2 rules): C_INT on a TY_OPAQUE member of a constant (the real
+; writer sends it for struct S { _BitInt(100) b; int x; } gs = {1, 2}) is not
+; a format error: the validator accepts it (see the fixture
+; good_ref_opaque_zero_int), and the emitter, which has no integer constant
+; of an opaque type, diagnoses it as unsupported instead of "malformed".
+; RUN: cat %S/Inputs/header12_cxx.txt %s > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: %not %edg-cir --emit=cir %t.ecil 2>&1 | %FileCheck %s
+; RUN: sh -c '%edg-cir --emit=cir %t.ecil > /dev/null 2>&1; test $? -eq 4'
+; CHECK: error [{{[0-9]+}}]: {{.*}}an integer constant of an opaque type (_BitInt)
+
+frame DECLS
+  STR 100 "S"
+  STR 101 "b"
+  STR 102 "x"
+  STR 103 "gs"
+  TY_OPAQUE 201 16 16
+  TY_RECORD_DECL 202 0 100
+  TY_RECORD_BODY 202 32 32 16 0 2
+  REC_FIELD 201 0 nil nil 101 0
+  REC_FIELD 1 16 nil nil 102 0
+  DECL_VAR 300 202 0 1 16 103
+  C_AGG_BEGIN 202
+  C_SEL 0
+  C_INT 201 1
+  C_SEL 1
+  C_INT 1 2
+  C_AGG_END
+  VAR_INIT 300
+frame END
+  END auto 0

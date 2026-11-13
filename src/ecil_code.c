@@ -59,6 +59,8 @@ enum a_code_item_kind {
   cik_stmt,         /* Translate a statement. */
   cik_stmt_list,    /* A cursor over a chain of sibling statements. */
   cik_init,         /* Initialize a local object from a dynamic init. */
+  cik_array_copy,   /* The copy of an array of class objects from the array
+                       that an expression designates (a structured binding). */
   cik_agg,          /* Initialize a local aggregate entry by entry. */
   cik_store,        /* Emit a STORE of a value just evaluated. */
   cik_ctor_call,    /* The operands and CALL of a constructor (the object's
@@ -82,6 +84,9 @@ enum a_code_item_kind {
 #define CIF_UNUSED 0x10u    /* The context discards the value. */
 #define CIF_DROP 0x08u      /* A full expression statement: its value, if
                                any, is dropped inside the FULLEXPR. */
+#define CIF_VOLATILE 0x20u  /* cik_init: the object initialized has a
+                               volatile-qualified type: the store of a
+                               scalar is a volatile access (P-4). */
 
 /* Phases of an assignment whose value is evaluated first (C++17). */
 #define ASSIGN_RHS_FIRST 5u     /* An assignment: value in a temporary. */
@@ -650,6 +655,195 @@ Return TRUE if loading or storing through this node's lvalue is volatile.
 }  /* access_is_volatile */
 
 
+static a_boolean gid_is_scalar(uint32_t gid)
+/*
+Return TRUE if the ECIL type is a bool, integer, floating, pointer or
+pointer to data member type.
+*/
+{
+  an_ecil_gid_kind  kind = gid != 0 ? info_of(gid)->kind : egk_none;
+
+  return kind == egk_bool || kind == egk_int || kind == egk_float ||
+         kind == egk_ptr || kind == egk_data_member;
+}  /* gid_is_scalar */
+
+
+static unsigned int init_volatile_access(a_code_item *it)
+/*
+Return ECIL_ACCESS_VOLATILE if the cik_init item initializes a volatile
+object of scalar type, else 0.  INIT_CONST cannot say volatile, and a record
+is stored whole (P-4).
+*/
+{
+  return ((it->flags & CIF_VOLATILE) != 0 && gid_is_scalar(it->b)) ?
+         ECIL_ACCESS_VOLATILE : 0u;
+}  /* init_volatile_access */
+
+
+static void mark_volatile_init(an_ecil_frame *frame,
+                               a_code_item   *init,
+                               a_type_ptr    type)
+/*
+Record the type of the object that the cik_init item (NULL if the stack could
+not grow) initializes (NULL: unknown) in its cursor, and mark the item if the
+type is volatile-qualified.  A scalar's type id is given to the item if the
+caller left it out.
+*/
+{
+  if (init != NULL && type != NULL) init->cursor = (void *)type;
+  if (init != NULL && type != NULL && is_volatile_qualified_type(type)) {
+    init->flags |= CIF_VOLATILE;
+    if (init->b == 0) {
+      uint32_t  gid = ecil_type_id(frame, type);
+
+      if (gid_is_scalar(gid)) init->b = gid;
+    }  /* if */
+  }  /* if */
+}  /* mark_volatile_init */
+
+
+#define VOLATILE_LEAF_CAP 256u    /* The volatile elements of one aggregate
+                                     that are stored one by one. */
+
+static void warn_volatile_init(const char *what)
+/*
+Warn that the initialization of a volatile object is not stored with volatile
+accesses (the CIR back end does not support it): what names the construct.
+*/
+{
+  char  message[260];
+
+  (void)snprintf(message, sizeof(message),
+                 "does not support the volatile initialization of %.150s: "
+                 "its stores are not volatile (-O2 may drop them)", what);
+  cir_be_warning(message);
+}  /* warn_volatile_init */
+
+
+typedef struct a_volatile_walk_item {
+  a_type_ptr    type;
+  a_boolean     is_volatile;
+  uint64_t      count;
+} a_volatile_walk_item;
+
+static uint64_t count_volatile_leaves(a_type_ptr type,
+                                      a_boolean  is_volatile,
+                                      a_boolean  *residue)
+/*
+Return the number of volatile scalar elements of an object of this type
+(is_volatile: it is volatile as a whole), at most VOLATILE_LEAF_CAP + 1.  Set
+*residue if one of them cannot be stored as a value (a union, a pointer to a
+member, a vector, complex or bit-precise element).  The type graph is walked
+with a work stack.
+*/
+{
+  a_volatile_walk_item  *stack = NULL;
+  size_t                size = 0;
+  size_t                capacity = 0;
+  uint64_t              total = 0;
+  a_boolean             ok = TRUE;
+
+  *residue = FALSE;
+  capacity = 16;
+  stack = (a_volatile_walk_item *)malloc(capacity * sizeof(*stack));
+  if (stack == NULL) {
+    total = VOLATILE_LEAF_CAP + 1;
+  } else {
+    stack[size].type = type;
+    stack[size].is_volatile = is_volatile;
+    stack[size].count = 1;
+    size++;
+  }  /* if */
+  while (size > 0 && total <= VOLATILE_LEAF_CAP && ok) {
+    a_volatile_walk_item  item = stack[--size];
+    a_type_ptr            t = item.type;
+    a_boolean             vol = item.is_volatile;
+    uint64_t              mult = item.count;
+    a_boolean             more = TRUE;
+
+    while (more) {
+      if (is_volatile_qualified_type(t)) vol = TRUE;
+      t = skip_typerefs(t);
+      if (t->kind == tk_array) {
+        uint64_t  n = (uint64_t)t->variant.array.variant.number_of_elements;
+
+        mult = (n != 0 && mult > (VOLATILE_LEAF_CAP + 1) / n) ?
+               VOLATILE_LEAF_CAP + 1 : mult * n;
+        t = t->variant.array.element_type;
+      } else {
+        more = FALSE;
+      }  /* if */
+    }  /* while */
+    if (t->kind == tk_class || t->kind == tk_struct) {
+      a_field_ptr        field;
+      a_base_class_ptr   base = NULL;
+      size_t             needed = size + 1;
+
+      for (field = t->variant.class_struct_union.field_list; field != NULL;
+           field = field->next) {
+        needed++;
+      }  /* for */
+      if (!C_mode() && class_type_supp(t) != NULL) {
+        for (base = class_type_supp(t)->direct_base_classes; base != NULL;
+             base = base->next) {
+          needed++;
+        }  /* for */
+      }  /* if */
+      if (needed > capacity) {
+        a_volatile_walk_item  *grown;
+
+        capacity = needed * 2;
+        grown = (a_volatile_walk_item *)realloc(stack,
+                                                capacity * sizeof(*stack));
+        if (grown == NULL) {
+          ok = FALSE;
+          total = VOLATILE_LEAF_CAP + 1;
+        } else {
+          stack = grown;
+        }  /* if */
+      }  /* if */
+      if (ok) {
+        for (field = t->variant.class_struct_union.field_list;
+             field != NULL; field = field->next) {
+          stack[size].type = field->type;
+          stack[size].is_volatile = vol;
+          stack[size].count = mult;
+          size++;
+        }  /* for */
+        if (!C_mode() && class_type_supp(t) != NULL) {
+          for (base = class_type_supp(t)->direct_base_classes; base != NULL;
+               base = base->next) {
+            if (base->direct) {
+              stack[size].type = base->type;
+              stack[size].is_volatile = vol;
+              stack[size].count = mult;
+              size++;
+            }  /* if */
+          }  /* for */
+        }  /* if */
+      }  /* if */
+    } else if (t->kind == tk_union) {
+      if (ecil_type_has_volatile(t, vol)) {
+        *residue = TRUE;
+        total += mult;
+      }  /* if */
+    } else if (vol) {
+      total += mult;
+      if (t->kind != tk_integer && t->kind != tk_float &&
+          t->kind != tk_pointer) {
+        *residue = TRUE;
+      } else if (t->kind == tk_integer &&
+                 (t->variant.integer.int_kind == ik_bit_precise ||
+                  t->variant.integer.int_kind == ik_unsigned_bit_precise)) {
+        *residue = TRUE;
+      }  /* if */
+    }  /* if */
+  }  /* while */
+  free(stack);
+  return total > VOLATILE_LEAF_CAP + 1 ? VOLATILE_LEAF_CAP + 1 : total;
+}  /* count_volatile_leaves */
+
+
 static uint32_t new_lid(void)
 /*
 Assign the next frame-local id.
@@ -727,6 +921,9 @@ ECIL_LOCAL_* flags.
     ecil_arg_uint(frame, alignment);
     ecil_arg_uint(frame, flags);
     ecil_rec_end(frame);
+    /* The library builds the null of an array of data member pointers
+       element by element when it zero-fills such a local. */
+    if (t != 0) ecil_charge_dmp_array_levels(t);
   }  /* if */
 }  /* emit_local_flags */
 
@@ -929,6 +1126,52 @@ reported as such, the others by enumerator number.
 
 /* Leaf expressions. */
 
+static void emit_address_constant_value(an_ecil_frame *frame,
+                                        a_constant_ptr c,
+                                        uint32_t       t)
+/*
+Emit an address constant c as the prvalue of ECIL type t (a pointer, or the
+integer that the address was cast to); note why if it is not expressible.
+*/
+{
+  a_boolean is_function;
+  uint32_t  g = ecil_address_constant_gid(frame, c, &is_function);
+
+  if (g != 0 && c->variant.address.kind == (an_address_base_kind)
+                                                              abk_typeid) {
+    /* Typeinfo is named only by TYPEID and C_ADDR: &typeid(T) is the
+       address of the glvalue that TYPEID yields. */
+    if (info_of(t)->kind != egk_ptr) {
+      ecil_note_unsupported("a typeid address of integer type");
+    } else {
+      ecil_rec_begin(frame, eop_typeid);
+      ecil_arg_uint(frame, g);
+      ecil_arg_uint(frame, info_of(t)->ref);
+      ecil_arg_uint(frame, 0);
+      ecil_rec_end(frame);
+      ecil_rec0(frame, eop_addr);
+    }  /* if */
+  } else if (g != 0) {
+    ecil_rec1(frame, eop_gref, g);
+    if (!is_function) ecil_rec0(frame, eop_addr);
+    if (!is_function || c->variant.address.offset != 0) {
+      /* ADDR_OFFSET's type is a pointer type: for an address that was cast
+         to an integer, use void * and convert after. */
+      uint32_t  pt = (info_of(t)->kind == egk_ptr) ? t :
+                     ecil_ptr_type(frame, ecil_void_type(frame));
+
+      ecil_rec_begin(frame, eop_addr_offset);
+      ecil_arg_uint(frame, pt);
+      ecil_arg_int(frame, (int64_t)c->variant.address.offset);
+      ecil_rec_end(frame);
+      if (pt != t) emit_convert(frame, pt, t);
+    } else if (info_of(t)->kind != egk_ptr) {
+      emit_convert(frame, ecil_ptr_type(frame, ecil_void_type(frame)), t);
+    }  /* if */
+  }  /* if */
+}  /* emit_address_constant_value */
+
+
 static void emit_constant_node(an_ecil_frame *frame, an_expr_node_ptr node)
 /*
 An enk_constant node: a value, or (string literals) a glvalue.  The scalar
@@ -952,43 +1195,7 @@ and address-resolution parts are shared with the initializer emitter
         }
         break;
       case ck_address:
-        { a_boolean is_function;
-          uint32_t  g = ecil_address_constant_gid(frame, c, &is_function);
-
-          if (g != 0 && c->variant.address.kind == (an_address_base_kind)
-                                                              abk_typeid) {
-            /* Typeinfo is named only by TYPEID and C_ADDR: &typeid(T) is
-               the address of the glvalue that TYPEID yields. */
-            if (info_of(t)->kind != egk_ptr) {
-              ecil_note_unsupported("a typeid address of integer type");
-            } else {
-              ecil_rec_begin(frame, eop_typeid);
-              ecil_arg_uint(frame, g);
-              ecil_arg_uint(frame, info_of(t)->ref);
-              ecil_arg_uint(frame, 0);
-              ecil_rec_end(frame);
-              ecil_rec0(frame, eop_addr);
-            }  /* if */
-          } else if (g != 0) {
-            ecil_rec1(frame, eop_gref, g);
-            if (!is_function) ecil_rec0(frame, eop_addr);
-            if (!is_function || c->variant.address.offset != 0) {
-              /* ADDR_OFFSET's type is a pointer type: for an address that
-                 was cast to an integer, use void * and convert after. */
-              uint32_t  pt = (info_of(t)->kind == egk_ptr) ? t :
-                     ecil_ptr_type(frame, ecil_void_type(frame));
-
-              ecil_rec_begin(frame, eop_addr_offset);
-              ecil_arg_uint(frame, pt);
-              ecil_arg_int(frame, (int64_t)c->variant.address.offset);
-              ecil_rec_end(frame);
-              if (pt != t) emit_convert(frame, pt, t);
-            } else if (info_of(t)->kind != egk_ptr) {
-              emit_convert(frame, ecil_ptr_type(frame,
-                                                ecil_void_type(frame)), t);
-            }  /* if */
-          }  /* if */
-        }
+        emit_address_constant_value(frame, c, t);
         break;
       case ck_ptr_to_member:
         (void)ecil_emit_ptr_to_member_constant(frame, c, FALSE);
@@ -2864,8 +3071,11 @@ STATIC_INIT and registered for destruction at exit there.
   (void)strncat(text, "_", sizeof(text) - strlen(text) - 1);
   gid = ecil_new_gid(egk_var);
   if (gid != 0) {
+    /* The temporary of a thread-local reference is per thread too. */
     ecil_emit_decl_var(frame, gid, t, (unsigned int)elk_internal,
-                       ECIL_DECL_VAR_DEFINITION,
+                       ECIL_DECL_VAR_DEFINITION |
+                       (ecil_var_is_thread_local(owner) ?
+                                              ECIL_DECL_VAR_TLS : 0u),
                        (uint32_t)ecil_gid_info(t)->align,
                        ecil_intern_cstring(frame, text), FALSE);
   }  /* if */
@@ -6258,7 +6468,12 @@ default constructor, or zeros), then the end of that cleanup.
 static a_boolean emit_ctor_loop(an_ecil_frame *frame, a_dynamic_init_ptr cdi,
                                 uint32_t elem_gid, unsigned int flags,
                                 a_type_ptr elem_type, a_routine_ptr dtor,
-                                size_t self_idx);
+                                size_t self_idx, a_field_ptr src_field,
+                                uint32_t src_lid, uint32_t pre_src);
+
+static void emit_this_field(an_ecil_frame *frame,
+                            uint32_t      lid,
+                            a_field_ptr   field);
 
 static void new_null_test_begin(an_ecil_frame *frame, an_expr_node_ptr node,
                                 uint32_t ptr_lid, a_boolean push_pointer)
@@ -6670,7 +6885,8 @@ is duplicated for the constructor or the initializer (spec 11.8).
       if (!emit_ctor_loop(frame, loop_di, elem_gid, 0u,
                           innermost_element_type(nds->type, NULL),
                           di->destructor != NULL ? di->destructor :
-                          nds->dynamic_init->destructor, NO_SELF)) {
+                          nds->dynamic_init->destructor, NO_SELF, NULL, 0,
+                          0)) {
         ecil_rec0(frame, eop_array_ctor_end);
       }  /* if */
     } else if (array && (it->c & NEW_DYNAMIC) != 0 &&
@@ -6731,6 +6947,7 @@ is duplicated for the constructor or the initializer (spec 11.8).
         if (init != NULL) {
           init->a = DEST_ON_STACK;
           init->b = ecil_type_id(frame, nds->type);
+          mark_volatile_init(frame, init, nds->type);
         }  /* if */
       }
     }  /* if */
@@ -7075,6 +7292,7 @@ Visit an expression item.
               if (init != NULL) {
                 init->a = dest;
                 init->b = t;
+                mark_volatile_init(frame, init, node->type);
               }  /* if */
             }
           }  /* if */
@@ -7098,6 +7316,7 @@ Visit an expression item.
             if (init != NULL) {
               init->a = DEST_GLOBAL_FLAG | tg;
               init->b = t;
+              mark_volatile_init(frame, init, node->type);
             }  /* if */
           }
         } else if (di != NULL && di->destructor != NULL &&
@@ -7120,6 +7339,7 @@ Visit an expression item.
             if (init != NULL) {
               init->a = lid;
               init->b = t;
+              mark_volatile_init(frame, init, node->type);
             }  /* if */
           }
         }  /* if */
@@ -7368,13 +7588,15 @@ static a_boolean agg_needs_partial_cleanups(an_ecil_frame *frame,
 
 static void begin_dynamic_aggregate(an_ecil_frame *frame, a_constant_ptr c,
                                     a_constant_ptr *sources, size_t n,
-                                    a_boolean skip_constants)
+                                    a_boolean skip_constants,
+                                    a_boolean is_volatile)
 /*
 AGG_INIT_BEGIN for a nested dynamic aggregate (the target glvalue is on the
 stack) and push its cursor.  It is initialized by c, or by the n merged
 constants in sources.  With skip_constants the aggregate is part of the
 constant of a variable whose VAR_INIT has the constant elements: they are
-neither zero-filled nor stored (see an_init_level).
+neither zero-filled nor stored (see an_init_level).  is_volatile says that
+the object is volatile: its leaf stores are volatile accesses (P-4).
 */
 {
   uint32_t      t = ecil_type_id(frame, c->type);
@@ -7389,6 +7611,12 @@ neither zero-filled nor stored (see an_init_level).
   } else if (t != 0 && push_agg_level(sources != NULL ? sources : &c,
                                       sources != NULL ? n : 1)) {
     agg_levels[num_agg_levels - 1].skip_constants = skip_constants;
+    agg_levels[num_agg_levels - 1].volatile_obj = is_volatile;
+    if (flags != 0 && ecil_type_has_volatile(c->type, is_volatile)) {
+      warn_volatile_init("an aggregate that is not completely initialized "
+                         "(the elements that are not listed are zeroed "
+                         "without volatile stores)");
+    }  /* if */
     if (agg_needs_partial_cleanups(frame, &agg_levels[num_agg_levels - 1])) {
       /* The destruction of the elements already built (if a later one
          throws) finds the aggregate through a local with its address. */
@@ -7540,42 +7768,110 @@ storage), then CALL.  b counts the operands, the object's address included.
 static a_boolean repeated_ctor_copies_source(a_dynamic_init_ptr cdi)
 /*
 Return TRUE if the repeated constructor call of an array initialization copies
-an element of a source array, implied from the object being copied (the copy
-or move constructor of a class with an array member of class objects).  The
-loops below call the constructor with the destination element only, so the
-copy is not supported (M6.1b).  The copy of an array by a structured binding
-(is_array_copy) is diagnosed by setup_ctor_call.
+an element of a source array implied from the object being copied (the copy or
+move constructor of a class with an array member).  Only a member initializer
+passes that source on to emit_ctor_loop; other contexts are diagnosed.
 */
 {
   return cdi->variant.constructor.is_copy_constructor_with_implied_source;
 }  /* repeated_ctor_copies_source */
 
 
+static uint32_t ptrdiff_type(an_ecil_frame *frame)
+/*
+The G-id of the signed integer type as wide as a pointer.
+*/
+{
+  return ecil_intern_int_type(frame,
+                       (unsigned int)(targ_sizeof_pointer * targ_char_bit),
+                       TRUE, (unsigned int)targ_sizeof_pointer,
+                       (unsigned int)targ_sizeof_pointer);
+}  /* ptrdiff_type */
+
+
+static void emit_source_element(an_ecil_frame *frame,
+                                uint32_t      src_base_lid,
+                                uint32_t      dst_base_lid,
+                                uint32_t      cur_lid)
+/*
+Push the source element that goes with the destination element whose pointer
+is in the local cur_lid: the source base pointer plus the index of the
+destination element, src_base + (cur - dst_base) (in elements of the
+innermost type, so a multi-dimensional array is flat).
+*/
+{
+  ecil_rec1(frame, eop_lref, src_base_lid);
+  ecil_rec1(frame, eop_load, 0);
+  ecil_rec1(frame, eop_lref, cur_lid);
+  ecil_rec1(frame, eop_load, 0);
+  ecil_rec1(frame, eop_lref, dst_base_lid);
+  ecil_rec1(frame, eop_load, 0);
+  ecil_rec1(frame, eop_ptr_diff, ptrdiff_type(frame));
+  ecil_rec1(frame, eop_ptr_stride, 0u);
+}  /* emit_source_element */
+
+
 static a_boolean emit_ctor_loop(an_ecil_frame *frame, a_dynamic_init_ptr cdi,
                                 uint32_t elem_gid, unsigned int flags,
                                 a_type_ptr elem_type, a_routine_ptr dtor,
-                                size_t self_idx)
+                                size_t self_idx, a_field_ptr src_field,
+                                uint32_t src_lid, uint32_t pre_src)
 /*
-The loop that default-constructs the elements of an array (the glvalue of
-the array, or the element pointer and the count, is on the stack):
-ARRAY_CTOR_BEGIN, the partial destruction, the constructor call and
-ARRAY_CTOR_END.  A call with arguments (default arguments, which may have
-temporaries) keeps the element pointer in a local and is built by items: its
-FULLEXPR and the ARRAY_CTOR_END follow it; when self_idx is that of the item
-that asked, that item becomes the ARRAY_CTOR_END.  Return TRUE if items were
-pushed (the caller emits no end).
+The loop that constructs the elements of an array (its glvalue is on the
+stack): ARRAY_CTOR_BEGIN, partial destruction, the call, ARRAY_CTOR_END.  A
+call with arguments is built by items (the last becomes the end, see self_idx);
+then return TRUE (the caller emits no end).  A copy takes the source element
+at the index of the destination: of the member src_field of the object src_lid
+points to or, with pre_src, of the array that local points into.
 */
 {
   uint32_t       gid = ecil_function_id(frame, cdi->variant.constructor.ptr);
   a_boolean      pushed = FALSE;
+  a_boolean      copy = repeated_ctor_copies_source(cdi) || pre_src != 0;
+  a_boolean      no_args = cdi->variant.constructor.args == NULL ||
+                           (cdi->variant.constructor.is_array_copy &&
+                            cdi->variant.constructor.args->next == NULL);
+  uint32_t       dst_base = 0;
+  uint32_t       src_base = 0;
+  uint32_t       cur = 0;
 
-  if (repeated_ctor_copies_source(cdi)) {
+  if (copy && ((src_field == NULL && pre_src == 0) ||
+               (flags & ECIL_ARRAY_LOOP_FIXED) == 0 ||
+               (cdi->variant.constructor.is_array_copy && !no_args))) {
     ecil_note_unsupported("the copy of an array of class objects in a "
                           "member initializer");
+  } else if (copy && ecil_unsupported_reason == NULL) {
+    uint32_t  pt = ecil_ptr_type(frame, elem_gid);
+
+    /* The bases of the two arrays, taken before the loop. */
+    dst_base = new_lid();
+    ecil_rec0(frame, eop_dup);
+    ecil_rec0(frame, eop_addr);
+    emit_cast(frame, (unsigned int)eck_bitcast, pt);
+    emit_materialize_temp(frame, dst_base, pt);
+    ecil_rec0(frame, eop_drop);
+    if (pre_src != 0) {
+      src_base = pre_src;
+    } else {
+      src_base = new_lid();
+      emit_this_field(frame, src_lid, src_field);
+      ecil_rec0(frame, eop_addr);
+      emit_cast(frame, (unsigned int)eck_bitcast, pt);
+      emit_materialize_temp(frame, src_base, pt);
+      ecil_rec0(frame, eop_drop);
+    }  /* if */
   }  /* if */
   ecil_rec2(frame, eop_array_ctor_begin, elem_gid, flags);
   emit_array_partial_dtor(frame, elem_type, dtor);
-  if (cdi->variant.constructor.args == NULL) {
+  if (copy && ecil_unsupported_reason == NULL && no_args) {
+    cur = new_lid();
+    emit_materialize_temp(frame, cur, ecil_ptr_type(frame, elem_gid));
+    ecil_rec0(frame, eop_drop);
+    ecil_rec1(frame, eop_lref, cur);
+    ecil_rec1(frame, eop_load, 0);
+    emit_source_element(frame, src_base, dst_base, cur);
+    emit_call_record(frame, gid, cdi->variant.constructor.ptr, 2);
+  } else if (cdi->variant.constructor.args == NULL) {
     emit_call_record(frame, gid, cdi->variant.constructor.ptr, 1);
   } else if (ecil_unsupported_reason == NULL) {
     uint32_t     lp = new_lid();
@@ -7589,6 +7885,7 @@ pushed (the caller emits no end).
     if (wrap) emit_fullexpr_begin(frame);
     ecil_rec1(frame, eop_lref, lp);
     ecil_rec1(frame, eop_load, 0);
+    if (copy) emit_source_element(frame, src_base, dst_base, lp);
     if (self_idx == NO_SELF) {
       item = push_item(cik_emit, NULL, 0);
       if (item != NULL) item->a = (uint32_t)eop_array_ctor_end;
@@ -7599,7 +7896,7 @@ pushed (the caller emits no end).
     }  /* if */
     item = push_item(cik_ctor_call, NULL, 0);
     if (item != NULL) {
-      setup_ctor_call(frame, item, cdi, ECIL_VARIANT_COMPLETE, 0);
+      setup_ctor_call(frame, item, cdi, ECIL_VARIANT_COMPLETE, copy ? 1u : 0u);
     }  /* if */
     if (self_idx != NO_SELF) {
       code_stack[self_idx].kind = cik_emit;
@@ -7613,14 +7910,16 @@ pushed (the caller emits no end).
 
 static int array_default_construct(an_ecil_frame     *frame,
                                      a_dynamic_init_ptr di,
-                                     size_t             self_idx)
+                                     size_t             self_idx,
+                                     a_field_ptr        src_field,
+                                     uint32_t           src_lid,
+                                     uint32_t           pre_src)
 /*
-An array of class objects that are all default-constructed (one repeated
-constructor call over the whole array): ARRAY_CTOR_BEGIN(fixed) over the
-array glvalue already on the stack, the constructor call on the element
-pointer, ARRAY_CTOR_END (spec 11.8).  A constructor with default arguments is
-built by items (emit_ctor_loop; self_idx is the item that asks).  Return 0 if
-it does not apply, 1 if it was emitted, 2 if items were pushed.
+An array of class objects with one repeated constructor call over the whole
+array (spec 11.8): ARRAY_CTOR_BEGIN(fixed) over the glvalue on the stack, the
+call on the element pointer, ARRAY_CTOR_END, by emit_ctor_loop (which sees
+self_idx, src_field, src_lid and pre_src).  Return 0 if it does not apply, 1 if
+it was emitted, 2 if items were pushed.
 */
 {
   int             handled = 0;
@@ -7653,10 +7952,25 @@ it does not apply, 1 if it was emitted, 2 if items were pushed.
         ecil_note_unsupported("the value-initialization of an array of "
                               "objects");
       }  /* if */
-      if (elem != 0 && ecil_unsupported_reason == NULL) {
+      if (elem != 0 && ecil_unsupported_reason == NULL &&
+          cdi->variant.constructor.is_array_copy && self_idx != NO_SELF) {
+        /* The copy of an array by a structured binding: the array
+           expression is the source; the item that asked becomes
+           cik_array_copy, which evaluates it first (the array and the
+           destructor of its elements are in the item). */
+        a_code_item  *me = &code_stack[self_idx];
+
+        me->kind = cik_array_copy;
+        me->phase = 0;
+        me->entry = cdi;
+        me->cursor = (void *)agg->type;
+        me->object = (void *)di->destructor;
+        handled = 2;
+      } else if (elem != 0 && ecil_unsupported_reason == NULL) {
         a_boolean  pushed = emit_ctor_loop(frame, cdi, elem,
                                            ECIL_ARRAY_LOOP_FIXED, t,
-                                           di->destructor, self_idx);
+                                           di->destructor, self_idx,
+                                           src_field, src_lid, pre_src);
 
         if (ecil_unsupported_reason == NULL && !pushed) {
           ecil_rec0(frame, eop_array_ctor_end);
@@ -7724,6 +8038,201 @@ subobject of a local, which the front end folds into an address constant.
 }  /* constant_is_local_address */
 
 
+static void emit_volatile_init_store(an_ecil_frame *frame)
+/*
+STORE(INIT | VOLATILE): the value on the stack initializes the object whose
+glvalue is below it.
+*/
+{
+  ecil_rec_begin(frame, eop_store);
+  ecil_arg_uint(frame, ECIL_STORE_INIT | ECIL_ACCESS_VOLATILE);
+  ecil_arg_uint(frame, (unsigned int)esr_none);
+  ecil_rec_end(frame);
+}  /* emit_volatile_init_store */
+
+
+static void emit_zero_value(an_ecil_frame *frame, uint32_t t)
+/*
+Push the prvalue zero of the scalar type t (a float is converted from an
+integer: the conversion of zero is exact in every format).
+*/
+{
+  if (info_of(t)->kind == egk_ptr) {
+    ecil_rec1(frame, eop_const_null, t);
+  } else if (info_of(t)->kind == egk_data_member) {
+    ecil_rec_begin(frame, eop_const_data_member);
+    ecil_arg_uint(frame, t);
+    ecil_arg_nil(frame);
+    ecil_rec_end(frame);
+  } else if (info_of(t)->kind == egk_float) {
+    ecil_rec2(frame, eop_const_int, ecil_target_uintptr_type(frame), 0);
+    emit_cast(frame, (unsigned int)eck_int_to_float, t);
+  } else {
+    ecil_rec2(frame, eop_const_int, t, 0);
+  }  /* if */
+}  /* emit_zero_value */
+
+
+static a_boolean volatile_value_constant(a_constant_ptr c, uint32_t t)
+/*
+Return TRUE if the constant c of a volatile scalar of ECIL type t can be sent
+as a value (CONST_INT, CONST_FLOAT, CONST_NULL, CONST_PTR or an address) for a
+volatile STORE.
+*/
+{
+  an_ecil_gid_kind  kind = info_of(t)->kind;
+
+  return (kind == egk_float && c->kind == (a_constant_repr_kind)ck_float) ||
+         ((kind == egk_bool || kind == egk_int) &&
+          c->kind == (a_constant_repr_kind)ck_integer) ||
+         (kind == egk_int && c->kind == (a_constant_repr_kind)ck_address) ||
+         (kind == egk_data_member &&
+          c->kind == (a_constant_repr_kind)ck_ptr_to_member &&
+          !c->variant.ptr_to_member.is_function_ptr) ||
+         (kind == egk_ptr &&
+          (c->kind == (a_constant_repr_kind)ck_integer ||
+           c->kind == (a_constant_repr_kind)ck_address));
+}  /* volatile_value_constant */
+
+
+static a_boolean emit_volatile_constant_store(an_ecil_frame *frame,
+                                              a_constant_ptr c,
+                                              uint32_t       t)
+/*
+For the scalar of ECIL type t that a STORE target glvalue (on the stack)
+designates: send the constant c as a value and STORE(INIT | VOLATILE) it.
+Return FALSE, and send nothing, if the constant cannot be sent as a value
+(volatile_value_constant).
+*/
+{
+  a_boolean  sent = t != 0 && gid_is_scalar(t) &&
+                    volatile_value_constant(c, t);
+
+  if (sent) {
+    if (c->kind == (a_constant_repr_kind)ck_address) {
+      emit_address_constant_value(frame, c, t);
+    } else if (c->kind == (a_constant_repr_kind)ck_ptr_to_member) {
+      (void)ecil_emit_ptr_to_member_constant(frame, c, FALSE);
+    } else {
+      (void)ecil_emit_scalar_constant(frame, c, t, FALSE);
+    }  /* if */
+    if (ecil_unsupported_reason == NULL) emit_volatile_init_store(frame);
+  }  /* if */
+  return sent;
+}  /* emit_volatile_constant_store */
+
+
+static a_boolean volatile_dest_is_run_time(a_code_item *it)
+/*
+Return TRUE if the cik_init item initializes an object that is not of static
+storage duration (those keep their static initialization).
+*/
+{
+  return it->a == DEST_ON_STACK || (it->a & DEST_GLOBAL_FLAG) == 0;
+}  /* volatile_dest_is_run_time */
+
+
+static a_boolean volatile_aggregate_to_walker(an_ecil_frame *frame,
+                                              a_code_item   *it,
+                                              a_constant_ptr c)
+/*
+The constant aggregate c initializes a run-time object (the destination is
+pushed).  If it has few enough volatile scalar elements, turn the item into the
+dynamic aggregate walker, which stores each with a volatile STORE (an
+INIT_CONST cannot say volatile: P-4) and return TRUE.  Otherwise warn about
+what is not covered (over VOLATILE_LEAF_CAP elements, a union, ...) and return
+FALSE: the caller sends INIT_CONST.
+*/
+{
+  a_boolean  routed = FALSE;
+  a_boolean  is_volatile = (it->flags & CIF_VOLATILE) != 0;
+
+  if (volatile_dest_is_run_time(it) && ecil_type_id(frame, c->type) != 0 &&
+      ecil_type_has_volatile(c->type, is_volatile)) {
+    a_boolean  residue = FALSE;
+    uint64_t   leaves = count_volatile_leaves(c->type, is_volatile, &residue);
+
+    if (leaves > VOLATILE_LEAF_CAP) {
+      warn_volatile_init("an aggregate with more than 256 volatile elements");
+    } else if (residue) {
+      warn_volatile_init("an aggregate with a volatile union, pointer to "
+                         "member, vector, complex or bit-precise element");
+    } else if (leaves > 0) {
+      it->kind = cik_agg;
+      it->phase = 0;
+      it->cursor = (void *)(uintptr_t)num_agg_levels;
+      begin_dynamic_aggregate(frame, c, NULL, 0, FALSE, is_volatile);
+      routed = TRUE;
+    }  /* if */
+  }  /* if */
+  return routed;
+}  /* volatile_aggregate_to_walker */
+
+
+static void warn_volatile_dest(an_ecil_frame *frame,
+                               a_code_item   *it,
+                               const char    *what)
+/*
+Warn, naming what the initialization is, if the cik_init item initializes a
+run-time object that has volatile scalar elements (see
+volatile_aggregate_to_walker) with a record or array type of its own.
+*/
+{
+  a_type_ptr  type = (a_type_ptr)it->cursor;
+
+  if (type != NULL && volatile_dest_is_run_time(it)) {
+    a_type_ptr  t = skip_typerefs(type);
+
+    if ((t->kind == tk_array || t->kind == tk_class ||
+         t->kind == tk_struct || t->kind == tk_union) &&
+        ecil_type_id(frame, type) != 0 &&
+        ecil_type_has_volatile(type, (it->flags & CIF_VOLATILE) != 0)) {
+      warn_volatile_init(what);
+    }  /* if */
+  }  /* if */
+}  /* warn_volatile_dest */
+
+
+static void warn_volatile_whole(a_code_item *it, a_dynamic_init_ptr di)
+/*
+Warn if the cik_init item initializes a volatile object that is stored as a
+whole by a plain store, whatever its type (a class, complex, vector,
+bit-precise or member function pointer object): P-4 stores only scalar values
+with volatile accesses.  A class constructed by a call (or by the walker) and
+a scalar are not stored this way.
+*/
+{
+  a_type_ptr  type = (a_type_ptr)it->cursor;
+
+  if ((it->flags & CIF_VOLATILE) != 0 && type != NULL &&
+      volatile_dest_is_run_time(it) && init_volatile_access(it) == 0 &&
+      (di->kind == (a_dynamic_init_kind)dik_expression ||
+       di->kind == (a_dynamic_init_kind)dik_bitwise_copy ||
+       (di->kind == (a_dynamic_init_kind)dik_constant &&
+        di->variant.constant.ptr->kind !=
+                                   (a_constant_repr_kind)ck_aggregate &&
+        di->variant.constant.ptr->kind !=
+                                   (a_constant_repr_kind)ck_string))) {
+    a_type_ptr  t = skip_typerefs(type);
+    a_boolean   whole = t->kind == tk_class || t->kind == tk_struct ||
+                        t->kind == tk_union || t->kind == tk_complex ||
+                        t->kind == tk_ptr_to_member ||
+                        (t->kind == tk_integer &&
+                         (t->variant.integer.int_kind == ik_bit_precise ||
+                          t->variant.integer.int_kind ==
+                                                 ik_unsigned_bit_precise));
+
+#if GNU_VECTOR_TYPES_ALLOWED
+    if (t->kind == tk_vector) whole = TRUE;
+#endif /* GNU_VECTOR_TYPES_ALLOWED */
+    if (whole) {
+      warn_volatile_init("an object of a class, complex, vector, "
+                         "bit-precise or member function pointer type");
+    }  /* if */
+  }  /* if */
+}  /* warn_volatile_whole */
+
+
 static void do_init(an_ecil_frame *frame, size_t idx)
 /*
 cik_init: initialize local (or temporary) number it->a (0: the return slot),
@@ -7754,17 +8263,35 @@ of ECIL type it->b, from the dynamic init in it->entry.
     }  /* if */
     code_stack_size--;
   } else {
+    warn_volatile_whole(it, di);
     switch (di->kind) {
       case dik_none:
         code_stack_size--;
         break;
       case dik_zero:
         emit_init_destination(frame, lid);
-        emit_zero_object(frame, it->b);
+        if (init_volatile_access(it) != 0) {
+          /* A volatile scalar: its zero is written by a volatile STORE. */
+          emit_zero_value(frame, it->b);
+          emit_volatile_init_store(frame);
+        } else {
+          warn_volatile_dest(frame, it, "an aggregate by zero-initialization");
+          emit_zero_object(frame, it->b);
+        }  /* if */
         code_stack_size--;
         break;
       case dik_constant:
         emit_init_destination(frame, lid);
+        if (di->variant.constant.ptr->kind ==
+                                   (a_constant_repr_kind)ck_aggregate &&
+            volatile_aggregate_to_walker(frame, it,
+                                         di->variant.constant.ptr)) {
+          break;          /* The walker stores its elements one by one. */
+        }  /* if */
+        if (di->variant.constant.ptr->kind ==
+                                   (a_constant_repr_kind)ck_string) {
+          warn_volatile_dest(frame, it, "a character array by a string");
+        }  /* if */
         if (constant_is_local_address(di->variant.constant.ptr)) {
           /* The address of an automatic variable (a reference bound to a
              base subobject of a local): not a constant, but the address of
@@ -7779,10 +8306,17 @@ of ECIL type it->b, from the dynamic init in it->entry.
             ecil_rec2(frame, eop_addr_offset, pt,
                       (uint64_t)ac->variant.address.offset);
             ecil_rec_begin(frame, eop_store);
-            ecil_arg_uint(frame, ECIL_STORE_INIT);
+            ecil_arg_uint(frame, ECIL_STORE_INIT | init_volatile_access(it));
             ecil_arg_uint(frame, (unsigned int)esr_none);
             ecil_rec_end(frame);
           }  /* if */
+        } else if (init_volatile_access(it) != 0 &&
+                   volatile_value_constant(di->variant.constant.ptr,
+                                           it->b)) {
+          /* A volatile scalar: INIT_CONST cannot say volatile, so the
+             value is stored with a volatile STORE (P-4). */
+          (void)emit_volatile_constant_store(frame, di->variant.constant.ptr,
+                                             it->b);
         } else if (di->variant.constant.ptr->kind ==
                        (a_constant_repr_kind)ck_ptr_to_member &&
                    di->variant.constant.ptr->variant.ptr_to_member.
@@ -7819,7 +8353,8 @@ of ECIL type it->b, from the dynamic init in it->entry.
         emit_init_destination(frame, lid);
         it->phase = 1;
         it->c = class_copy_flags(frame, di->variant.expression->type,
-                                 di->variant.expression);
+                                 di->variant.expression) |
+                init_volatile_access(it);
         if (type_is_empty_class(frame, di->variant.expression->type) &&
             !ecil_class_is_nontrivial_abi(di->variant.expression->type)) {
           it->c |= INIT_EMPTY;
@@ -7869,7 +8404,9 @@ of ECIL type it->b, from the dynamic init in it->entry.
         }  /* if */
         emit_init_destination(frame, lid);
         if (di->kind == (a_dynamic_init_kind)dik_nonconstant_aggregate) {
-          int  built = array_default_construct(frame, di, idx);
+          int  built = array_default_construct(frame, di, idx,
+                                               (a_field_ptr)it->object,
+                                               it->d, 0);
 
           if (built == 1) code_stack_size--;
           if (built != 0) break;
@@ -7887,7 +8424,8 @@ of ECIL type it->b, from the dynamic init in it->entry.
                                 (lid & ~DEST_GLOBAL_FLAG) ==
                                          ecil_gid_of(static_init_var) &&
                                 (ecil_gid_info(lid & ~DEST_GLOBAL_FLAG)->
-                                       flags & ECIL_GF_PARTIAL_INIT) != 0);
+                                       flags & ECIL_GF_PARTIAL_INIT) != 0,
+                                (it->flags & CIF_VOLATILE) != 0);
         break;
       default:
         ecil_note_unsupported("this kind of initialization");
@@ -7895,6 +8433,50 @@ of ECIL type it->b, from the dynamic init in it->entry.
     }  /* switch */
   }  /* if */
 }  /* do_init */
+
+
+static void do_array_copy(an_ecil_frame *frame, size_t idx)
+/*
+cik_array_copy: the array glvalue to initialize is on the stack, the entry is
+the dik_constructor with is_array_copy whose first argument is the array to
+copy.  Phase 0 evaluates that expression; phase 1 keeps the pointer to its
+first element in a local and sends the copy loop (emit_ctor_loop).  Default
+arguments of the constructor are not supported.
+*/
+{
+  a_code_item         *it = &code_stack[idx];
+  a_dynamic_init_ptr  di = (a_dynamic_init_ptr)it->entry;
+  a_type_ptr          inner = innermost_element_type(
+                                (a_type_ptr)it->cursor, NULL);
+  uint32_t            elem = ecil_type_id(frame, inner);
+  an_expr_node_ptr    source = di->variant.constructor.args;
+
+  if (it->phase == 0) {
+    if (elem == 0 || source == NULL || source->next != NULL ||
+        !is_glvalue_node(source) || ctor_needs_zeroing(di)) {
+      ecil_note_unsupported("the copy of an array of objects");
+      code_stack_size--;
+    } else {
+      it->phase = 1;
+      push_expr(source, 0);
+    }  /* if */
+  } else {
+    uint32_t   pt = ecil_ptr_type(frame, elem);
+    uint32_t   src = new_lid();
+    a_boolean  pushed;
+
+    ecil_rec0(frame, eop_addr);
+    emit_cast(frame, (unsigned int)eck_bitcast, pt);
+    emit_materialize_temp(frame, src, pt);
+    ecil_rec0(frame, eop_drop);
+    pushed = emit_ctor_loop(frame, di, elem, ECIL_ARRAY_LOOP_FIXED, inner,
+                            (a_routine_ptr)it->object, NO_SELF, NULL, 0, src);
+    if (ecil_unsupported_reason == NULL && !pushed) {
+      ecil_rec0(frame, eop_array_ctor_end);
+    }  /* if */
+    code_stack_size--;
+  }  /* if */
+}  /* do_array_copy */
 
 
 static a_lambda_capture_ptr capture_of(an_init_level *level, uint64_t index)
@@ -8153,6 +8735,98 @@ element found through the local that holds the aggregate's address (spec
 }  /* agg_emit_partial_cleanup */
 
 
+static uint32_t emit_capture_array_base(an_ecil_frame *frame,
+                                        an_init_level *level,
+                                        uint64_t      index,
+                                        a_type_ptr    array_type)
+/*
+The member "index" of the closure being initialized is an array of class
+objects that the lambda captures by copy: take the pointer to the first element
+of the captured array (a variable of the function, or a member of the enclosing
+closure) in a new local and return it; 0, with the reason noted, if the
+captured array cannot be named.
+*/
+{
+  a_variable_ptr  cvar = captured_variable_of(level, index);
+  a_field_ptr     sf = captured_source_field_of(level, index);
+  uint32_t        elem = ecil_type_id(frame, innermost_element_type(
+                                                      array_type, NULL));
+  uint32_t        pt = elem != 0 ? ecil_ptr_type(frame, elem) : 0;
+  uint32_t        base = 0;
+  a_boolean       have = FALSE;
+
+  if (pt == 0) {
+    /* Noted. */
+  } else if (cvar != NULL && variable_is_automatic(cvar) &&
+             ecil_lid_of(cvar) != 0) {
+    ecil_rec1(frame, eop_lref, ecil_lid_of(cvar));
+    if (is_reference_type(cvar->type)) {
+      ecil_rec1(frame, eop_load, 0);
+      ecil_rec0(frame, eop_deref);
+    }  /* if */
+    have = TRUE;
+  } else if (sf != NULL) {
+    have = emit_source_field_glvalue(frame, sf);
+  } else {
+    ecil_note_unsupported("the copy of a captured array that is not a local "
+                          "of the function");
+  }  /* if */
+  if (have) {
+    base = new_lid();
+    ecil_rec0(frame, eop_addr);
+    emit_cast(frame, (unsigned int)eck_bitcast, pt);
+    emit_materialize_temp(frame, base, pt);
+    ecil_rec0(frame, eop_drop);
+  }  /* if */
+  return base;
+}  /* emit_capture_array_base */
+
+
+static a_boolean agg_member_is_volatile(an_init_level *level,
+                                        a_type_ptr    member_type)
+/*
+Return TRUE if the member or element of the aggregate of level, of this
+type, is volatile: the aggregate is, or the member's type is qualified.
+*/
+{
+  return level->volatile_obj ||
+         (member_type != NULL && is_volatile_qualified_type(member_type));
+}  /* agg_member_is_volatile */
+
+
+static void emit_agg_leaf_constant(an_ecil_frame *frame,
+                                   an_init_level *level,
+                                   uint64_t      index,
+                                   a_constant_ptr c,
+                                   a_constant_ptr *sources,
+                                   size_t        num_sources)
+/*
+The constant c (or the merged constants in sources) initializes the element
+AGG_SEL has pushed: a volatile scalar is sent as a value and stored with a
+volatile STORE, anything else by INIT_CONST (a volatile element that is not a
+scalar value is warned about: P-4).
+*/
+{
+  a_type_ptr  member_type = ecil_member_type(frame, level, index);
+  uint32_t    member_gid = ecil_member_type_gid(frame, level, index);
+  a_boolean   is_volatile = agg_member_is_volatile(level, member_type);
+
+  if (!(is_volatile && sources == NULL &&
+        emit_volatile_constant_store(frame, c, member_gid))) {
+    if (is_volatile && member_gid != 0 &&
+        ecil_gid_info(member_gid)->kind != egk_record &&
+        ecil_gid_info(member_gid)->kind != egk_array) {
+      warn_volatile_init("a volatile element that is not an integer, "
+                         "floating or pointer value");
+    }  /* if */
+    if (ecil_emit_constant_sources(frame, c, sources, num_sources,
+                                   member_gid)) {
+      ecil_rec0(frame, eop_init_const);
+    }  /* if */
+  }  /* if */
+}  /* emit_agg_leaf_constant */
+
+
 static void do_agg(an_ecil_frame *frame, size_t idx)
 /*
 cik_agg: walk the entries of a dynamic aggregate.  it->cursor holds the
@@ -8208,6 +8882,10 @@ cursor-stack depth at which this aggregate started.
                 !entry_has_dynamic_part(level, value))) {
       /* A constant element: the VAR_INIT has it. */
     } else if (level->entry_is_char) {
+      if (agg_member_is_volatile(level, ecil_member_type(frame, level,
+                                                         index))) {
+        warn_volatile_init("a character array by a string");
+      }  /* if */
       ecil_rec1(frame, eop_agg_sel, index + level->vptr_shift);
       ecil_emit_string_char(frame, level, value, index);
       ecil_rec0(frame, eop_init_const);
@@ -8246,11 +8924,9 @@ cursor-stack depth at which this aggregate started.
       } else {
         for (i = 0; i < count && ecil_unsupported_reason == NULL; i++) {
           ecil_rec1(frame, eop_agg_sel, index + i + level->vptr_shift);
-          if (ecil_emit_constant_typed(frame,
-                          value->variant.init_repeat.constant,
-                          ecil_member_type_gid(frame, level, index))) {
-            ecil_rec0(frame, eop_init_const);
-          }  /* if */
+          emit_agg_leaf_constant(frame, level, index,
+                                 value->variant.init_repeat.constant, NULL,
+                                 0);
         }  /* for */
       }  /* if */
     } else if (value->kind == (a_constant_repr_kind)ck_dynamic_init) {
@@ -8259,13 +8935,18 @@ cursor-stack depth at which this aggregate started.
       initialized = TRUE;
       ecil_rec1(frame, eop_agg_sel, index + level->vptr_shift);
       if (di->kind == dik_expression) {
-        (void)push_item(cik_store, NULL, 0);
+        a_code_item  *store = push_item(cik_store, NULL, 0);
+
+        if (store != NULL &&
+            agg_member_is_volatile(level, ecil_member_type(frame, level,
+                                                           index)) &&
+            gid_is_scalar(ecil_member_type_gid(frame, level, index))) {
+          store->a = ECIL_ACCESS_VOLATILE;
+        }  /* if */
         push_expr(di->variant.expression, 0);
       } else if (di->kind == dik_constant) {
-        if (ecil_emit_constant_typed(frame, di->variant.constant.ptr,
-                              ecil_member_type_gid(frame, level, index))) {
-          ecil_rec0(frame, eop_init_const);
-        }  /* if */
+        emit_agg_leaf_constant(frame, level, index,
+                               di->variant.constant.ptr, NULL, 0);
       } else if (di->kind == (a_dynamic_init_kind)dik_constructor) {
         /* A class member or element: <address> <arguments> CALL C1. */
         unsigned int      extra = 0;
@@ -8379,7 +9060,28 @@ cursor-stack depth at which this aggregate started.
            array of arrays of objects: a capture of one lists its elements
            in a flat sequence). */
         begin_dynamic_aggregate(frame, di->variant.constant.ptr, NULL, 0,
-                                FALSE);
+                                FALSE, agg_member_is_volatile(level,
+                                    ecil_member_type(frame, level, index)));
+      } else if (di->kind == (a_dynamic_init_kind)dik_nonconstant_aggregate &&
+                 di->variant.constant.ptr != NULL &&
+                 di->variant.constant.ptr->kind ==
+                                        (a_constant_repr_kind)ck_aggregate &&
+                 skip_typerefs(di->variant.constant.ptr->type)->kind ==
+                                                                  tk_array &&
+                 capture_of(level, index) != NULL) {
+        /* An array of class objects captured by copy: the glvalue of the
+           member is on the stack; each element is copy-constructed from the
+           element of the captured array at the same index (W3). */
+        a_type_ptr  mtype = di->variant.constant.ptr->type;
+        uint32_t    src = emit_capture_array_base(frame, level, index, mtype);
+        int         built = 0;
+
+        if (src != 0) {
+          built = array_default_construct(frame, di, NO_SELF, NULL, 0, src);
+        }  /* if */
+        if (built == 0 && ecil_unsupported_reason == NULL) {
+          ecil_note_unsupported("this kind of aggregate member initializer");
+        }  /* if */
       } else {
         ecil_note_unsupported("this kind of aggregate member initializer");
       }  /* if */
@@ -8393,14 +9095,42 @@ cursor-stack depth at which this aggregate started.
       initialized = TRUE;
       ecil_rec1(frame, eop_agg_sel, index + level->vptr_shift);
       begin_dynamic_aggregate(frame, value, srcs, num_srcs,
-                              level->skip_constants);
+                              level->skip_constants,
+                              agg_member_is_volatile(level,
+                                  ecil_member_type(frame, level, index)));
     } else {
+      a_type_ptr  mtype = ecil_member_type(frame, level, index);
+      a_boolean   mvol = agg_member_is_volatile(level, mtype);
+
       initialized = TRUE;
       ecil_rec1(frame, eop_agg_sel, index + level->vptr_shift);
-      if (ecil_emit_constant_sources(frame, value, level->entry_sources,
-                           level->entry_num_sources,
-                           ecil_member_type_gid(frame, level, index))) {
-        ecil_rec0(frame, eop_init_const);
+      if (value->kind == (a_constant_repr_kind)ck_aggregate &&
+          mtype != NULL && !level->skip_constants &&
+          ecil_type_has_volatile(mtype, mvol)) {
+        /* A constant aggregate with volatile elements: stored element by
+           element (INIT_CONST cannot say volatile). */
+        a_boolean  residue = FALSE;
+
+        if (count_volatile_leaves(mtype, mvol, &residue) >
+                                                 VOLATILE_LEAF_CAP ||
+            residue) {
+          warn_volatile_init("an aggregate member with more than 256 "
+                             "volatile elements or elements that are not "
+                             "scalar values");
+          if (ecil_emit_constant_sources(frame, value, level->entry_sources,
+                                         level->entry_num_sources,
+                                         ecil_member_type_gid(frame, level,
+                                                              index))) {
+            ecil_rec0(frame, eop_init_const);
+          }  /* if */
+        } else {
+          begin_dynamic_aggregate(frame, value, level->entry_sources,
+                                  level->entry_num_sources, FALSE, mvol);
+        }  /* if */
+      } else {
+        emit_agg_leaf_constant(frame, level, index, value,
+                               level->entry_sources,
+                               level->entry_num_sources);
       }  /* if */
     }  /* if */
     if (initialized && ecil_unsupported_reason == NULL &&
@@ -8595,6 +9325,9 @@ meminit cursor, whose pointer is not valid after a push).
   } else if (di->kind == (a_dynamic_init_kind)dik_bitwise_copy &&
              di->variant.bitwise_copy.source == NULL && !is_delegation) {
     /* The same member or base of the source object, copied bitwise. */
+    unsigned int  vol = (!is_base && is_volatile_qualified_type(type) &&
+                         gid_is_scalar(tgid)) ? ECIL_ACCESS_VOLATILE : 0u;
+
     if (is_base) {
       emit_this_subobject(frame, this_lid, rec, bg, offset, is_vbase, index);
       ecil_rec0(frame, eop_deref);
@@ -8604,9 +9337,10 @@ meminit cursor, whose pointer is not valid after a push).
       emit_this_field(frame, this_lid, ci->variant.field);
       emit_this_field(frame, src_lid, ci->variant.field);
     }  /* if */
-    ecil_rec1(frame, eop_load, 0);
+    ecil_rec1(frame, eop_load, vol);
     ecil_rec_begin(frame, eop_store);
-    ecil_arg_uint(frame, ECIL_STORE_INIT | class_dsize_flag(frame, type));
+    ecil_arg_uint(frame, ECIL_STORE_INIT | class_dsize_flag(frame, type) |
+                         vol);
     ecil_arg_uint(frame, (unsigned int)esr_none);
     ecil_rec_end(frame);
   } else if (is_base && di->kind == (a_dynamic_init_kind)dik_zero &&
@@ -8639,6 +9373,21 @@ meminit cursor, whose pointer is not valid after a push).
       if (init != NULL) {
         init->a = DEST_ON_STACK;
         init->b = tgid;
+        if (!is_base) {
+          mark_volatile_init(frame, init, type);
+          /* The member of the source object, for the copy of an array of
+             class objects (emit_ctor_loop): only for the member copy of a
+             copy or move constructor, whose first parameter is a reference to
+             the class; the copy of an explicitly written array
+             (source_expr, a GNU extension) has another source. */
+          if (ci->source_expr == NULL && param != NULL &&
+              is_reference_type(param->type) &&
+              skip_typerefs(type_pointed_to(param->type)) ==
+                                           skip_typerefs(function_class)) {
+            init->object = (void *)ci->variant.field;
+            init->d = src_lid;
+          }  /* if */
+        }  /* if */
       }  /* if */
     }
   } else {
@@ -9252,6 +10001,7 @@ STATIC_INIT_BEGIN and STATIC_INIT_END, followed by the exit cleanup.
         if (init != NULL) {
           init->a = DEST_GLOBAL_FLAG | gid;
           init->b = t;
+          mark_volatile_init(frame, init, var->type);
         }  /* if */
       }
     }  /* if */
@@ -9313,7 +10063,10 @@ guards it with an nrvo flag (spec 11.6).
       }  /* if */
       { a_code_item *init = push_item(cik_init, di, 0);
 
-        if (init != NULL) init->a = lid;
+        if (init != NULL) {
+          init->a = lid;
+          mark_volatile_init(frame, init, var->type);
+        }  /* if */
       }
     }  /* if */
   }  /* if */
@@ -10286,6 +11039,7 @@ Process items until the stack is empty or something is unsupported.
       case cik_stmt:      do_stmt(frame, idx); break;
       case cik_stmt_list: do_stmt_list(frame, idx); break;
       case cik_init:      do_init(frame, idx); break;
+      case cik_array_copy: do_array_copy(frame, idx); break;
       case cik_agg:       do_agg(frame, idx); break;
       case cik_ctor_call: do_ctor_call(frame, idx); break;
       case cik_var_init:  do_var_init(frame, idx); break;

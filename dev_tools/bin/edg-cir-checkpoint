@@ -31,16 +31,16 @@ It does, in this order:
      --prune N, deletes all but the newest N of the tests/runs/* and
      .tmp/checkpoint-* directories of the tree (--prune-only does just that;
      --prune-evidence adds .tmp/gate-{evidence,asm,cpp-asm,identity,perf}/*).
-     Never pruned: the trees day-base and m5-int (the baselines and the
-     evidence they came from), a tree with a file KEEP, an entry with a file KEEP, an entry younger than 6
-     hours or one that a process uses.
+     Never pruned: the tree day-base (the baselines and the evidence they
+     came from), a tree with a file KEEP, an entry with a file KEEP, an entry
+     younger than 6 hours or one that a process uses.
   1. rsync --checksum --no-times of the working tree to ~/edg-cir-config/<tree>
      on the box (default tree m6r-int; build/, tests/runs/, .tmp/ and .git/
      are not touched).  --no-times gives changed files the time of the
      transfer: with `rsync -a` a changed source can keep a time older than
      the objects of an earlier build, and ninja then rebuilds nothing.  The
      sync deletes files of the box tree that this tree lacks (--delete),
-     except in a protected tree (see PROTECTED_TREES: day-base, m5-int) and in
+     except in a protected tree (see PROTECTED_TREES: day-base) and in
      a tree with a KEEP file, which are only added to.  A protected tree is
      also never synced into or wiped (step 2) unless --allow-protected: a
      sync overwrites its sources, the wipe removes its CIR build directories,
@@ -61,8 +61,8 @@ The default steps are:
   cpp-writer-stress crash-sweep ctest
 
 that is the C smoke and corpus (statuses against the recorded expectations),
-the C assembly against the M5 baseline (--asm-baseline, default
-~/edg-cir-config/m6r-base-asm: every difference is listed with its class and
+the C assembly against the M6.1b baseline (--asm-baseline, default
+~/edg-cir-config/m61b-base-asm: every difference is listed with its class and
 cause; the frame description directives (.cfi_*) are ignored from S1 on,
 when every function gets unwind tables: --no-asm-normalize-cfi shows them;
 personality, lsda and escape directives stay visible), the ASan
@@ -74,7 +74,7 @@ have are gated, against the allowlist tests/.edgy/filters/
 cir-excused-crashes.txt), and the four cir_src presets from clean build
 directories.  About 25 minutes.  Day, stress, rss, perf, modes, cpp-corpus,
 cpp-modes and cpp-asm-diff (the C++ assembly against --cpp-asm-baseline,
-default ~/edg-cir-config/m6r-base-cpp-asm, made with the corpus filter
+default ~/edg-cir-config/m61b-base-cpp-asm, made with the corpus filter
 that includes eh/ and rtti/) are left for the gates; name them
 with --steps (they exist in the gate tool).
 
@@ -86,13 +86,14 @@ refused, and so is an empty change set (--allow-empty-change-set).  The list
 of files goes to the evidence directory (changed-files.txt; a failed upload
 stops the run) and the gate checks it again.
 
-Every run records a tree fingerprint (a hash of src, cir_src, dev_tools/bin,
-tests/.edgy and cmake, without build directories) of this tree and of the box
-tree in fingerprint.txt and at the top of summary.md of the evidence
-directory.  It syncs again (up to three times) if this tree changes while it
-is synced, and refuses to run (status 2) if the box tree is not this tree,
-which with --no-sync means a stale box tree; --allow-stale runs anyway and
-records "STALE".
+Every run records a tree fingerprint (a hash of src, cir_src, cmake,
+dev_tools/{bin,pylibs,docker}, tests/{.edgy,expectations,tests}, without build
+directories; about 5 s on the Mac and 16 s on clang4 cold) of this tree and
+of the box tree in fingerprint.txt and at the top of summary.md of the
+evidence directory.  It syncs again (up to three times) if this tree changes
+while it is synced, and refuses to run (status 2) if the box tree is not this
+tree, which with --no-sync means a stale box tree; --allow-stale runs anyway
+and records "STALE".
 
 Exit status: 0 if every step passed, 1 otherwise (2 for a setup problem).
 '''
@@ -130,10 +131,16 @@ EXCLUDES = ['/build/', '/tests/runs/', '/.tmp/', '/cmake-build-debug/',
 
 
 # The tree fingerprint: a hash over the files that decide what a checkpoint
-# tests (src, cir_src, dev_tools/bin, tests/.edgy and cmake; not build
-# directories, caches or runs), so that a run on a stale tree is caught.
-FINGERPRINT_DIRS = ('src', 'cir_src', 'dev_tools/bin', 'tests/.edgy',
-                    'cmake')
+# tests (src, cir_src, cmake, dev_tools/{bin,pylibs,docker} and
+# tests/{.edgy,expectations,tests}; not build directories, caches or runs),
+# so that a run on a stale tree is caught.  The tests are in: they decide the
+# corpus and the expectations, and a stale one is a silent difference.  The
+# hash of the whole lot (116 thousand files, 2.6 GB) took 5.4 s on the Mac and
+# 16 s cold (3.4 s warm) on clang4, well under the minute that would have made
+# it restrict tests/tests to tests/tests/cir (M6.1b A4, 2026-11-12).
+FINGERPRINT_DIRS = ('src', 'cir_src', 'dev_tools/bin', 'dev_tools/pylibs',
+                    'dev_tools/docker', 'tests/.edgy', 'tests/expectations',
+                    'tests/tests', 'cmake')
 FINGERPRINT_SKIP = ('build', '.tmp', '__pycache__', '.git', '.DS_Store')
 FINGERPRINT_SOURCE = '''
 import hashlib, os, sys
@@ -214,7 +221,7 @@ EVIDENCE_DIRS = ('.tmp/gate-evidence', '.tmp/gate-asm', '.tmp/gate-cpp-asm',
                  '.tmp/gate-identity', '.tmp/gate-perf')
 # Trees that are never pruned (the gate evidence is kept in them); any tree
 # or entry that holds a file named KEEP is not pruned either.
-PROTECTED_TREES = ('day-base', 'm5-int')
+PROTECTED_TREES = ('day-base',)
 
 
 def protected_refusal(tree: str, protected: bool, no_sync: bool,
@@ -424,9 +431,9 @@ def main() -> None:
   parser.add_argument('--no-sync', action = 'store_true',
                       help = 'do not rsync (the tree is up to date)')
   parser.add_argument('--asm-baseline', default = '~/edg-cir-config/'
-                      'm6r-base-asm')
+                      'm61b-base-asm')
   parser.add_argument('--cpp-asm-baseline', default = '~/edg-cir-config/'
-                      'm6r-base-cpp-asm')
+                      'm61b-base-cpp-asm')
   parser.add_argument('--asm-normalize-cfi', action = 'store_true',
                       default = True,
                       help = 'asm-diff steps ignore .cfi_* directives '
@@ -435,7 +442,7 @@ def main() -> None:
                       action = 'store_false',
                       help = 'asm-diff steps compare .cfi_* directives too')
   parser.add_argument('--identity-baseline',
-                      default = '~/edg-cir-config/identity-m6r')
+                      default = '~/edg-cir-config/identity-m61b')
   parser.add_argument('--perf-baseline', default = PERF_BASELINE,
                       help = 'the perf regression baseline (the M6.R gate)')
   parser.add_argument('--perf-targets-baseline',

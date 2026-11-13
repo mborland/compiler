@@ -952,6 +952,9 @@ Background is in `research/m3_ecil_v1_design.md` (§8 has the spike verdicts),
   - External linkage: C1 is an alias of C2.
   - `weak_odr`: C2 goes in comdat C5 (D5 for destructors), and C1 is a
     `weak_odr` alias.
+  - Weak (`__attribute__((weak))`; M6.1b, P-8): C1 is a weak alias of C2,
+    with no comdat. Until M6.1b C1 stayed an `extern_weak` declaration, so
+    a call of C1 called address 0.
   - Discardable linkage: C1 references are redirected to C2 by the
     finish-time substitution.
 - **`MEMINIT_BEGIN(kind, idx, flags{compiler_generated, default_member_init})`
@@ -1930,5 +1933,93 @@ keys and skips them, and it rejects the new `CALL` and `DECL_FUNC` flags.
 | `DECL_FUNC` flag `EXTERN_C` (0x100): a C++ function with C language linkage. The consumer omits `noundef` on its result, as clang does. | 13 | gate M5a (slice S2) |
 | `DECL_FUNC` flag `INLINE_HINT` (0x200): declared with the `inline` specifier, or a lambda's call operator. The writer sets the feature bit `INLINE_HINTS` (3) when it sends the flag exactly. With the bit, the consumer takes `inlinehint` from `INLINE_HINT`; without it, from `INLINE`. Minor-3 streams of the gate-M4.1 writer have neither, so they keep their hints. `INLINE` keeps its meaning, "an inline function" (`constexpr`, in-class and implicit members included). | 3, 13 | gate M5a (slice S2) |
 | `ZERO_BYTES` validation (a tightening for every minor) | 11 | gate M4.1 |
+| Layout, type, selector, depth and expansion validation (a tightening for every minor; no new flag, operand, opcode or supp key) | 13.1 | gate M6.1b |
 
 1.3 freezes at the M5 gate.
+
+### 13.1 Validation tightened in M6.1b (all minors)
+
+These rules close SEC-1-3, SEC-1-4, SEC-1-5 (in part) and SEC-D1-1
+(`security.md` §5). Each has a `bad_*.txt` fixture in
+`cir_src/test/format/fixtures/` or a lit test in `cir_src/test/cirgen/`.
+Most reject only values the writer never sends. Valid source can reach
+three of them: the expansion budget, the type-chain cap and the slot
+budget (the M6.1a writer sent `int a[1<<26] = {[(1<<26)-1] = 1};`, a type
+spelled with 1025 `*`, and a base with thousands of virtual functions
+under thousands of derived classes). The writer must not send a stream these rules reject: it diagnoses
+such a construct as unsupported instead (8.11).
+
+- **Scalar and record alignment.** `align` of `TY_BOOL`, `TY_INT`,
+  `TY_FLOAT` and `TY_OPAQUE` is a power of two from 1 to 2^28; `align` of
+  `TY_RECORD_BODY` is 0 (read as 1) or a power of two up to 2^28.
+- **Object alignment.** `align` of `LOCAL` and `DECL_VAR` is 0 (the type's
+  own) or a power of two up to 2^28.
+- **Bit-fields.** A `REC_FIELD` bit-field (`bit_width` present) is at most
+  as wide as its declared type (`TY_INT` bits; `TY_BOOL` size times 8) and
+  at most 128 bits wide, and `bit_off` is below 8 (the byte offset holds
+  the rest). The front end truncates a wider declaration, so the writer
+  never sends one.
+- **Object types.** The type operands of `LOCAL`, `PARAM` (both),
+  `MATERIALIZE_TEMP`, `THROW_BEGIN` and every `DECL_VAR`, the member
+  type of `REC_FIELD` and the element type of `TY_ARRAY` name an object
+  type: never void and never a function type.
+- **Arrays.** An array with the `INCOMPLETE` or `ZERO_LENGTH` flag has no
+  count, whatever the count operand says. A type chained through `TY_PTR`
+  and `TY_ARRAY` links more than 1024 deep is a format error (the chain
+  restarts at `TY_FUNC`, member pointers and records).
+- **Selectors.** `C_SEL`, `C_REPEAT` and `AGG_SEL` name an array that has
+  a count and stay inside it (`index + repeat <= count`); on an array
+  without a count they are a format error.
+- **Zero constants.** `C_ZERO`, `C_NULL` and `CONST_NULL` name a type
+  that has a zero value: not void and not a function type (`TY_OPAQUE` is
+  allowed: its zero is zero bytes of its size). `C_ZERO`, `C_NULL` and
+  `CONST_NULL` of a dynamic class (a class with a vptr or a virtual base),
+  or of an array of dynamic classes to any depth, are format errors: a
+  constant of a dynamic class lists its members, vptrs included, with
+  `C_SEL`.
+- **Record size.** `n` of `TY_RECORD_BODY`, the number of `REC_FIELD`
+  records that follow, is at most 2^32 - 1. The library finds a larger
+  count when it reads the record; the validator finds the missing
+  `REC_FIELD` records at the end of the frame.
+- **Names.** An optional name operand (`s|nil`) is nil or the id of an
+  earlier `STR`; the integer 0 is not a string id and is a format error
+  (nil means no name).
+- **`INIT_ZERO`** (and the `ZERO_FILL` of `AGG_INIT_BEGIN`). The object
+  has a type with a zero value: a bool, integer, floating-point, pointer,
+  array, record, vptr, data-member, method or opaque type. The library
+  reports a format error otherwise. `ecil-dump` does not check this rule:
+  the validator does not track the type of the address.
+- **`CLASS_INFO`.** `nslots` is at most 65535 (the front end numbers
+  virtual functions with 16 bits).
+- **Constant expansion budget.** The elements the library materializes for
+  the constants of a stream total at most `ECIL_EXPAND_BASE` plus
+  `ECIL_EXPAND_PER_BYTE` times the stream bytes read so far
+  (`ecil_format.h`; the reader options `max_const_elements` and
+  `const_elements_per_byte`). They are the zero-trimmed listed elements of
+  each array constant, and the whole array for an array of pointers to
+  data members, which has no zero form. Above the budget the stream is a
+  format error. The emitter checks the constants, not the validator, so
+  `ecil-dump` does not see this budget. The writer diagnoses a constant
+  that would take its own running count over half the budget. An array
+  constant of more than 2^31 elements that is not all zero is unsupported
+  (the upstream `ConstArrayAttr` counts trailing zeros in an `int`).
+- **Slot budget.** The virtual function slots are charged to a counter of
+  their own. `CLASS_INFO` charges the `nslots` of its class; `CLASS_BASES`
+  charges the `nslots` of every direct base entry except the primary base
+  (the class shares the primary base's vtable, and its own `nslots`
+  already counts those slots). The total must not exceed
+  `ECIL_EXPAND_BASE` plus `ECIL_EXPAND_PER_BYTE` times the stream offset of
+  the record; the reader rejects the stream at the record that exceeds it.
+  A class with a primary base has the base's slots without a function
+  entry of its own, so without this charge its slots are not bounded by
+  the stream's size. The writer keeps the same count and diagnoses at half
+  the budget. The emitter charges the components of the vtables it builds
+  (slots, offset-to-top, RTTI, vcall and vbase offsets) to a third counter
+  bounded by eight times the budget, a backstop for what the validator
+  does not count (the secondary vtables of indirect bases, the offsets);
+  it is a heuristic and should not fire on a writer's stream.
+- **Bracket depth.** The reader option `max_depth` bounds the open
+  brackets (0: no limit; `ecil-dump --max-depth=N`). The default is no
+  limit (user, 2026-11-12); M6.1c sets one from measured end-to-end time
+  (`security.md` §5, SEC-1-5). The validator's bracket walks are constant
+  time per record, so validation is linear in the stream.

@@ -1,0 +1,30 @@
+; M6.1b (L2 rules D1/D2): a TY_OPAQUE type (_Complex, vectors, _BitInt) has a
+; zero value (zero bytes of its size), so C_ZERO and INIT_ZERO on it stay
+; legal.  (C_INT on an opaque type is a different case: the validator accepts it
+; and the emitter diagnoses it as unsupported, see cxx-opaque-c-int.test.)
+; RUN: cat %S/Inputs/header12_cxx.txt %s > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: %edg-cir --emit=cir -o %t.cir %t.ecil
+; RUN: %FileCheck %s --input-file=%t.cir
+; CHECK-DAG: cir.global external dso_local @z = #cir.zero : !cir.array<!u8i x 8>
+; CHECK-DAG: cir.func {{.*}}@f
+; CHECK-DAG: cir.libc.memset
+
+frame DECLS
+  STR 100 "z"
+  STR 101 "f"
+  TY_OPAQUE 201 8 8
+  DECL_VAR 300 201 0 1 8 100
+  C_ZERO 201
+  VAR_INIT 300
+  TY_OPAQUE 202 32 16
+  TY_FUNC 204 11 0 []
+  DECL_FUNC 301 204 0 1 101
+frame REGION
+  FUNC_BEGIN 301 0
+  LOCAL 1 202 nil 16 0
+  LREF 1
+  INIT_ZERO
+  FUNC_END 0
+frame END
+  END auto 0

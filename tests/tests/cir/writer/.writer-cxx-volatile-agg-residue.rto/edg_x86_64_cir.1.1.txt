@@ -1,0 +1,29 @@
+fe_only -DTEST_NUMBER=1 --c++17 Test_name.c
+"Test_name.c", line 13: warning: CIR back end: does not support the volatile initialization of an aggregate with more than 256 volatile elements: its stores are not volatile (-O2 may drop them)
+  void big() { volatile char buf[1 << 20] = {}; (void)buf; }
+                                                           ^
+
+"Test_name.c", line 14: warning: CIR back end: does not support the volatile initialization of an aggregate with more than 256 volatile elements: its stores are not volatile (-O2 may drop them)
+  void big2() { volatile int arr[300] = { 1 }; (void)arr; }
+                                                          ^
+
+"Test_name.c", line 15: warning: CIR back end: does not support the volatile initialization of an aggregate that is not completely initialized (the elements that are not listed are zeroed without volatile stores): its stores are not volatile (-O2 may drop them)
+  void partial() { volatile int arr[4] = {1}; (void)arr; }
+                                                         ^
+
+"Test_name.c", line 16: warning: CIR back end: does not support the volatile initialization of an aggregate that is not completely initialized (the elements that are not listed are zeroed without volatile stores): its stores are not volatile (-O2 may drop them)
+  void empty() { S s{}; (void)s; }
+                                 ^
+
+"Test_name.c", line 18: warning: CIR back end: does not support the volatile initialization of a character array by a string: its stores are not volatile (-O2 may drop them)
+  void string() { volatile char str[] = "abc"; (void)str; }
+                                                          ^
+
+"Test_name.c", line 19: warning: CIR back end: does not support the volatile initialization of an aggregate that is not completely initialized (the elements that are not listed are zeroed without volatile stores): its stores are not volatile (-O2 may drop them)
+  void union_() { volatile U u = { 1 }; (void)u; }
+                                                 ^
+
+"Test_name.c", line 20: warning: CIR back end: does not support the volatile initialization of an aggregate with a volatile union, pointer to member, vector, complex or bit-precise element: its stores are not volatile (-O2 may drop them)
+  void member_pointer() { HasPM h = { 1, &PM::x }; (void)h; }
+                                                            ^
+

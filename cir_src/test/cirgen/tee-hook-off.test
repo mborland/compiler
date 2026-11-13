@@ -1,0 +1,15 @@
+; M6.1b (L5): a library built without the test hooks (the release posture,
+; linux-cir-release) creates no file for EDG_CIR_TEE.  Run by the hooks-off
+; preset only.
+; UNSUPPORTED: test-hooks
+; RUN: cat %S/Inputs/header.txt %s > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: rm -f %t.tee
+; RUN: env EDG_CIR_TEE=%t.tee %edg-cir --emit=cir -o /dev/null %t.ecil
+; RUN: sh -c 'test ! -e %t.tee'
+
+frame DECLS
+  STR 10 "v"
+  DECL_VAR 42 1 0 1 4 10
+frame END
+  END auto 0

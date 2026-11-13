@@ -12,12 +12,10 @@
 <text x="1192.0" y="30.0" font-size="18" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="end" fill="#6B7C86" font-weight="normal">Share of the rows of each group</text>
 <text x="8.0" y="88.5" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="start" fill="#A3B1B9" font-weight="bold">C++ core language</text>
 <text x="8.0" y="115.6" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="start" fill="#E7EFF2" font-weight="normal">C++98/03 · 21</text>
-<path fill="#0ca30c" d="M378.0,99.0 H1071.7 Q1071.7,99.0 1071.7,99.0 V118.1 Q1071.7,118.1 1071.7,118.1 H378.0 Q374.0,118.1 374.0,114.1 V103.0 Q374.0,99.0 378.0,99.0 Z"><title>C++98/03: 18 Yes of 21 (86%)</title></path>
-<text x="722.9" y="115.6" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#FFFFFF" font-weight="bold">18</text>
-<path fill="#fab219" d="M1073.7,99.0 H1151.2 Q1151.2,99.0 1151.2,99.0 V118.1 Q1151.2,118.1 1151.2,118.1 H1073.7 Q1073.7,118.1 1073.7,118.1 V99.0 Q1073.7,99.0 1073.7,99.0 Z"><title>C++98/03: 2 Partial of 21 (10%)</title></path>
-<text x="1112.5" y="115.6" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#0b0b0b" font-weight="bold">2</text>
-<path fill="#ec835a" d="M1153.2,99.0 H1188.0 Q1192.0,99.0 1192.0,103.0 V114.1 Q1192.0,118.1 1188.0,118.1 H1153.2 Q1153.2,118.1 1153.2,118.1 V99.0 Q1153.2,99.0 1153.2,99.0 Z"><title>C++98/03: 1 No of 21 (5%)</title></path>
-<text x="1172.6" y="115.6" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#0b0b0b" font-weight="bold">1</text>
+<path fill="#0ca30c" d="M378.0,99.0 H1073.4 Q1073.4,99.0 1073.4,99.0 V118.1 Q1073.4,118.1 1073.4,118.1 H378.0 Q374.0,118.1 374.0,114.1 V103.0 Q374.0,99.0 378.0,99.0 Z"><title>C++98/03: 18 Yes of 21 (86%)</title></path>
+<text x="723.7" y="115.6" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#FFFFFF" font-weight="bold">18</text>
+<path fill="#fab219" d="M1075.4,99.0 H1188.0 Q1192.0,99.0 1192.0,103.0 V114.1 Q1192.0,118.1 1188.0,118.1 H1075.4 Q1075.4,118.1 1075.4,118.1 V99.0 Q1075.4,99.0 1075.4,99.0 Z"><title>C++98/03: 3 Partial of 21 (14%)</title></path>
+<text x="1133.7" y="115.6" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#0b0b0b" font-weight="bold">3</text>
 <text x="8.0" y="142.6" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="start" fill="#E7EFF2" font-weight="normal">C++11 · 32</text>
 <path fill="#0ca30c" d="M378.0,126.1 H1164.5 Q1164.5,126.1 1164.5,126.1 V145.1 Q1164.5,145.1 1164.5,145.1 H378.0 Q374.0,145.1 374.0,141.1 V130.1 Q374.0,126.1 378.0,126.1 Z"><title>C++11: 31 Yes of 32 (97%)</title></path>
 <text x="769.2" y="142.6" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#FFFFFF" font-weight="bold">31</text>
@@ -52,19 +50,19 @@
 <text x="1090.0" y="277.8" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#0b0b0b" font-weight="bold">1</text>
 <text x="8.0" y="304.9" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="start" fill="#A3B1B9" font-weight="bold">C language</text>
 <text x="8.0" y="331.9" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="start" fill="#E7EFF2" font-weight="normal">C89/C90 · 9</text>
-<path fill="#0ca30c" d="M378.0,315.4 H1008.7 Q1008.7,315.4 1008.7,315.4 V334.5 Q1008.7,334.5 1008.7,334.5 H378.0 Q374.0,334.5 374.0,330.5 V319.4 Q374.0,315.4 378.0,315.4 Z"><title>C89/C90: 7 Yes of 9 (78%)</title></path>
-<text x="691.3" y="331.9" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#FFFFFF" font-weight="bold">7</text>
-<path fill="#d03b3b" d="M1010.7,315.4 H1188.0 Q1192.0,315.4 1192.0,319.4 V330.5 Q1192.0,334.5 1188.0,334.5 H1010.7 Q1010.7,334.5 1010.7,334.5 V315.4 Q1010.7,315.4 1010.7,315.4 Z"><title>C89/C90: 2 Ignored of 9 (22%)</title></path>
-<text x="1101.3" y="331.9" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#FFFFFF" font-weight="bold">2</text>
+<path fill="#0ca30c" d="M378.0,315.4 H1007.1 Q1007.1,315.4 1007.1,315.4 V334.5 Q1007.1,334.5 1007.1,334.5 H378.0 Q374.0,334.5 374.0,330.5 V319.4 Q374.0,315.4 378.0,315.4 Z"><title>C89/C90: 7 Yes of 9 (78%)</title></path>
+<text x="690.6" y="331.9" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#FFFFFF" font-weight="bold">7</text>
+<path fill="#fab219" d="M1009.1,315.4 H1099.6 Q1099.6,315.4 1099.6,315.4 V334.5 Q1099.6,334.5 1099.6,334.5 H1009.1 Q1009.1,334.5 1009.1,334.5 V315.4 Q1009.1,315.4 1009.1,315.4 Z"><title>C89/C90: 1 Partial of 9 (11%)</title></path>
+<text x="1054.3" y="331.9" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#0b0b0b" font-weight="bold">1</text>
+<path fill="#d03b3b" d="M1101.6,315.4 H1188.0 Q1192.0,315.4 1192.0,319.4 V330.5 Q1192.0,334.5 1188.0,334.5 H1101.6 Q1101.6,334.5 1101.6,334.5 V315.4 Q1101.6,315.4 1101.6,315.4 Z"><title>C89/C90: 1 Ignored of 9 (11%)</title></path>
+<text x="1146.8" y="331.9" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#FFFFFF" font-weight="bold">1</text>
 <text x="8.0" y="359.0" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="start" fill="#E7EFF2" font-weight="normal">C99 · 17</text>
-<path fill="#0ca30c" d="M378.0,342.5 H899.4 Q899.4,342.5 899.4,342.5 V361.5 Q899.4,361.5 899.4,361.5 H378.0 Q374.0,361.5 374.0,357.5 V346.5 Q374.0,342.5 378.0,342.5 Z"><title>C99: 11 Yes of 17 (65%)</title></path>
-<text x="636.7" y="359.0" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#FFFFFF" font-weight="bold">11</text>
-<path fill="#fab219" d="M901.4,342.5 H1044.7 Q1044.7,342.5 1044.7,342.5 V361.5 Q1044.7,361.5 1044.7,361.5 H901.4 Q901.4,361.5 901.4,361.5 V342.5 Q901.4,342.5 901.4,342.5 Z"><title>C99: 3 Partial of 17 (18%)</title></path>
-<text x="973.1" y="359.0" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#0b0b0b" font-weight="bold">3</text>
-<path fill="#ec835a" d="M1046.7,342.5 H1142.2 Q1142.2,342.5 1142.2,342.5 V361.5 Q1142.2,361.5 1142.2,361.5 H1046.7 Q1046.7,361.5 1046.7,361.5 V342.5 Q1046.7,342.5 1046.7,342.5 Z"><title>C99: 2 No of 17 (12%)</title></path>
-<text x="1094.5" y="359.0" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#0b0b0b" font-weight="bold">2</text>
-<path fill="#d03b3b" d="M1144.2,342.5 H1188.0 Q1192.0,342.5 1192.0,346.5 V357.5 Q1192.0,361.5 1188.0,361.5 H1144.2 Q1144.2,361.5 1144.2,361.5 V342.5 Q1144.2,342.5 1144.2,342.5 Z"><title>C99: 1 Ignored of 17 (6%)</title></path>
-<text x="1168.1" y="359.0" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#FFFFFF" font-weight="bold">1</text>
+<path fill="#0ca30c" d="M378.0,342.5 H900.7 Q900.7,342.5 900.7,342.5 V361.5 Q900.7,361.5 900.7,361.5 H378.0 Q374.0,361.5 374.0,357.5 V346.5 Q374.0,342.5 378.0,342.5 Z"><title>C99: 11 Yes of 17 (65%)</title></path>
+<text x="637.4" y="359.0" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#FFFFFF" font-weight="bold">11</text>
+<path fill="#fab219" d="M902.7,342.5 H1046.4 Q1046.4,342.5 1046.4,342.5 V361.5 Q1046.4,361.5 1046.4,361.5 H902.7 Q902.7,361.5 902.7,361.5 V342.5 Q902.7,342.5 902.7,342.5 Z"><title>C99: 3 Partial of 17 (18%)</title></path>
+<text x="974.5" y="359.0" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#0b0b0b" font-weight="bold">3</text>
+<path fill="#ec835a" d="M1048.4,342.5 H1188.0 Q1192.0,342.5 1192.0,346.5 V357.5 Q1192.0,361.5 1188.0,361.5 H1048.4 Q1048.4,361.5 1048.4,361.5 V342.5 Q1048.4,342.5 1048.4,342.5 Z"><title>C99: 3 No of 17 (18%)</title></path>
+<text x="1120.2" y="359.0" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#0b0b0b" font-weight="bold">3</text>
 <text x="8.0" y="386.0" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="start" fill="#E7EFF2" font-weight="normal">C11 · 9</text>
 <path fill="#0ca30c" d="M378.0,369.5 H1099.3 Q1099.3,369.5 1099.3,369.5 V388.5 Q1099.3,388.5 1099.3,388.5 H378.0 Q374.0,388.5 374.0,384.5 V373.5 Q374.0,369.5 378.0,369.5 Z"><title>C11: 8 Yes of 9 (89%)</title></path>
 <text x="736.7" y="386.0" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#FFFFFF" font-weight="bold">8</text>
@@ -81,15 +79,15 @@
 <path fill="#ec835a" d="M1146.8,423.6 H1188.0 Q1192.0,423.6 1192.0,427.6 V438.6 Q1192.0,442.6 1188.0,442.6 H1146.8 Q1146.8,442.6 1146.8,442.6 V423.6 Q1146.8,423.6 1146.8,423.6 Z"><title>C23: 1 No of 18 (6%)</title></path>
 <text x="1169.4" y="440.1" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#0b0b0b" font-weight="bold">1</text>
 <text x="8.0" y="467.2" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="start" fill="#A3B1B9" font-weight="bold">GNU extensions</text>
-<text x="8.0" y="494.2" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="start" fill="#E7EFF2" font-weight="normal">GNU language extensions · 13</text>
-<path fill="#0ca30c" d="M378.0,477.7 H748.8 Q748.8,477.7 748.8,477.7 V496.7 Q748.8,496.7 748.8,496.7 H378.0 Q374.0,496.7 374.0,492.7 V481.7 Q374.0,477.7 378.0,477.7 Z"><title>GNU language extensions: 6 Yes of 13 (46%)</title></path>
-<text x="561.4" y="494.2" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#FFFFFF" font-weight="bold">6</text>
-<path fill="#fab219" d="M750.8,477.7 H813.2 Q813.2,477.7 813.2,477.7 V496.7 Q813.2,496.7 813.2,496.7 H750.8 Q750.8,496.7 750.8,496.7 V477.7 Q750.8,477.7 750.8,477.7 Z"><title>GNU language extensions: 1 Partial of 13 (8%)</title></path>
-<text x="782.0" y="494.2" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#0b0b0b" font-weight="bold">1</text>
-<path fill="#ec835a" d="M815.2,477.7 H1127.5 Q1127.5,477.7 1127.5,477.7 V496.7 Q1127.5,496.7 1127.5,496.7 H815.2 Q815.2,496.7 815.2,496.7 V477.7 Q815.2,477.7 815.2,477.7 Z"><title>GNU language extensions: 5 No of 13 (38%)</title></path>
-<text x="971.4" y="494.2" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#0b0b0b" font-weight="bold">5</text>
-<path fill="#d03b3b" d="M1129.5,477.7 H1188.0 Q1192.0,477.7 1192.0,481.7 V492.7 Q1192.0,496.7 1188.0,496.7 H1129.5 Q1129.5,496.7 1129.5,496.7 V477.7 Q1129.5,477.7 1129.5,477.7 Z"><title>GNU language extensions: 1 Ignored of 13 (8%)</title></path>
-<text x="1160.8" y="494.2" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#FFFFFF" font-weight="bold">1</text>
+<text x="8.0" y="494.2" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="start" fill="#E7EFF2" font-weight="normal">GNU language extensions · 14</text>
+<path fill="#0ca30c" d="M378.0,477.7 H722.0 Q722.0,477.7 722.0,477.7 V496.7 Q722.0,496.7 722.0,496.7 H378.0 Q374.0,496.7 374.0,492.7 V481.7 Q374.0,477.7 378.0,477.7 Z"><title>GNU language extensions: 6 Yes of 14 (43%)</title></path>
+<text x="548.0" y="494.2" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#FFFFFF" font-weight="bold">6</text>
+<path fill="#fab219" d="M724.0,477.7 H782.0 Q782.0,477.7 782.0,477.7 V496.7 Q782.0,496.7 782.0,496.7 H724.0 Q724.0,496.7 724.0,496.7 V477.7 Q724.0,477.7 724.0,477.7 Z"><title>GNU language extensions: 1 Partial of 14 (7%)</title></path>
+<text x="753.0" y="494.2" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#0b0b0b" font-weight="bold">1</text>
+<path fill="#ec835a" d="M784.0,477.7 H1074.0 Q1074.0,477.7 1074.0,477.7 V496.7 Q1074.0,496.7 1074.0,496.7 H784.0 Q784.0,496.7 784.0,496.7 V477.7 Q784.0,477.7 784.0,477.7 Z"><title>GNU language extensions: 5 No of 14 (36%)</title></path>
+<text x="929.0" y="494.2" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#0b0b0b" font-weight="bold">5</text>
+<path fill="#d03b3b" d="M1076.0,477.7 H1188.0 Q1192.0,477.7 1192.0,481.7 V492.7 Q1192.0,496.7 1188.0,496.7 H1076.0 Q1076.0,496.7 1076.0,496.7 V477.7 Q1076.0,477.7 1076.0,477.7 Z"><title>GNU language extensions: 2 Ignored of 14 (14%)</title></path>
+<text x="1134.0" y="494.2" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#FFFFFF" font-weight="bold">2</text>
 <text x="8.0" y="521.2" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="start" fill="#E7EFF2" font-weight="normal">GNU and clang attributes · 25</text>
 <path fill="#0ca30c" d="M378.0,504.7 H829.8 Q829.8,504.7 829.8,504.7 V523.8 Q829.8,523.8 829.8,523.8 H378.0 Q374.0,523.8 374.0,519.8 V508.7 Q374.0,504.7 378.0,504.7 Z"><title>GNU and clang attributes: 14 Yes of 25 (56%)</title></path>
 <text x="601.9" y="521.2" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#FFFFFF" font-weight="bold">14</text>

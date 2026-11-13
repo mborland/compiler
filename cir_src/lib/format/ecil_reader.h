@@ -355,6 +355,9 @@ public:
     }
   size_t bracket_depth() const
     { return brackets_.size(); }
+  void set_max_depth(uint32_t depth)
+  /* Reject more than depth open brackets (0: no limit). */
+    { max_depth_ = depth; }
   const char *innermost_name() const
     { return brackets_.empty() ? "" : bracket_name(brackets_.back().kind); }
 
@@ -366,6 +369,13 @@ private:
     uint8_t case_ok;   /* A case label may sit here (a SWITCH body or BLOCKs
                           nested directly in it). */
     uint8_t flags = 0; /* bk_static_init: abf_*. */
+    /* Cached by push_bracket, all index+1 into brackets_ within the current
+       function (0: none). */
+    uint32_t fullexpr_top = 0;  /* Innermost FULLEXPR at or below. */
+    uint32_t arm_top = 0;       /* Innermost TERN/LAND/LOR at or below. */
+    uint32_t outer_cond = 0;    /* Outermost TERN/LAND/LOR at or below. */
+    uint32_t opaque_top = 0;    /* Innermost bracket that is not a TERN,
+                                   LAND, LOR, AGG_INIT, C_AGG or CLEANUP. */
   };  /* a_bracket */
   enum { abf_exit_only = 1,   /* Only the exit cleanup of a variable that has
                                  a VAR_INIT. */
@@ -393,6 +403,8 @@ private:
     size_t   brackets;      /* Bracket depth at THROW_BEGIN. */
     size_t   cleanups;      /* Open cleanups at THROW_BEGIN. */
   };  /* a_throw */
+  void push_bracket(a_bracket b);
+  /* Open a bracket and cache the answers of the structural walks. */
   bool at_prologue_level() const;
   /* At the level where MEMINIT and VPTR_INIT may stand: the function body,
      or the body of its function-try-block. */
@@ -443,6 +455,9 @@ private:
   uint64_t                 catch_local_;
   uint32_t                 next_region_id_;
   std::vector<a_cleanup>   cleanups_;
+  std::vector<size_t>      active_deact_;  /* Indices into cleanups_ of the
+                                              active DEACTIVATABLE ones. */
+  uint32_t                 max_depth_ = 0;  /* 0: no limit. */
   std::vector<a_throw>     throws_;
 };  /* a_bracket_tracker */
 
@@ -466,6 +481,13 @@ public:
   a_ref_checker(a_id_tables &ids, a_bracket_tracker &tracker);
 
   bool replaying = false;
+  uint64_t position = 0;
+  /* The stream offset of the record being checked (the reader sets it). */
+  uint64_t slot_base = ECIL_EXPAND_BASE;
+  uint64_t slot_per_byte = ECIL_EXPAND_PER_BYTE;
+  /* The vtable component budget (the reader's expansion options): the slots
+     of all classes, and of the direct bases each class repeats in its
+     vtable group, total at most slot_base + slot_per_byte * position. */
   /* A function body saved from an earlier frame is being replayed: the rules
      that a function or a static initializer is seen once do not apply. */
 
@@ -492,6 +514,19 @@ private:
                      const a_gid_entry *&out);
   bool need_object(const an_operand &op, const char *what,
                    std::string &problem);
+  bool chain_depth(a_gid_entry &e, std::string &problem) const;
+  /* Set e.chain from its element; false past type_chain_max. */
+  bool charge_slots(uint64_t slots, std::string &problem);
+  /* Add slots to the vtable component total; false past the budget. */
+  uint64_t slots_total_ = 0;
+  bool check_bitfield(const a_record &r, const a_gid_entry &e,
+                      std::string &problem) const;
+  /* A bit-field REC_FIELD's width and bit offset against its declared type
+     e. */
+  bool check_alignment(const an_operand &op, bool allow_zero,
+                       std::string &problem);
+  /* An alignment operand: a power of two up to layout_align_max (zero too,
+     "the type's own", when allow_zero). */
   a_gid_entry *introduce(const an_operand &op, a_gid_kind kind,
                          std::string &problem);
   bool declare(const a_record &r, a_gid_kind kind, std::string &problem);
@@ -642,8 +677,21 @@ public:
 struct a_reader_options {
   bool check;          /* Validate sections, brackets, operands, features. */
   size_t max_frame;    /* Reject payloads larger than this. */
+  uint64_t max_const_elements;       /* Constant expansion budget: the base
+                                        (ECIL_EXPAND_BASE) ... */
+  uint64_t const_elements_per_byte;  /* ... and the elements allowed per
+                                        stream byte read.  The emitter
+                                        charges what it materializes
+                                        against base + per_byte * bytes. */
+  uint32_t max_depth;  /* Reject more open brackets than this; 0: no limit. */
 
-  a_reader_options() : check(true), max_frame(size_t(1) << 30) {}
+  a_reader_options()
+    : check(true), max_frame(size_t(1) << 30),
+      max_const_elements(ECIL_EXPAND_BASE),
+      const_elements_per_byte(ECIL_EXPAND_PER_BYTE),
+      max_depth(0)  /* No default limit (user, 2026-11-12); M6.1c sets one
+                       after removing empty cir.scope nesting (SEC-1-5). */
+    {}
 };  /* a_reader_options */
 
 class a_stream_reader {
@@ -671,6 +719,8 @@ public:
   const a_function_info &last_function_info() const
   /* What the checker learned about the function it read last. */
     { return refs_.function_info(); }
+  const a_reader_options &options() const
+    { return options_; }
   const an_error &error() const
     { return error_; }
   bool stopped_by_handler() const

@@ -115,7 +115,7 @@
      "status": "yes",
      "since": "M6.1a",
      "planned": null,
-     "note": "__thread gives the variable thread storage duration (TLS) for definitions, statics, members, block-scope statics and extern declarations, in C and C++. A thread-local variable with dynamic initialization or destruction at namespace scope is diagnosed (M6.7); the front end rejects __thread with a dynamic initializer.",
+     "note": "__thread gives the variable thread storage duration (TLS) for definitions, statics, members, block-scope statics and extern declarations, in C and C++; not for an instance of a variable template (gnu_lang.tls_variable_template). A thread-local variable with dynamic initialization or destruction at namespace scope is diagnosed (M6.7); the front end rejects __thread with a dynamic initializer.",
      "tests": [
       {
        "path": "tests/tests/cir/writer/writer-gnu-thread-keyword.sft.cpp",
@@ -134,6 +134,19 @@
       "src/ecil_write.h:76",
       "src/ecil_const.c:1653"
      ]
+    },
+    {
+     "id": "gnu_lang.tls_variable_template",
+     "feature": "__thread on a variable template",
+     "papers": [],
+     "macro": null,
+     "macro_value": null,
+     "status": "ignored",
+     "since": null,
+     "planned": "M6.4a",
+     "note": "Every instance of a __thread variable template gets static storage duration instead of thread storage duration: all threads share one object, with no diagnostic (the thread_local spelling, a __thread static data member of a class template and a block-scope static __thread are correct). It is a front-end defect (templates.c instantiate_template_variable never copies the keyword) that the reference cpfe shares; the user fixes it on main and it arrives by cherry-pick. Registered as SEC-D1-2 (security.md section 5; cir_src/doc/reports/SEC-D1-2-thread-variable-template.md).",
+     "tests": [],
+     "refs": []
     },
     {
      "id": "gnu_lang.pragma_pack",
@@ -548,11 +561,19 @@
      "status": "yes",
      "since": "≤M5.1",
      "planned": null,
-     "note": "Weak definitions have weak binding; a weak undefined function or variable has the address 0 at -O0 and -O2.",
+     "note": "Weak definitions have weak binding; a weak undefined function or variable has the address 0 at -O0 and -O2. A weak constructor or destructor pair is sent with weak linkage and the complete variants C1/D1 are weak aliases of the base variants C2/D2, as clang emits (P-8, fixed in M6.1b: before, C1 stayed an undefined weak symbol and the program called address 0).",
      "tests": [
       {
        "path": "tests/tests/cir/features/gnu/gnu-attr-weak.sft.c",
        "kind": "e2e-run"
+      },
+      {
+       "path": "tests/tests/cir/features/gnu/gnu-attr-weak-structors.sft.cpp",
+       "kind": "e2e-run"
+      },
+      {
+       "path": "cir_src/test/cirgen/cxx-structors-weak.test",
+       "kind": "lib"
       },
       {
        "path": "cir_src/test/cirgen/unsupported-discardable-weak.test",

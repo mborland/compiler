@@ -1,0 +1,7 @@
+./a.out
+copy 8 9 10 / 8 9 10 copies=6
+2d 7 8 17 18 copies=4
+throw 5 at 0: copies=0 live delta=0
+throw 5 at 1: copies=1 live delta=0
+throw 5 at 2: copies=2 live delta=0
+live=0

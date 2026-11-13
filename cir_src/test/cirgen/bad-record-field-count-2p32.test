@@ -1,0 +1,17 @@
+; SEC-1-4 (M6.1b), e_fieldcount: TY_RECORD_BODY announces 2^32+1 fields.  The
+; emitter kept the count in a uint32_t (it wrapped to 1), so the second
+; REC_FIELD was "outside a TY_RECORD_BODY": an internal error.  It is a format
+; error now.
+; RUN: cat %S/Inputs/header.txt %s > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: %not %edg-cir --emit=cir %t.ecil 2>&1 | %FileCheck %s
+; RUN: sh -c '%edg-cir --emit=cir %t.ecil > /dev/null 2>&1; test $? -eq 2'
+; CHECK: error [{{[0-9]+}}]: {{.*}}TY_RECORD_BODY: 4294967297 fields
+
+frame DECLS
+  TY_RECORD_DECL 41 0 nil
+  TY_RECORD_BODY 41 8 8 4 0 4294967297
+  REC_FIELD 1 0 nil nil nil 0
+  REC_FIELD 1 4 nil nil nil 0
+frame END
+  END auto 0

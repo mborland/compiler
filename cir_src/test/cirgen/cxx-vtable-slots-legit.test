@@ -1,0 +1,11 @@
+; R1 F2 (M6.1b): what the budget must still accept: a class of 65535 virtual
+; functions with 8 derived classes (9 vtables of 65535 components), the largest
+; slot count the validator takes (bad_v12_class_info_nslots_huge has 65536).
+; The existing stress tests (a class with 5000 functions, a chain of 500
+; overriding classes) are in cxx-s1-stress.test.
+; RUN: cat %S/Inputs/header12_cxx_rtti.txt > %t.txt
+; RUN: %python %S/gen_s1_stress.py slots 8 65535 >> %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: %edg-cir --emit=cir -o %t.cir %t.ecil
+; RUN: %FileCheck %s --input-file=%t.cir
+; CHECK: cir.global

@@ -52,6 +52,9 @@ Create a reader that reports to handler.
   preamble_.major = 0;
   preamble_.minor = 0;
   preamble_.features = 0;
+  tracker_.set_max_depth(options.max_depth);
+  refs_.slot_base = options.max_const_elements;
+  refs_.slot_per_byte = options.const_elements_per_byte;
 }  /* a_stream_reader::a_stream_reader */
 
 bool a_stream_reader::fail(an_error_kind kind, const std::string &message,
@@ -240,6 +243,8 @@ Check that every id the record uses was introduced (see a_ref_checker).
 */
 {
   std::string problem;
+
+  refs_.position = offset_;
   bool result = refs_.check(record, problem);
 
   if (result && record.opcode == eop_hdr_lang) {

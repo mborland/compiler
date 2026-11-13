@@ -111,6 +111,13 @@ explicit stack; the attribute of each type is cached.
     if (auto array = mlir::dyn_cast<cir::ArrayType>(t)) {
       mlir::Attribute element = null_cache_[
           array.getElementType().getAsOpaquePointer()];
+
+      if (!charge_expansion(array.getSize())) {
+        /* The error is recorded (the session fails after this record); a
+           type-correct constant keeps the callers safe. */
+        null_cache_[key] = cir::ZeroAttr::get(t);
+        continue;
+      }
       std::vector<mlir::Attribute> elements(array.getSize(), element);
 
       null_cache_[key] = cir::ConstArrayAttr::get(

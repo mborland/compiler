@@ -25,6 +25,7 @@ format_tests -- tests of lib/format (LLVM-free).
 #include <dirent.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -375,6 +376,126 @@ Deep nesting and large arrays must not use the call stack.
     report("stress", "wide array rejected: " + stream_error.message);
 }  /* test_stress */
 
+void test_walk_time()
+/*
+The structural rules of the bracket tracker (cleanups, conditionals, loop
+conditions) run in constant time per record, whatever the nesting: each of
+these valid streams made them scan back over the open brackets or cleanups
+(quadratic: minutes at this size).  The limit is generous so that a loaded
+host does not fail it.
+*/
+{
+  const char *head = "ecil 1.2 features=0x00000000\nframe HEADER\n"
+                     "  STR 1 \"x86_64-unknown-linux-gnu\"\n"
+                     "  HDR_TARGET 1 nil nil 64 64 6\n  HDR_LANG 1 201703 6\n"
+                     "frame REGION\n  TY_INT 1 32 true 4 4\n  TY_VOID 2\n"
+                     "  STR 2 \"f\"\n  TY_FUNC 3 2 0 []\n"
+                     "  DECL_FUNC 20 3 0 1 2\n  FUNC_BEGIN 20 0\n";
+  const char *tail = "  FUNC_END 1\nframe END\n  END 2 0\n";
+  const int count = 200000;
+  const char *names[] = {"cleanups in nested blocks",
+                         "cleanups in nested conditionals",
+                         "deactivatable cleanups ended in order"};
+
+  for (int kind = 0; kind < 3; ++kind) {
+    std::string text = head;
+    std::vector<uint8_t> bytes;
+    std::string error;
+    std::string dumped;
+    ecil::an_error stream_error;
+    ecil::a_dump_options options;
+
+    if (kind == 0) {
+      for (int k = 0; k < count; ++k)
+        text += "  BLOCK_BEGIN\n";
+      for (int k = 0; k < count; ++k)
+        text += "  CLEANUP_BEGIN 3 nil 0\n  CLEANUP_BODY\n";
+      for (int k = 0; k < count; ++k)
+        text += "  BLOCK_END\n";
+    } else if (kind == 1) {
+      text += "  FULLEXPR_BEGIN\n";
+      for (int k = 0; k < count; ++k)
+        text += "  CONST_INT 1 1\n  TO_BOOL\n  TERN_BEGIN nil\n";
+      for (int k = 0; k < count; ++k)
+        text += "  CLEANUP_BEGIN 3 nil 0\n  CLEANUP_BODY\n";
+      for (int k = 0; k < count; ++k)
+        text += "  CONST_INT 1 0\n  TERN_ELSE\n  CONST_INT 1 0\n"
+                "  TERN_END\n";
+      text += "  FULLEXPR_END\n";
+    } else {
+      text += "  FULLEXPR_BEGIN\n";
+      for (int k = 0; k < count; ++k)
+        text += "  CLEANUP_BEGIN 2 nil 1\n  CLEANUP_BODY\n";
+      for (int k = 0; k < count; ++k)
+        text += "  CLEANUP_END\n";
+      text += "  FULLEXPR_END\n";
+    }
+    text += tail;
+    if (!ecil::assemble_text(text, bytes, error)) {
+      report("walk time", std::string(names[kind]) + ": assemble: " + error);
+    } else {
+      auto start = std::chrono::steady_clock::now();
+      bool ok = ecil::dump_stream(bytes.data(), bytes.size(), options, dumped,
+                                  stream_error);
+      double seconds = std::chrono::duration<double>(
+          std::chrono::steady_clock::now() - start).count();
+
+      if (!ok)
+        report("walk time", std::string(names[kind]) + ": rejected: " +
+                                stream_error.message);
+      else if (seconds > 5.0)
+        report("walk time", std::string(names[kind]) + ": " +
+                                std::to_string(seconds) + " s for " +
+                                std::to_string(count) + " records (it must "
+                                "be linear)");
+    }
+  }
+}  /* test_walk_time */
+
+void test_max_depth()
+/*
+The reader's max_depth option: exactly that many open brackets pass, one more
+is a format error (the default, 0, is no limit).
+*/
+{
+  for (int depth = 100; depth <= 101; ++depth) {
+    std::string text = "ecil 1.0 features=0x00000000\nframe HEADER\n"
+                       "  STR 1 \"x\"\nframe REGION\n"
+                       "  TY_INT 1 32 true 4 4\n  TY_FUNC 2 1 0 []\n"
+                       "  DECL_FUNC 3 2 0 1 1\n  FUNC_BEGIN 3 0\n";
+    std::vector<uint8_t> bytes;
+    std::string error;
+    std::string dumped;
+    ecil::an_error stream_error;
+    ecil::a_dump_options options;
+
+    for (int k = 0; k < depth; ++k)
+      text += "  BLOCK_BEGIN\n";
+    for (int k = 0; k < depth; ++k)
+      text += "  BLOCK_END\n";
+    text += "  FUNC_END 0\nframe END\n  END 2 0\n";
+    options.max_depth = 100;
+    if (!ecil::assemble_text(text, bytes, error)) {
+      report("max_depth", "assemble: " + error);
+    } else {
+      bool ok = ecil::dump_stream(bytes.data(), bytes.size(), options, dumped,
+                                  stream_error);
+
+      if (depth == 100 && !ok)
+        report("max_depth", "100 deep rejected: " + stream_error.message);
+      else if (depth == 101 &&
+               (ok || stream_error.message.find("deeper than the limit of "
+                                                "100") == std::string::npos))
+        report("max_depth", "101 deep not rejected as expected");
+      options.max_depth = 0;
+      dumped.clear();
+      if (!ecil::dump_stream(bytes.data(), bytes.size(), options, dumped,
+                             stream_error))
+        report("max_depth", "no limit rejected: " + stream_error.message);
+    }
+  }
+}  /* test_max_depth */
+
 }  /* anonymous namespace */
 
 int main(int argc, char **argv)
@@ -410,6 +531,8 @@ Run all format tests; return the number of failures (capped at 1).
     if (argc > 2)
       test_writer_golden(argv[2]);
     test_stress();
+    test_walk_time();
+    test_max_depth();
     std::printf("format_tests: %d good fixtures, %d bad fixtures, "
                 "%d failures\n", good, bad, failures);
     status = failures == 0 ? 0 : 1;

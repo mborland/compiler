@@ -124,12 +124,39 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "ignored",
-     "since": null,
-     "planned": "M6.1b",
-     "note": "The initialization store of a volatile object (a mem-initializer, `volatile int v = 5;`) is emitted as a plain store, so -O2 can drop it; assignments to volatile objects are correct. Registered as High finding P-4 (security.md §5).",
-     "tests": [],
-     "refs": []
+     "status": "partial",
+     "since": "M6.1b",
+     "planned": "M6.2",
+     "note": "A volatile scalar (an integer, floating or pointer value, a pointer to a data member; a local, a static, a member, new, zero, an address) is initialized by a volatile store. A volatile aggregate, or one with volatile members, that a constant initializes is stored element by element with volatile stores when it is an automatic object, a temporary, a new or a member initializer and has at most 256 volatile elements; static storage keeps its static initialization. These keep plain stores, and the CIR back end warns that it does not support them: more than 256 volatile elements, zero-filled elements ({} or a partial initializer), a character array initialized by a string, an aggregate with a union, pointer to member, vector, complex or bit-precise volatile element, and a volatile object of a class, complex, vector, bit-precise or member function pointer type stored as a whole (volatile struct S s2 = s1;). A volatile class object built by a constructor call is not stored by the back end (P-4). The compact form (a volatile flag on INIT_CONST, a volatile memcpy) is planned for ECIL 1.4.",
+     "tests": [
+      {
+       "path": "tests/tests/cir/features/c/c89-volatile-init.sft.c",
+       "kind": "e2e-run"
+      },
+      {
+       "path": "tests/tests/cir/writer/writer-cxx-volatile-agg-negative.sft.cpp",
+       "kind": "negative"
+      },
+      {
+       "path": "tests/tests/cir/writer/writer-cxx-volatile-agg.sft.cpp",
+       "kind": "writer"
+      },
+      {
+       "path": "tests/tests/cir/writer/writer-c-volatile-agg.sft.c",
+       "kind": "writer"
+      },
+      {
+       "path": "tests/tests/cir/writer/writer-cxx-volatile-init.sft.cpp",
+       "kind": "writer"
+      },
+      {
+       "path": "cir_src/test/cirgen/c-volatile-init-store.test",
+       "kind": "lib"
+      }
+     ],
+     "refs": [
+      "src/ecil_code.c:708"
+     ]
     },
     {
      "id": "c89.stdarg",
@@ -587,12 +614,19 @@
      ],
      "macro": null,
      "macro_value": null,
-     "status": "ignored",
+     "status": "no",
      "since": null,
-     "planned": "M6.1b",
-     "note": "#pragma STDC FENV_ACCESS ON is accepted and ignored: the writer sends no strict floating-point information, so at -O2 a division is reused across fesetround and an unused division that raises FE_DIVBYZERO is deleted (the M6.1a probe exits 13 at -O2 and 0 at -O0). gcc ignores the pragma the same way; clang honors it. Silently wrong output. Registered as High finding P-1 (security.md §5); M6.1b makes it loud.",
-     "tests": [],
-     "refs": []
+     "planned": "M6.6b",
+     "note": "#pragma STDC FENV_ACCESS ON is accepted and ignored with a warning (cir_warning: the back end does not support it; an error with --diag_error=cir_warning): the writer sends no strict floating-point information, so at -O2 a division is reused across fesetround and an unused division that raises FE_DIVBYZERO is deleted (the M6.1a probe exits 13 at -O2 and 0 at -O0). gcc ignores the pragma the same way; clang honors it. Honoring it needs constrained floating-point operations, a format change (not before ECIL 1.4). Registered as High finding P-1 (security.md section 5).",
+     "tests": [
+      {
+       "path": "tests/tests/cir/writer/writer-c-fenv-access-negative.sft.c",
+       "kind": "negative"
+      }
+     ],
+     "refs": [
+      "src/preproc.c:3688"
+     ]
     }
    ]
   },

@@ -7,6 +7,8 @@
 #   EDG_CIR_SSH_SOCKET=          optional ssh ControlMaster socket; used only
 #                                when set (no default)
 #   EDG_CIR_JOBS=48              job cap for ninja and lit inside the container
+#   EDG_CIR_DOCKER_ARGS=         extra `docker run` arguments of `run` (the fuzz
+#                                runs pass --network none)
 #   EDG_CIR_SG_DOCKER=1          run docker through `sg docker -c` (off by
 #                                default; not needed on clang4)
 #   EDG_BOX_TREE=edg-cir-lib     the host tree (holds cir_src/ and build/)
@@ -63,7 +65,7 @@ case "$cmd" in
               "$HOST:$TREE/cir_src/" ;;
   run)  job=$1; shift
         # (the remote shell expands $(id -u), $HOME and $$)
-        exec "${SSH[@]}" "$HOST" "$(dock "docker run --rm --user \$(id -u):\$(id -g) -e HOME=/tmp -e EDG_CIR_JOBS=${EDG_CIR_JOBS:-48} --name cir-lib-$job-\$\$ -v \$HOME/$TREE:/edg/workspace -v \$HOME/edg-cir-config/llvm-project/llvm/utils/lit:/lit:ro -w /edg/workspace ghcr.io/edgcpp/cir-env:latest nice -n 10 $*")" ;;
+        exec "${SSH[@]}" "$HOST" "$(dock "docker run --rm ${EDG_CIR_DOCKER_ARGS:-} --user \$(id -u):\$(id -g) -e HOME=/tmp -e EDG_CIR_JOBS=${EDG_CIR_JOBS:-48} --name cir-lib-$job-\$\$ -v \$HOME/$TREE:/edg/workspace -v \$HOME/edg-cir-config/llvm-project/llvm/utils/lit:/lit:ro -w /edg/workspace ghcr.io/edgcpp/cir-env:latest nice -n 10 $*")" ;;
   chown) exec "${SSH[@]}" "$HOST" "$(dock "docker run --rm -v \$HOME/$TREE:/w ghcr.io/edgcpp/cir-env:latest chown -R \$(id -u):\$(id -g) /w/build")" ;;
   test) job=$1
         "$0" sync

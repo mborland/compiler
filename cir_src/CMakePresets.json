@@ -36,6 +36,19 @@
       }
     },
     {
+      "name": "linux-cir-ubsan",
+      "displayName": "libedg_cir with UBSan (clang 21 of the cir-env image; no vptr: the pinned LLVM has no RTTI)",
+      "inherits": "cir-base",
+      "binaryDir": "${sourceDir}/../build/cir-ubsan",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_CXX_COMPILER": "/usr/sbin/clang++",
+        "CMAKE_CXX_FLAGS": "-fsanitize=undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -shared-libsan",
+        "CMAKE_SHARED_LINKER_FLAGS": "-shared-libsan -Wl,-rpath,/usr/lib/clang/21/lib/x86_64-redhat-linux-gnu",
+        "CMAKE_EXE_LINKER_FLAGS": "-shared-libsan -Wl,-rpath,/usr/lib/clang/21/lib/x86_64-redhat-linux-gnu"
+      }
+    },
+    {
       "name": "cir-format-only",
       "displayName": "lib/format, ecil-dump, ecil-asm only (no LLVM; Mac/Windows ok)",
       "inherits": "cir-base",
@@ -51,11 +64,14 @@
       "configurePreset": "linux-cir-relwithdebinfo" },
     { "name": "linux-cir-release", "configurePreset": "linux-cir-release" },
     { "name": "linux-cir-asan", "configurePreset": "linux-cir-asan" },
+    { "name": "linux-cir-ubsan", "configurePreset": "linux-cir-ubsan" },
     { "name": "cir-format-only", "configurePreset": "cir-format-only" }
   ],
   "testPresets": [
     { "name": "linux-cir-relwithdebinfo",
       "configurePreset": "linux-cir-relwithdebinfo",
+      "output": { "outputOnFailure": true } },
+    { "name": "linux-cir-ubsan", "configurePreset": "linux-cir-ubsan",
       "output": { "outputOnFailure": true } },
     { "name": "cir-format-only", "configurePreset": "cir-format-only",
       "output": { "outputOnFailure": true } }

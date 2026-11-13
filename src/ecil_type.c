@@ -337,6 +337,37 @@ one, else external.
 }  /* ecil_linkage_for */
 
 
+a_boolean ecil_type_has_volatile(a_type_ptr type, a_boolean inherited)
+/*
+Return TRUE if an object of this type has volatile storage: the type is
+volatile-qualified (an array of volatile elements included), "inherited" says
+that an enclosing object is, or it is a record with a volatile member, base or
+nested member (ECIL_GF_HAS_VOLATILE, set when the record's body is sent).
+*/
+{
+  a_boolean  result = inherited;
+  a_boolean  more = TRUE;
+
+  while (more && !result) {
+    if (is_volatile_qualified_type(type)) result = TRUE;
+    type = skip_typerefs(type);
+    if (type->kind == tk_array) {
+      type = type->variant.array.element_type;
+    } else {
+      more = FALSE;
+    }  /* if */
+  }  /* while */
+  if (!result && (type->kind == tk_class || type->kind == tk_struct ||
+                  type->kind == tk_union)) {
+    uint32_t  gid = ecil_gid_of(type);
+
+    result = gid != 0 && (ecil_gid_info(gid)->flags &
+                                              ECIL_GF_HAS_VOLATILE) != 0;
+  }  /* if */
+  return result;
+}  /* ecil_type_has_volatile */
+
+
 a_boolean ecil_gid_has_data_member_pointer(uint32_t gid)
 /*
 Return TRUE if the type is a pointer to a data member or contains one (an
@@ -425,6 +456,54 @@ G-id's), if any.
 }  /* add_drop_reason */
 
 
+void ecil_charge_dmp_array_levels(uint32_t type)
+/*
+The library builds the null of a defined variable of an array type of data
+member pointers (or of records that have them) element by element, charging
+each array level's count to the constant budget (the null of a type is built
+once; charging every definition over-counts).  Charge the levels of this
+type, if its innermost element has a data member pointer now (an array type
+sent while its element record was incomplete did not get the fact).
+*/
+{
+  uint32_t  elem = type;
+
+  while (ecil_gid_info(elem)->kind == egk_array) {
+    elem = ecil_gid_info(elem)->ref;
+  }  /* while */
+  if (elem != type && (ecil_gid_info(elem)->flags & ECIL_GF_HAS_DMP) != 0) {
+    for (elem = type; ecil_gid_info(elem)->kind == egk_array;
+         elem = ecil_gid_info(elem)->ref) {
+      an_ecil_gid_info  *level = ecil_gid_info(elem);
+
+      if ((level->flags & ECIL_GF_DMP_CHARGED) == 0) {
+        level->flags |= ECIL_GF_DMP_CHARGED;
+        if (!ecil_charge_expansion(level->count)) break;
+      }  /* if */
+    }  /* for */
+  }  /* if */
+}  /* ecil_charge_dmp_array_levels */
+
+
+a_boolean ecil_type_has_dmp(a_type_ptr type)
+/*
+Return TRUE if the innermost element of the type (the type itself if it is
+not an array) is a pointer to a data member or a record that has one.  It
+looks at the record's own fact, which an array type interned while the
+record was incomplete does not have.
+*/
+{
+  uint32_t  gid;
+
+  type = skip_typerefs(type);
+  while (type->kind == tk_array) {
+    type = skip_typerefs(type->variant.array.element_type);
+  }  /* while */
+  gid = ecil_gid_of(type);
+  return gid != 0 && (ecil_gid_info(gid)->flags & ECIL_GF_HAS_DMP) != 0;
+}  /* ecil_type_has_dmp */
+
+
 void ecil_emit_decl_var(an_ecil_frame *frame,
                         uint32_t      gid,
                         uint32_t      type,
@@ -436,7 +515,9 @@ void ecil_emit_decl_var(an_ecil_frame *frame,
 /*
 Emit DECL_VAR (an introduction or a re-issue) into the declaration section
 and remember its facts as the last ones emitted for the G-id.  used: the GNU
-used attribute (supp key 11, which comes before the unsupported reason).
+used attribute (supp key 11, which comes before the unsupported reason).  A
+definition of an array of data member pointers is charged to the constant
+budget (ecil_charge_dmp_array_levels).
 */
 {
   an_ecil_buffer  *saved = ecil_frame_enter_decl(frame);
@@ -470,6 +551,10 @@ used attribute (supp key 11, which comes before the unsupported reason).
   info->decl_flags = flags;
   info->decl_name = name_sid;
   info->decl_emitted = TRUE;
+  if ((flags & ECIL_DECL_VAR_DEFINITION) != 0 &&
+      (flags & ECIL_DECL_VAR_UNSUPPORTED) == 0 && type != 0) {
+    ecil_charge_dmp_array_levels(type);
+  }  /* if */
 }  /* ecil_emit_decl_var */
 
 
@@ -639,6 +724,34 @@ Return the G-id of the floating-point type with this format.
 }  /* ecil_intern_float_type */
 
 
+static uint32_t chain_below(uint32_t gid)
+/*
+The number of pointer and array types chained from the type (0 for any
+other type): the depth the library bounds (ECIL_TYPE_CHAIN_MAX).
+*/
+{
+  an_ecil_gid_info  *info = ecil_gid_info(gid);
+
+  return (info->kind == egk_ptr || info->kind == egk_array) ? info->chain : 0;
+}  /* chain_below */
+
+
+static a_boolean chain_too_deep(uint32_t element)
+/*
+Return TRUE, noting why, if a pointer or array type of this element would
+be the one that passes the library's bound on the chain of such types.
+*/
+{
+  a_boolean  too_deep = chain_below(element) >= ECIL_TYPE_CHAIN_MAX;
+
+  if (too_deep) {
+    ecil_note_unsupported("pointer or array types nested more than 1024 "
+                          "levels");
+  }  /* if */
+  return too_deep;
+}  /* chain_too_deep */
+
+
 uint32_t ecil_ptr_type(an_ecil_frame *frame, uint32_t pointee)
 /*
 Return the G-id of the pointer to the type with G-id pointee.
@@ -650,13 +763,16 @@ Return the G-id of the pointer to the type with G-id pointee.
   key[0] = (uint32_t)egk_ptr;
   key[1] = pointee;
   gid = ecil_word_lookup(key, 2);
-  if (gid == 0) {
+  if (gid == 0 && chain_too_deep(pointee)) {
+    /* Noted. */
+  } else if (gid == 0) {
     gid = ecil_new_gid(egk_ptr);
     if (gid != 0) {
       an_ecil_gid_info  *info = ecil_gid_info(gid);
       an_ecil_buffer    *saved;
 
       info->ref = pointee;
+      info->chain = chain_below(pointee) + 1;
       info->size = (uint32_t)targ_sizeof_pointer;
       info->align = (uint32_t)targ_sizeof_pointer;
       ecil_word_register(key, 2, gid);
@@ -677,7 +793,10 @@ kind of type when it is a vector or complex type.
 {
   unsigned int  flags = gid != 0 ? ecil_gid_info(gid)->flags : 0u;
 
-  if (flags & ECIL_GF_VECTOR) {
+  if (flags & ECIL_GF_SLOTS_OVER) {
+    ecil_note_unsupported("a class in a translation unit with this many "
+                          "virtual function slots");
+  } else if (flags & ECIL_GF_VECTOR) {
     ecil_note_unsupported("a vector type (vector types are not supported)");
   } else if (flags & ECIL_GF_COMPLEX) {
     ecil_note_unsupported("a complex type (complex types are not "
@@ -992,13 +1111,22 @@ is sent with a nil count.
   key[2] = (uint32_t)(count & 0xFFFFFFFFu);
   key[3] = (uint32_t)(count >> 32) ^ (flags << 24);
   gid = ecil_word_lookup(key, 4);
-  if (gid == 0) {
+  if (gid == 0 && chain_too_deep(elem)) {
+    /* Noted. */
+  } else if (gid == 0 &&
+             (ecil_gid_info(elem)->flags & ECIL_GF_HAS_DMP) != 0 &&
+             (flags & ECIL_ARRAY_INCOMPLETE) == 0 &&
+             !ecil_charge_expansion(count)) {
+    /* The library builds the null of an array of data member pointers
+       element by element, even for a declaration (noted). */
+  } else if (gid == 0) {
     gid = ecil_new_gid(egk_array);
     if (gid != 0) {
       an_ecil_gid_info  *info = ecil_gid_info(gid);
       an_ecil_gid_info  *einfo = ecil_gid_info(elem);
       an_ecil_buffer    *saved;
 
+      info->chain = chain_below(elem) + 1;
       info->ref = elem;
       info->count = count;
       info->size = (uint64_t)size;
@@ -1009,6 +1137,10 @@ is sent with a nil count.
         info->flags = ECIL_GF_ABI_OPAQUE | (info->flags & ECIL_GF_FAILED);
       }  /* if */
       info->flags |= einfo->flags & ECIL_GF_HAS_DMP;
+      if ((einfo->flags & ECIL_GF_HAS_DMP) != 0 &&
+          (flags & ECIL_ARRAY_INCOMPLETE) == 0) {
+        info->flags |= ECIL_GF_DMP_CHARGED;     /* Charged just above. */
+      }  /* if */
       ecil_word_register(key, 4, gid);
       saved = ecil_frame_enter_decl(frame);
       ecil_rec_begin(frame, eop_ty_array);
@@ -1560,6 +1692,20 @@ its body; a plain base's are only sent when something needs them.
       nslots = (uint64_t)ctsp->highest_virtual_function_number + 1u;
     }  /* if */
     if (ok) {
+      /* The slots of the class, and of each direct base but the primary
+         one (its vtable group repeats the secondary vtables). */
+      uint64_t  charge = nslots;
+
+      for (base = record_direct_bases(t); base != NULL;
+           base = base->next_direct) {
+        if (base != ctsp->primary_base_class) {
+          charge += ecil_gid_info(known_type_id(base->type))->nslots;
+        }  /* if */
+      }  /* for */
+      ok = ecil_charge_slots(charge);
+      if (!ok) info->flags |= ECIL_GF_SLOTS_OVER;
+    }  /* if */
+    if (ok) {
       saved = ecil_frame_enter_decl(frame);
       ecil_rec2(frame, eop_class_mangle, gid, sid);
       ecil_rec_begin(frame, eop_class_info);
@@ -1583,6 +1729,7 @@ its body; a plain base's are only sent when something needs them.
       info->flags |= ECIL_GF_LAYOUT_FACTS;
       info->decl_name = sid;
       info->nvsize = (uint32_t)ctsp->size_without_virtual_base_classes;
+      info->nslots = (uint32_t)nslots;
     }  /* if */
     free(bases);
   }  /* if */
@@ -1767,7 +1914,7 @@ members' indexes count the bases.
     }  /* if */
     if (bg != 0) {
       ecil_gid_info(gid)->flags |= ecil_gid_info(bg)->flags &
-                                   ECIL_GF_HAS_DMP;
+                                   (ECIL_GF_HAS_DMP | ECIL_GF_HAS_VOLATILE);
     }  /* if */
     if (base->is_optimized_empty_base) flags |= ECIL_FIELD_EMPTY_FOR_ABI;
     ecil_rec_begin(frame, eop_rec_field);
@@ -1803,6 +1950,9 @@ members' indexes count the bases.
         info->flags |= ECIL_GF_ABI_OPAQUE;
       }  /* if */
       info->flags |= finfo->flags & ECIL_GF_HAS_DMP;
+      if (ecil_type_has_volatile(field->type, FALSE)) {
+        info->flags |= ECIL_GF_HAS_VOLATILE;
+      }  /* if */
       if (field->has_no_unique_address_attribute && !C_mode() &&
           finfo->kind == egk_record) {
         /* A [[no_unique_address]] member is laid out with the base-subobject
@@ -1857,7 +2007,8 @@ members' indexes count the bases.
         }  /* if */
         if (bg != 0) {
           ecil_gid_info(gid)->flags |= ecil_gid_info(bg)->flags &
-                                       ECIL_GF_HAS_DMP;
+                                       (ECIL_GF_HAS_DMP |
+                                        ECIL_GF_HAS_VOLATILE);
         }  /* if */
         if (is_empty_class_type(base->type) ||
             vbase_is_primary_of_a_base(t, base)) {
@@ -3123,6 +3274,20 @@ destructor declaration has no specification of its own: it stays unmarked.)
 }  /* routine_has_nothrow_spec */
 
 
+static a_boolean routine_is_implicitly_defined(a_routine_ptr rout)
+/*
+Return TRUE for a routine whose definition is implied at its use: one the
+compiler generates, or one explicitly defaulted in its class (a defaulted
+comparison too).  An extern template does not emit these (nor does libstdc++
+export them), so each translation unit that uses one emits it, whatever the
+front end's suppression of the inline bodies says (W4).
+*/
+{
+  return rout->compiler_generated ||
+         (rout->is_defaulted && !rout->defined_outside_of_parent);
+}  /* routine_is_implicitly_defined */
+
+
 static void compute_func_state(an_ecil_frame *frame,
                                a_routine_ptr rout,
                                uint32_t      gid,
@@ -3218,8 +3383,10 @@ entities may be gone, and a C++ name does not change after it is sent).
     state->flags |= ECIL_DECL_FUNC_NORETURN;
   }  /* if */
   if (rout == il_header.main_routine) state->flags |= ECIL_DECL_FUNC_IS_MAIN;
-  if ((defining || unsupported) && (rout->definition_for_inlining_only ||
-                                    rout->suppress_inline_body)) {
+  if ((defining || unsupported) &&
+      (rout->definition_for_inlining_only ||
+       (rout->suppress_inline_body &&
+        !(defining && !unsupported && routine_is_implicitly_defined(rout))))) {
     /* Also on the issue that drops the definition (a gnu_inline wrapper that
        uses __builtin_va_arg_pack, say): without it the consumer takes the
        dropped definition for an external one, which is an error even if

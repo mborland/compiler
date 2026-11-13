@@ -1292,8 +1292,33 @@ class CheckpointTest(unittest.TestCase):
 
   def test_protected_trees(self) -> None:
     # the trees that hold the baselines and the evidence they came from
-    for tree in ('day-base', 'm5-int'):
-      self.assertIn(tree, checkpoint.PROTECTED_TREES)
+    self.assertEqual(checkpoint.PROTECTED_TREES, ('day-base',))
+    # m5-int is gone from the box; it is no longer named
+    self.assertNotIn('m5-int', checkpoint.PROTECTED_TREES)
+
+  def test_the_fingerprint_covers_the_tests_and_the_tooling(self) -> None:
+    # A stale expectation, test, pylib or image recipe on the box must show.
+    for name in ('tests/expectations', 'tests/tests', 'dev_tools/pylibs',
+                 'dev_tools/docker', 'dev_tools/bin', 'tests/.edgy', 'src',
+                 'cir_src', 'cmake'):
+      self.assertIn(name, checkpoint.FINGERPRINT_DIRS)
+    with tempfile.TemporaryDirectory() as tmp:
+      root = Path(tmp)
+      for name in checkpoint.FINGERPRINT_DIRS:
+        (root / name).mkdir(parents = True)
+        (root / name / 'f.txt').write_text('one')
+      first = checkpoint.local_fingerprint(root)
+      self.assertEqual(checkpoint.local_fingerprint(root), first)
+      self.assertTrue(first.endswith(f" {len(checkpoint.FINGERPRINT_DIRS)}"))
+      for name in checkpoint.FINGERPRINT_DIRS:
+        (root / name / 'f.txt').write_text('two')
+        changed = checkpoint.local_fingerprint(root)
+        self.assertNotEqual(changed, first, name)
+        (root / name / 'f.txt').write_text('one')
+      # build products and runs are not part of it
+      (root / 'tests/tests/build').mkdir()
+      (root / 'tests/tests/build/x').write_text('x')
+      self.assertEqual(checkpoint.local_fingerprint(root), first)
 
   def test_default_tree_is_not_stale(self) -> None:
     # The default tree is wiped and rebuilt by every checkpoint, so it may
@@ -1301,16 +1326,27 @@ class CheckpointTest(unittest.TestCase):
     self.assertEqual(checkpoint.DEFAULT_TREE, 'm6r-int')
     self.assertNotIn(checkpoint.DEFAULT_TREE, checkpoint.PROTECTED_TREES)
 
-  def test_default_baselines_are_the_m6r_ones(self) -> None:
+  def test_the_m61a_asm_baselines_are_kept_but_not_the_default(self) -> None:
+    # m61b-base-* are the assembly of the M6.1b gate; the M6.1a pair stays on
+    # the box (and the earlier one is named only here).
+    for tool in ('edg-cir-checkpoint', 'edg-cir-gate-evidence'):
+      text = (BIN / tool).read_text()
+      self.assertNotIn('m61a-base', text.replace('m61a-base-*', ''), tool)
+      self.assertIn('m61b-base-asm', text)
+      self.assertIn('m61b-base-cpp-asm', text)
+
+  def test_default_baselines_are_the_current_ones(self) -> None:
     text = (BIN / 'edg-cir-checkpoint').read_text()
-    for name in ('m6r-base-asm', 'm6r-base-cpp-asm', 'm6r-base-perf.json',
+    for name in ('m61b-base-asm', 'm61b-base-cpp-asm', 'm6r-base-perf.json',
                  'm5a-base-perf.json', 'day-base/baseline-64'):
       self.assertIn(name, text)
+    self.assertNotIn('m6r-base-asm', text)
+    self.assertNotIn('m6r-base-cpp-asm', text)
     self.assertNotIn('m5p-base', text)
     self.assertNotIn('m4-base', text)
     gate_text = (BIN / 'edg-cir-gate-evidence').read_text()
-    for name in ('m6r-base-perf.json', 'm6r-base-status', 'm6r-base-asm',
-                 'm6r-base-cpp-asm', 'm5a-base-perf.json',
+    for name in ('m6r-base-perf.json', 'm6r-base-status', 'm61b-base-asm',
+                 'm61b-base-cpp-asm', 'm5a-base-perf.json',
                  'day-base/baseline-64'):
       self.assertIn(f"~/edg-cir-config/{name}", gate_text)
     self.assertNotIn('m5p-base-status', gate_text)
@@ -1573,9 +1609,21 @@ class LeanAreas(unittest.TestCase):
       ['tests/expectations/edg_x86_32/edg.log'], ['tests']))
 
   def test_pylibs_runs_smoke_and_day_and_the_self_tests(self):
-    paths = ['dev_tools/pylibs/edgtest/runtest.py']
+    paths = ['dev_tools/pylibs/edgdocker/__init__.py']
     self.assertTrue(gate.uncovered_areas(paths, ['tooling']))
     self.assertEqual(gate.uncovered_areas(paths, ['tooling', 'pylibs']), [])
+
+  def test_edgtest_reaches_the_summaries_and_the_tests(self):
+    # edgtest runs and buckets every edgy step: pylibs alone is not enough.
+    path = 'dev_tools/pylibs/edgtest/runtest.py'
+    self.assertEqual(gate.areas_of(path),
+                     ('tooling', 'pylibs', 'summary', 'tests'))
+    self.assertTrue(gate.uncovered_areas([path], ['tooling', 'pylibs']))
+    self.assertEqual(gate.uncovered_areas(
+      [path], ['tooling', 'pylibs', 'summary', 'tests']), [])
+    # the rest of pylibs keeps the general rule
+    self.assertEqual(gate.areas_of('dev_tools/pylibs/edgutil/x.py'),
+                     ('tooling', 'pylibs'))
 
   def test_an_unmapped_file_is_a_problem(self):
     problems = gate.uncovered_areas(['benchmarks/x'], ['toolchain'])
@@ -3294,14 +3342,13 @@ class HostSettings(unittest.TestCase):
 
   def test_a_protected_tree_is_synced_without_delete(self):
     plain = checkpoint.rsync_command('m51-int', False)
-    kept = checkpoint.rsync_command('m5-int', True)
+    kept = checkpoint.rsync_command('day-base', True)
     self.assertIn('--delete', plain)
     self.assertNotIn('--delete', kept)
     self.assertTrue(plain[-1].endswith(':edg-cir-config/m51-int/'))
-    self.assertTrue(kept[-1].endswith(':edg-cir-config/m5-int/'))
+    self.assertTrue(kept[-1].endswith(':edg-cir-config/day-base/'))
     for command in (plain, kept):
       self.assertIn('--checksum', command)
-    self.assertIn('m5-int', checkpoint.PROTECTED_TREES)
     self.assertIn('day-base', checkpoint.PROTECTED_TREES)
 
   def test_a_protected_tree_refuses_a_sync_and_a_wipe_without_the_flag(self):
@@ -3309,31 +3356,30 @@ class HostSettings(unittest.TestCase):
     # an unprotected tree is never refused
     self.assertEqual(refusal('m51-int', False, False, False, False), '')
     # sync and wipe both named; --allow-protected, or running as it is
-    both = refusal('m5-int', True, False, False, False)
+    both = refusal('day-base', True, False, False, False)
     self.assertIn('overwrite its sources', both)
     self.assertIn('remove its build/cir*', both)
     self.assertIn('--allow-protected', both)
-    self.assertEqual(refusal('m5-int', True, False, False, True), '')
-    self.assertEqual(refusal('m5-int', True, True, True, False), '')
+    self.assertEqual(refusal('day-base', True, False, False, True), '')
+    self.assertEqual(refusal('day-base', True, True, True, False), '')
     # one of the two is enough
-    sync_only = refusal('m5-int', True, False, True, False)
+    sync_only = refusal('day-base', True, False, True, False)
     self.assertIn('overwrite', sync_only)
     self.assertNotIn('remove its build', sync_only)
-    wipe_only = refusal('m5-int', True, True, False, False)
+    wipe_only = refusal('day-base', True, True, False, False)
     self.assertIn('remove its build/cir*', wipe_only)
     self.assertNotIn('overwrite', wipe_only)
     # pruning wipes nothing; --check-baselines only syncs
-    self.assertEqual(refusal('m5-int', True, False, False, False,
+    self.assertEqual(refusal('day-base', True, False, False, False,
                              prune_only = True), '')
-    only = refusal('m5-int', True, False, False, False,
+    only = refusal('day-base', True, False, False, False,
                    check_baselines = True)
     self.assertIn('overwrite', only)
     self.assertNotIn('remove its build', only)
-    self.assertEqual(refusal('m5-int', True, True, False, False,
+    self.assertEqual(refusal('day-base', True, True, False, False,
                              check_baselines = True), '')
     # the trees of the baselines are the protected ones
-    for tree in checkpoint.PROTECTED_TREES:
-      self.assertIn(tree, ('day-base', 'm5-int'))
+    self.assertEqual(checkpoint.PROTECTED_TREES, ('day-base',))
 
   def protected_run(self, *argv, keep = False):
     saved = (checkpoint.box_reachable, checkpoint.ssh,
@@ -3378,7 +3424,7 @@ class HostSettings(unittest.TestCase):
     return code, synced, started, err.getvalue()
 
   def test_a_protected_tree_is_not_synced_or_wiped_without_the_flag(self):
-    code, synced, started, err = self.protected_run('--tree', 'm5-int')
+    code, synced, started, err = self.protected_run('--tree', 'day-base')
     self.assertEqual(code, 2)
     self.assertEqual((synced, started), ([], []))
     self.assertIn('protected tree', err)
@@ -3398,13 +3444,13 @@ class HostSettings(unittest.TestCase):
 
   def test_a_protected_tree_runs_as_it_is_or_with_the_flag(self):
     code, synced, started, _ = self.protected_run(
-      '--tree', 'm5-int', '--no-sync', '--incremental')
+      '--tree', 'day-base', '--no-sync', '--incremental')
     self.assertIsNone(code)
     self.assertEqual(synced, [])
     self.assertEqual(len(started), 1)
     self.assertNotIn('rm -rf build/cir', started[0])
     code, synced, started, _ = self.protected_run(
-      '--tree', 'm5-int', '--allow-protected')
+      '--tree', 'day-base', '--allow-protected')
     self.assertIsNone(code)
     self.assertEqual(len(synced), 1)
     self.assertNotIn('--delete', synced[0])
@@ -3617,6 +3663,60 @@ class MilestonePreparation(unittest.TestCase):
     self.assertEqual(list(triage), [
       ('imported/gnu/c/pr78468.sft.c', '-DTEST_NUMBER=1',
        'edg_x86_64_cir')])
+
+  def test_skip_reason_names_the_reason_in_the_table(self):
+    import contextlib, io
+    steps = {'tools-test': lambda ctx: (True, 'ran')}
+    with tempfile.TemporaryDirectory() as tmp:
+      out = Path(tmp) / 'ev'
+      saved = (sys.argv, gate.image_ids)
+      sys.argv = ['edg-cir-gate-evidence', '--tree', str(BIN.parent.parent),
+                  '--out', str(out), '--only', 'tools-test,perf', '--skip',
+                  'perf', '--skip-reason', 'perf=measured at the milestone',
+                  '--skip-reason', 'rss=no change that moves memory']
+      gate.image_ids = lambda: {}
+      saved_steps = dict(gate.STEP_FUNCTIONS)
+      gate.STEP_FUNCTIONS.update(steps)
+      buf = io.StringIO()
+      try:
+        with contextlib.redirect_stdout(buf):
+          try:
+            gate.main()
+          except SystemExit:
+            pass
+      finally:
+        sys.argv, gate.image_ids = saved
+        gate.STEP_FUNCTIONS.clear()
+        gate.STEP_FUNCTIONS.update(saved_steps)
+      summary = (out / 'summary.md').read_text()
+    self.assertIn('| perf | SKIPPED | measured at the milestone |', summary)
+    self.assertIn('| rss | SKIPPED | no change that moves memory |', summary)
+    self.assertIn('| tools-test | PASS | ran |', summary)
+
+  def test_no_gate_tool_uses_the_test_hooks_of_the_library(self):
+    # M6.1b A7: EDG_CIR_TEE, EDG_CIR_NO_VERIFY and the EDG_CIR_TEST_* hooks
+    # exist only in a library built with EDG_CIR_TEST_HOOKS (OFF in the
+    # linux-cir-release preset), so a tool that the gate runs against any
+    # build must not depend on them.  The hand scripts of cir_src/scripts use
+    # EDG_CIR_TEE with the default (hooks ON) build only.
+    import re
+    pattern = re.compile(r'EDG_CIR_(TEE|NO_VERIFY|TEST_[A-Z_]+)')
+    for tool in sorted(BIN.glob('edg-cir-*')) + [BIN / 'cpfe-cir-2p']:
+      if tool.name == 'edg-cir-tools-test' or not tool.is_file():
+        continue
+      self.assertIsNone(pattern.search(tool.read_text(errors = 'replace')),
+                        tool.name)
+
+  def test_the_comments_name_runs_and_not_deleted_scratch_files(self):
+    # M6.1b A4: the 77% figure is the M5.1 trial run's (C3a) and the gate
+    # measured 79%; the scratch files of M5.1 and M6 are gone.
+    text = (BIN / 'edg-cir-gate-evidence').read_text()
+    for deleted in ('m5-base-rss.txt', 'm51-base-rss.txt', '.tmp/m6/s1/'):
+      self.assertNotIn(deleted, text)
+    flat = ' '.join(l.lstrip('# ') for l in text.splitlines())
+    self.assertIn('77% of its ceiling there and at 79% in the M5.1 gate',
+                  flat)
+    self.assertIn('guard-worker exit race', flat)
 
   def test_slow_below_threshold_runs_with_two_jobs(self):
     import inspect
@@ -3899,19 +3999,29 @@ class ContainerLimits(unittest.TestCase):
   def test_ctest_caps_lit_and_the_build(self):
     from unittest import mock
     calls = []
+    lit = []
     with tempfile.TemporaryDirectory() as tmp:
       ctx = gate_context(tmp, ctest_presets = 'linux-cir-asan',
-                         keep_ctest_builds = True)
+                         keep_ctest_builds = True, lit_dir = tmp)
+      (Path(tmp) / 'lit.py').write_text('')
       with mock.patch.object(gate, 'in_cir_env',
                              lambda ctx, step, command, wdir = '',
                              extra_env = None: calls.append(
                                (command, extra_env)) or 0), \
+           mock.patch.object(gate, 'run_lit',
+                             lambda c, s, binary: lit.append(binary) or
+                             (True, 'lit 3/3')), \
            mock.patch.object(gate, 'BUILD_JOBS', 5):
         passed, detail = gate.step_ctest(ctx)
     self.assertTrue(passed, detail)
     self.assertEqual(len(calls), 3)
     self.assertTrue(any('-j5' in c and 'ctest' in c for c, _ in calls))
     self.assertTrue(any('linux-cir-asan' in c for c, _ in calls))
+    # The configure turns the lit test on, and ctest leaves it to run_lit.
+    self.assertTrue(any('-DEDG_CIR_LIT=/lit/lit.py' in c for c, _ in calls))
+    self.assertTrue(any("-E '^lit$'" in c for c, _ in calls))
+    self.assertEqual(len(lit), 1)
+    self.assertIn('lit 3/3', detail)
     for _, extra in calls:
       self.assertEqual(extra, {'LIT_OPTS': '-j5'})
 
@@ -3955,6 +4065,138 @@ class ContainerLimits(unittest.TestCase):
     self.assertRegex(capped, r'cmake --build build/gcc -j7')
     self.assertIn('exec edgy --config=', capped)
     self.assertIn('--jobs=7', capped)
+
+
+class LitInTheGate(unittest.TestCase):
+  '''The ctest step runs lit (mounted read-only) and fails without it.'''
+
+  SUMMARY = ('Testing Time: 1.0s\n\nTotal Discovered Tests: 234\n'
+             '  Passed: 234 (100.00%)\n')
+
+  def run_step(self, code, output, lit_dir = True):
+    '''step_ctest with every other command passing and the lit command
+    exiting with `code` after printing `output`: (passed, detail, argv).'''
+    from unittest import mock
+    argvs = []
+    with tempfile.TemporaryDirectory() as tmp:
+      if lit_dir:
+        (Path(tmp) / 'lit.py').write_text('')
+      ctx = gate_context(tmp, ctest_presets = 'linux-cir-asan',
+                         keep_ctest_builds = True,
+                         lit_dir = tmp if lit_dir else str(Path(tmp) / 'no'))
+
+      def fake_run_logged(ctx, step, command, label = '', **kwargs):
+        argvs.append(command)
+        (ctx.out / step).mkdir(exist_ok = True)
+        with open(ctx.out / step / 'log.txt', 'a') as log:
+          log.write(output)
+        return code
+
+      with mock.patch.object(gate, 'in_cir_env', lambda *a, **k: 0), \
+           mock.patch.object(gate, 'run_logged', fake_run_logged):
+        passed, detail = gate.step_ctest(ctx)
+    return passed, detail, argvs
+
+  def test_the_lit_count_is_in_the_evidence(self):
+    passed, detail, argvs = self.run_step(0, self.SUMMARY)
+    self.assertTrue(passed, detail)
+    self.assertIn('lit 234/234', detail)
+    # lit is mounted read-only and the command names the lit test.
+    argv = ' '.join(argvs[0])
+    self.assertIn('/lit:ro', argv)
+    self.assertIn("-R '^lit$' --no-tests=error", argv)
+
+  def test_the_padded_summary_of_a_run_with_unsupported_tests(self):
+    # The release preset skips the tests that need the test hooks; lit pads
+    # the labels ("Passed     : 227"), which once read as 0 passed.
+    padded = ('10: Total Discovered Tests: 234\n10:   Unsupported:   7 '
+              '(2.99%)\n10:   Passed     : 227 (97.01%)\n')
+    self.assertEqual(gate.lit_counts(padded), (227, 234))
+    passed, detail, _ = self.run_step(0, padded)
+    self.assertTrue(passed, detail)
+    self.assertIn('lit 227/234 (7 unsupported)', detail)
+
+  def test_a_deliberate_lit_failure_fails_the_step(self):
+    failing = ('FAIL: edg-cir :: lit/deliberate.test (3 of 234)\n'
+               'Total Discovered Tests: 234\n  Passed: 233 (99.57%)\n'
+               '  Failed: 1 (0.43%)\n')
+    passed, detail, _ = self.run_step(8, failing)
+    self.assertFalse(passed)
+    self.assertIn('lit 233/234', detail)
+    self.assertIn('failed: linux-cir-asan', detail)
+
+  def test_lit_that_did_not_run_fails_the_step(self):
+    # ctest -R lit finds no test (lit was not registered): exit 0 would be a
+    # silent skip without --no-tests=error; with it ctest exits non-zero, and
+    # in any case a missing summary fails.
+    for code in (0, 8):
+      passed, detail, _ = self.run_step(code, 'No tests were found!!!\n')
+      self.assertFalse(passed, code)
+      self.assertIn('lit did not run', detail)
+
+  def test_lit_that_found_nothing_fails_the_step(self):
+    passed, detail, _ = self.run_step(
+      0, 'Total Discovered Tests: 0\n')
+    self.assertFalse(passed)
+    self.assertIn('discovered no tests or passed none', detail)
+
+  def test_a_missing_lit_checkout_fails_the_step(self):
+    passed, detail, argvs = self.run_step(0, self.SUMMARY, lit_dir = False)
+    self.assertFalse(passed)
+    self.assertIn('no lit.py', detail)
+    self.assertEqual(argvs, [])
+
+  def test_the_format_only_preset_has_no_lit_and_says_so(self):
+    from unittest import mock
+    lit = []
+    with tempfile.TemporaryDirectory() as tmp:
+      ctx = gate_context(tmp, ctest_presets = 'cir-format-only,'
+                         'linux-cir-asan', keep_ctest_builds = True,
+                         lit_dir = tmp)
+      (Path(tmp) / 'lit.py').write_text('')
+      with mock.patch.object(gate, 'in_cir_env', lambda *a, **k: 0), \
+           mock.patch.object(gate, 'run_lit',
+                             lambda c, s, binary: lit.append(binary) or
+                             (True, 'lit 5/5')):
+        passed, detail = gate.step_ctest(ctx)
+    self.assertTrue(passed, detail)
+    self.assertIn('cir-format-only: no lit (format-only)', detail)
+    self.assertIn('linux-cir-asan: lit 5/5', detail)
+    # lit ran for the other preset only; the real presets file marks exactly
+    # the format-only one
+    self.assertEqual(lit, ['build/cir-asan'])
+    presets = json.loads((BIN.parent.parent / 'cir_src/CMakePresets.json')
+                         .read_text())['configurePresets']
+    free = [p['name'] for p in presets
+            if p.get('cacheVariables', {}).get(gate.LIT_FREE_VARIABLE) ==
+            'ON']
+    self.assertEqual(free, ['cir-format-only'])
+
+  def test_the_build_step_registers_lit_for_the_support_fallback(self):
+    from unittest import mock
+    commands = []
+    with tempfile.TemporaryDirectory() as tmp:
+      ctx = gate_context(tmp)
+      with mock.patch.object(gate, 'in_cir_env',
+                             lambda c, s, command, *a, **k:
+                             commands.append(command) or 0):
+        passed, detail = gate.step_build(ctx)
+    self.assertTrue(passed, detail)
+    self.assertIn('cmake --preset linux-cir-relwithdebinfo '
+                  '-DEDG_CIR_LIT=/lit/lit.py', commands[0])
+
+  def test_the_lit_counts(self):
+    self.assertEqual(gate.lit_counts(self.SUMMARY), (234, 234))
+    # ctest -V prefixes the lit output with the test number
+    self.assertEqual(gate.lit_counts(
+      '10: Total Discovered Tests: 234\n10:   Passed: 234 (100.00%)\n'),
+      (234, 234))
+    self.assertEqual(gate.lit_counts('Total Discovered Tests: 5\n'), (0, 5))
+    self.assertIsNone(gate.lit_counts('Passed: 3\n'))
+
+  def test_the_default_lit_checkout_is_the_pinned_llvm_one(self):
+    self.assertEqual(gate.LIT_DEFAULT_DIR,
+                     '~/edg-cir-config/llvm-project/llvm/utils/lit')
 
 
 class Day32(unittest.TestCase):
@@ -4168,7 +4410,8 @@ class IdentityAllowList(unittest.TestCase):
 
   def test_the_checked_in_list_is_empty(self):
     # The M6.R entries (the files that the CIR project changes ungated, against
-    # identity-main) went with the identity-m6r capture.
+    # identity-main) went with the identity-m6r capture; identity-m61b took
+    # in the GH #525 fix (b1c6c60d7c) instead of entries for it.
     path = BIN.parent.parent / gate.IDENTITY_ALLOW
     entries, problems = gate.read_identity_allowlist(str(path))
     self.assertEqual(problems, [])
@@ -4201,11 +4444,13 @@ class IdentityAllowList(unittest.TestCase):
     self.assertFalse(ok)
     self.assertIn('no `N files compared` line', detail)
 
-  def test_the_default_baseline_is_the_m6r_capture(self):
-    self.assertIn("default = '~/edg-cir-config/identity-m6r'",
+  def test_the_default_baseline_is_the_m61b_capture(self):
+    # identity-m61b is the capture of b1c6c60d7c (the GH #525 cherry-pick).
+    self.assertIn("default = '~/edg-cir-config/identity-m61b'",
                   (BIN / 'edg-cir-checkpoint').read_text())
     text = (BIN / 'edg-cir-gate-evidence').read_text()
-    self.assertIn("default = '~/edg-cir-config/identity-m6r'", text)
+    self.assertIn("default = '~/edg-cir-config/identity-m61b'", text)
+    self.assertNotIn('identity-m6r', text)
     self.assertNotIn('identity-m0c', text)
     self.assertNotIn('identity-m0c', (BIN / 'edg-cir-checkpoint').read_text())
 

@@ -10,8 +10,8 @@ ecil-dump -- print an ECIL stream as readable text, one record per line.
 The output is stable (suitable for goldens) and ecil-asm turns it back
 into the same bytes.
 
-  ecil-dump [--no-check] [--offsets] [--vtable-layouts] [-o out.txt]
-            file.ecil|-
+  ecil-dump [--no-check] [--offsets] [--vtable-layouts] [--max-depth=N]
+            [-o out.txt] file.ecil|-
 
 --vtable-layouts appends, after the records, the Itanium vtable layouts of the
 stream's dynamic classes in the text of clang's -fdump-vtable-layouts
@@ -21,6 +21,7 @@ inconsistent is an error.
 */
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -59,13 +60,15 @@ The usage text (stdout for --help: tools look for the option names in it).
 */
 {
   std::fputs("usage: ecil-dump [--no-check] [--offsets] [--vtable-layouts] "
-             "[-o out.txt] file.ecil|-\n"
+             "[--max-depth=N] [-o out.txt] file.ecil|-\n"
              "  --no-check         do not validate the stream\n"
              "  --offsets          prefix every record with its stream "
              "offset\n"
              "  --vtable-layouts   append the vtable layouts of the dynamic "
              "classes\n"
              "                     (clang's -fdump-vtable-layouts text)\n"
+             "  --max-depth=N      reject more than N open brackets (default: "
+             "no limit)\n"
              "  -o out.txt         write to a file\n"
              "  --help             print this text\n", out);
 }  /* print_help */
@@ -91,6 +94,9 @@ Parse options, dump the stream, return 0 ok, 1 stream error, 2 usage/IO.
       options.show_offsets = true;
     else if (std::strcmp(argv[i], "--vtable-layouts") == 0)
       options.vtable_layouts = true;
+    else if (std::strncmp(argv[i], "--max-depth=", 12) == 0)
+      options.max_depth = static_cast<uint32_t>(std::strtoul(argv[i] + 12,
+                                                             nullptr, 10));
     else if (std::strcmp(argv[i], "-o") == 0 && i + 1 < argc)
       output = argv[++i];
     else if (argv[i][0] != '-' || std::strcmp(argv[i], "-") == 0)

@@ -1,0 +1,22 @@
+; M6.1b: INIT_ZERO needs an object type that has a zero value.  The validator
+; does not track the type behind the popped address, so the emitter checks
+; it: here the address is a function (GREF of a function), a function type has
+; no zero attribute (getZeroInitAttr would be unreachable).
+; RUN: cat %S/Inputs/header12_cxx.txt %s > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: %not %edg-cir --emit=cir %t.ecil 2>&1 | %FileCheck %s
+; CHECK: error [{{[0-9]+}}]: {{.*}}INIT_ZERO of an object whose type has no zero value
+
+frame DECLS
+  STR 102 "f"
+  STR 103 "g"
+  TY_FUNC 204 11 0 []
+  DECL_FUNC 300 204 0 1 102
+  DECL_FUNC 301 204 0 1 103
+frame REGION
+  FUNC_BEGIN 300 0
+  GREF 301
+  INIT_ZERO
+  FUNC_END 0
+frame END
+  END auto 0

@@ -1,0 +1,6 @@
+fe_only -DTEST_NUMBER=1 --c++17 --diag_error=cir_warning Test_name.c
+"Test_name.c", line 10: error: CIR back end: does not support the volatile initialization of an aggregate with more than 256 volatile elements: its stores are not volatile (-O2 may drop them)
+  void big() { volatile char buf[1 << 20] = {}; (void)buf; }
+                                                           ^
+
+1 error detected in the compilation of "Test_name.c".

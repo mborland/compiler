@@ -1,0 +1,9 @@
+fe_only -DTEST_NUMBER=1 --c++17 Test_name.c
+"Test_name.c", line 12: warning: CIR back end: does not support the volatile initialization of an object of a class, complex, vector, bit-precise or member function pointer type: its stores are not volatile (-O2 may drop them)
+  void record(const S &s1) { volatile S s2 = s1; (void)s2; }
+                                                           ^
+
+"Test_name.c", line 13: warning: CIR back end: does not support the volatile initialization of an object of a class, complex, vector, bit-precise or member function pointer type: its stores are not volatile (-O2 may drop them)
+  void method() { void (S::* volatile pf)() = &S::m; (void)pf; }
+                                                               ^
+

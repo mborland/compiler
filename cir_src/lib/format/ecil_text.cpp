@@ -1261,6 +1261,7 @@ Write the text form of the stream to out.
   bool result = true;
 
   reader_options.check = options.check;
+  reader_options.max_depth = options.max_depth;
   a_stream_reader reader(handler, reader_options);
   if (options.split_at != 0 && options.split_at < size) {
     result = reader.consume(data, options.split_at) &&

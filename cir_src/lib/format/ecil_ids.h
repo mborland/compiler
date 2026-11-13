@@ -36,6 +36,23 @@ namespace ecil {
    introduced so far. */
 const uint64_t id_slack = 1024;
 
+/* Layout number limits (M6.1b).  An alignment operand is a power of two up
+   to layout_align_max (the consumers narrow it to 32 bits and LLVM allows
+   2^32; the front end's own limit is 32768); a bit-field is at most
+   bitfield_width_max bits wide (the widest integer type, __int128); and a
+   class has at most vtable_slots_max function slots (the front end's
+   16-bit virtual function numbers). */
+const uint64_t layout_align_max = uint64_t(1) << 28;
+const uint64_t bitfield_width_max = 128;
+const uint64_t vtable_slots_max = 65535;
+const uint32_t type_chain_max = 1024;  /* TY_PTR/TY_ARRAY chain depth. */
+
+inline bool is_power_of_two(uint64_t v)
+/* True for 1, 2, 4, ... */
+{
+  return v != 0 && (v & (v - 1)) == 0;
+}  /* is_power_of_two */
+
 /* Strings are copied once into chunks; views stay valid as long as the arena
    lives. */
 class a_string_arena {
@@ -92,6 +109,8 @@ struct a_gid_entry {
   uint64_t  size;      /* Bool, int, float, opaque and record: the size in
                           bytes the stream gave (arrays and pointers are
                           derived by the layout check). */
+  uint32_t  chain;     /* Pointer or array: 1 + the chain depth of its
+                          element (type_chain_max bounds it). */
   uint32_t  name_sid;  /* Declaration: the effective name's sid (0: none). */
   uint32_t  decl_flags;  /* Declaration: the latest DECL_* flags. */
   void     *payload;   /* Owner data (the emitter's objects); null in

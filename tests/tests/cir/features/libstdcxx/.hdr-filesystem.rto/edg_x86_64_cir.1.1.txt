@@ -1,4 +1,8 @@
 fe_only -DTEST_NUMBER=1 --c++23 --diag_suppress=cir_warning Test_name.c
+Error: CIR back end: the definition of '_ZN9__gnu_cxx12__atomic_addEPVii' was dropped: it uses a construct the CIR back end cannot express: the builtin function __atomic_fetch_add_4 (and it is referenced)
+
+Error: CIR back end: the definition of '_ZNSt16_Sp_counted_baseILN9__gnu_cxx12_Lock_policyE2EE10_M_releaseEv' was dropped: it uses a construct the CIR back end cannot express: the builtin function __atomic_load_8 (and it is referenced)
+
 Error: CIR back end: the definition of '_ZNSt7numbers3e_vIDF16_EE' was dropped: it uses a construct the CIR back end cannot express: a floating constant of this format
 
 Error: CIR back end: the definition of '_ZNSt7numbers7log2e_vIDF16_EE' was dropped: it uses a construct the CIR back end cannot express: a floating constant of this format
@@ -51,4 +55,4 @@ Error: CIR back end: the definition of '_ZNSt7numbers8egamma_vIDF128_EE' was dro
 
 Error: CIR back end: the definition of '_ZNSt7numbers5phi_vIDF128_EE' was dropped: it uses a construct the CIR back end cannot express: a floating constant of this format
 
-26 errors detected in the compilation of "Test_name.c".
+28 errors detected in the compilation of "Test_name.c".

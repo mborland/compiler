@@ -1,6 +1,6 @@
 # Files whose preprocessed output may differ from the identity baseline (the
 # step identity of dev_tools/bin/edg-cir-gate-evidence).  The baseline is the
-# identity-m6r capture (the rebased branch at the M6.R gate); the earlier ones
+# identity-m61b capture (b1c6c60d7c; see below); the earlier ones
 # (identity-m0c, identity-m51b) needed entries for the W3 mangler in
 # lower_name.c and the W4 __has_builtin values in macro.c.
 # Everything that the CIR project adds to the shared front end is under
@@ -13,6 +13,11 @@
 # three entries (cmd_line.c: the BACK_END_TYPE line of --dump_configuration;
 # lower_name.c: the M5.1 mangler; macro.c: the __has_builtin values); they went
 # with the move to identity-m6r.
-# The list is empty: any file that differs from identity-m6r is a problem.  An
+# M6.1b: the GH #525 fix (b1c6c60d7c: il.h, il.c, decl_inits.c) changed 580 of
+# the 720 files (il.h is included nearly everywhere), so the baseline moved to
+# identity-m61b, a capture of a `git archive` of b1c6c60d7c, instead of
+# entries here: every differing line of identity-m61b against identity-m6r is
+# the GH #525 patch (checked 2026-11-12).
+# The list is empty: any file that differs from identity-m61b is a problem.  An
 # empty list is valid (comments only); the step still fails when the compare
 # reports no files compared.

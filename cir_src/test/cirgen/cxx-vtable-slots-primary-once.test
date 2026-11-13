@@ -1,0 +1,12 @@
+; M6.1b, review R2 item 2: a derived class that adds nothing costs its nslots
+; once (CLASS_INFO), not twice: its primary base's vtable is shared, so
+; CLASS_BASES does not charge the primary base.  A class with 5000 virtual
+; functions (a stream of 180 KB, a budget of about 5.6 million) and 800 derived
+; classes (4 million slots) is accepted; charged twice it would be rejected at
+; the 560th class.
+; RUN: cat %S/Inputs/header12_cxx_rtti.txt > %t.txt
+; RUN: %python %S/gen_s1_stress.py slots 800 5000 >> %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: %edg-cir --emit=cir -o %t.cir %t.ecil
+; RUN: %FileCheck %s --input-file=%t.cir
+; CHECK: cir.global

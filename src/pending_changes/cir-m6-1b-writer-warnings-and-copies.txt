@@ -1,0 +1,42 @@
+//allowed_words: cir_warning
+[]
+CIR back end: M6.1b volatile aggregates, array copies and new warnings
+
+In the CIR back end configuration (BACK_END_TYPE_CIR), and only in it:
+#pragma STDC FENV_ACCESS ON now gives the warning cir_warning ("CIR back end:
+does not support #pragma STDC FENV_ACCESS ON ...; the pragma is ignored"; an
+error with --diag_error=cir_warning), because the back end never kept the
+rounding mode and the exception flags across floating-point operations; OFF
+and DEFAULT are not diagnosed.  Volatile aggregates (arrays and classes with
+volatile elements) that a constant initializes are now initialized element by
+element with volatile stores (automatic objects, temporaries, new expressions
+and member initializers, up to 256 volatile elements); the cases that are
+still stored without volatile (zero-filled elements, more elements, strings
+and unions) are reported as unsupported.  An array of class objects is now
+copied by the implicit and defaulted copy and move constructors, by a lambda
+capture and by a structured binding of an array: each element is constructed
+from the source element at the same index, and the elements built so far are
+destroyed if one throws (these were reported as unsupported and dropped).  An
+array constant, or an array of data member pointers, that would need more
+than half of the library's constant expansion budget is now reported as
+unsupported (the function or initializer is dropped with a reason) instead of
+a stream that the library would reject.  The temporary that holds a class
+object bound to a block-scope thread_local or __thread reference is now
+thread-local too; it was shared by the threads.  Arrays of data member
+pointers, integer constants of _BitInt types, array constants of more than
+2^31 elements that are not all zero and chains of more than 1024 pointer or
+array types are now reported as unsupported instead of being sent as streams
+that the library rejects; a volatile pointer to a data member is initialized
+with volatile accesses, and the volatile objects of other whole-object types
+that it cannot initialize that way (a class copy, complex, vector,
+bit-precise, member function pointer) are reported as unsupported.  The
+virtual function slots of a class and its non-primary direct bases are
+charged to a budget of their own, and a hierarchy over half of it is reported
+as unsupported; arrays of data member pointers are charged by their innermost
+element, locals included; and the check for more than 2^31 elements counts
+from the last non-zero element.  The implicitly defined and the in-class
+defaulted members of an extern template instance are now defined; a program
+that copied, for example, a std::__shared_ptr of a private class used to
+link with an undefined reference.  A weak constructor or destructor now gets
+its C1 and D1 names as weak aliases of the body; they used to call address 0.
+The other configurations are not affected.

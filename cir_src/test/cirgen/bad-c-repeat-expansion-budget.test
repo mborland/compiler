@@ -1,0 +1,23 @@
+; SEC-1-3 (M6.1b): a 134-byte stream whose C_REPEAT of a non-zero constant
+; covers an array of 2^40 elements.  The emitter used to materialize every
+; element (an 8 TiB allocation: bad_alloc, then crash recovery).  It now
+; charges the elements against the stream's budget (ECIL_EXPAND_BASE plus
+; ECIL_EXPAND_PER_BYTE per byte read) and reports a format error; the time
+; limit makes a regression fail instead of hang.
+; RUN: cat %S/Inputs/header.txt %s > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: %not timeout 120 %edg-cir --emit=cir %t.ecil 2>&1 | %FileCheck %s
+; RUN: sh -c 'timeout 120 %edg-cir --emit=cir %t.ecil > /dev/null 2>&1; test $? -eq 2'
+; CHECK: error [{{[0-9]+}}]: {{.*}}constants need 1099511627776 more array elements
+
+frame DECLS
+  TY_ARRAY 41 1 1099511627776 0
+  STR 10 "v"
+  DECL_VAR 42 41 0 1 4 10
+  C_AGG_BEGIN 41
+  C_REPEAT 0 1099511627776
+  C_INT 1 1
+  C_AGG_END
+  VAR_INIT 42
+frame END
+  END auto 0

@@ -1,0 +1,3 @@
+./a.out
+2236 copies=2 moves=2 live=6
+live=0

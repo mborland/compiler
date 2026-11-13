@@ -14,7 +14,7 @@ The CIR column of every table reads:
 * :sup-no:`No`: fails loudly (diagnosed, rejected, or a build error); never miscompiled
 * :sup-ignored:`Ignored`: accepted and silently ignored, or silently wrong output: a safety gap
 
-425 rows: 268 Yes, 45 Partial, 0 Unverified, 96 No, 16 Ignored.
+426 rows: 268 Yes, 47 Partial, 0 Unverified, 96 No, 15 Ignored.
 
 C++ core language
 -----------------
@@ -132,8 +132,8 @@ C++98/03
    * - Copying an array of class objects (implicit copy of a class with an array member)
      -
      -
-     - :sup-no:`No` · M6.1b
-     - The copy or move constructor, implicit or defaulted, of a class with an array member (also nested, or in a base or member class) of a class type that has a non-trivial copy constructor is diagnosed ("the copy of an array of class objects in a member initializer"): the constructor is dropped, so a program that uses it fails to compile. An array of trivially copyable elements, and the copy and move assignment operators of such a class, work. The copy of an array by a structured binding or a lambda capture is diagnosed too. Before M6.1a the writer sent the element copy without its source argument and the program crashed or was miscompiled.
+     - :sup-partial:`Partial` · M6.1b
+     - Each element of the new array is copy- or move-constructed from the element of the source at the same index, with the elements already built destroyed if one throws: in the implicit or defaulted copy and move constructor of a class with an array member (also two-dimensional, nested, or in a base or member class, and with an element copy constructor that has default arguments), in the capture of an array by a lambda (``[arr]``) and in the structured binding of an array (``auto [a, b] = arr;``, with std::move the elements are moved). Compared with g++ at -O0 and -O2, std::string arrays included. Still diagnosed (the function is dropped, ``the copy of an array of objects`` or ``the copy of an array of class objects in a member initializer``): the structured binding of an array whose element copy constructor has default arguments; a structured binding whose source is not a glvalue (an array prvalue); the GNU explicit copy of an array in a member initializer (``S::S() : m((M[1]){ M() })``, in a constructor with or without a source parameter); a lambda capture of an array that is not a local of the function or of the enclosing closure. A lambda capture of a structured binding that names an array stops in the front end (an internal assertion in C++20, ``expr.c`` ``make_initializer_for_lambda``) before the writer sees it. Before M6.1a the writer sent the element copy without its source argument and the program crashed or was miscompiled (P-5). Complete in M6.7.
    * - Bit-fields in classes
      -
      -
@@ -900,8 +900,8 @@ C89/C90
    * - Volatile initialization
      -
      -
-     - :sup-ignored:`Ignored` · M6.1b
-     - The initialization store of a volatile object (a mem-initializer, ``volatile int v = 5;``) is emitted as a plain store, so -O2 can drop it; assignments to volatile objects are correct. Registered as High finding P-4 (security.md §5).
+     - :sup-partial:`Partial` · M6.1b
+     - A volatile scalar (an integer, floating or pointer value, a pointer to a data member; a local, a static, a member, new, zero, an address) is initialized by a volatile store. A volatile aggregate, or one with volatile members, that a constant initializes is stored element by element with volatile stores when it is an automatic object, a temporary, a new or a member initializer and has at most 256 volatile elements; static storage keeps its static initialization. These keep plain stores, and the CIR back end warns that it does not support them: more than 256 volatile elements, zero-filled elements ({} or a partial initializer), a character array initialized by a string, an aggregate with a union, pointer to member, vector, complex or bit-precise volatile element, and a volatile object of a class, complex, vector, bit-precise or member function pointer type stored as a whole (volatile struct S s2 = s1;). A volatile class object built by a constructor call is not stored by the back end (P-4). The compact form (a volatile flag on INIT_CONST, a volatile memcpy) is planned for ECIL 1.4. Complete in M6.2.
    * - Variable argument lists (<stdarg.h>)
      -
      -
@@ -1014,8 +1014,8 @@ C99
    * - Floating-point environment (<fenv.h>, FENV_ACCESS)
      - N631, N696
      -
-     - :sup-ignored:`Ignored` · M6.1b
-     - #pragma STDC FENV_ACCESS ON is accepted and ignored: the writer sends no strict floating-point information, so at -O2 a division is reused across fesetround and an unused division that raises FE_DIVBYZERO is deleted (the M6.1a probe exits 13 at -O2 and 0 at -O0). gcc ignores the pragma the same way; clang honors it. Silently wrong output. Registered as High finding P-1 (security.md §5); M6.1b makes it loud.
+     - :sup-no:`No` · M6.6b
+     - #pragma STDC FENV_ACCESS ON is accepted and ignored with a warning (cir_warning: the back end does not support it; an error with --diag_error=cir_warning): the writer sends no strict floating-point information, so at -O2 a division is reused across fesetround and an unused division that raises FE_DIVBYZERO is deleted (the M6.1a probe exits 13 at -O2 and 0 at -O0). gcc ignores the pragma the same way; clang honors it. Honoring it needs constrained floating-point operations, a format change (not before ECIL 1.4). Registered as High finding P-1 (security.md section 5).
 
 C11
 ~~~
@@ -1241,7 +1241,12 @@ GNU language extensions
      -
      -
      - :sup-yes:`Yes` · M6.1a
-     - \_\_thread gives the variable thread storage duration (TLS) for definitions, statics, members, block-scope statics and extern declarations, in C and C++. A thread-local variable with dynamic initialization or destruction at namespace scope is diagnosed (M6.7); the front end rejects \_\_thread with a dynamic initializer.
+     - \_\_thread gives the variable thread storage duration (TLS) for definitions, statics, members, block-scope statics and extern declarations, in C and C++; not for an instance of a variable template (gnu_lang.tls_variable_template). A thread-local variable with dynamic initialization or destruction at namespace scope is diagnosed (M6.7); the front end rejects \_\_thread with a dynamic initializer.
+   * - \_\_thread on a variable template
+     -
+     -
+     - :sup-ignored:`Ignored` · M6.4a
+     - Every instance of a \_\_thread variable template gets static storage duration instead of thread storage duration: all threads share one object, with no diagnostic (the thread_local spelling, a \_\_thread static data member of a class template and a block-scope static \_\_thread are correct). It is a front-end defect (templates.c instantiate_template_variable never copies the keyword) that the reference cpfe shares; the user fixes it on main and it arrives by cherry-pick. Registered as SEC-D1-2 (security.md section 5; cir_src/doc/reports/SEC-D1-2-thread-variable-template.md).
    * - #pragma pack and ms_struct layout
      -
      -
@@ -1350,7 +1355,7 @@ GNU and clang attributes
      -
      -
      - :sup-yes:`Yes` · ≤M5.1
-     - Weak definitions have weak binding; a weak undefined function or variable has the address 0 at -O0 and -O2.
+     - Weak definitions have weak binding; a weak undefined function or variable has the address 0 at -O0 and -O2. A weak constructor or destructor pair is sent with weak linkage and the complete variants C1/D1 are weak aliases of the base variants C2/D2, as clang emits (P-8, fixed in M6.1b: before, C1 stayed an undefined weak symbol and the program called address 0).
    * - Hint attributes (unused, deprecated, format, malloc, warn_unused_result, nonnull, ...)
      -
      -
@@ -2090,7 +2095,7 @@ libstdc++ headers
      -
      -
      - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and the \_\_atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails. In C++20 at -O0 it also fails to link: the defaulted copy constructor of std::\_\_shared_ptr is referenced but not emitted.
+     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and the \_\_atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails. Before M6.1b W4 it also failed to link in C++20 at -O0 (the defaulted copy constructor of std::\_\_shared_ptr was referenced but not emitted); that constructor is now emitted and the two atomic errors are the ones the negative test records.
    * - <flat_map>
      -
      -

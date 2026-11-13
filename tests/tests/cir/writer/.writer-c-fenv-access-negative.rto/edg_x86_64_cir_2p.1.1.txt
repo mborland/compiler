@@ -1,0 +1,10 @@
+fe_only -DTEST_NUMBER=1 --c99 --diag_error=cir_warning Test_name.c
+"Test_name.c", line 12: error: CIR back end: does not support #pragma STDC FENV_ACCESS ON (access to the floating-point environment); the pragma is ignored
+  #pragma STDC FENV_ACCESS ON
+  ^
+
+"Test_name.c", line 18: error: CIR back end: does not support #pragma STDC FENV_ACCESS ON (access to the floating-point environment); the pragma is ignored
+  #pragma STDC FENV_ACCESS ON
+  ^
+
+2 errors detected in the compilation of "Test_name.c".

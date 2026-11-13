@@ -20,7 +20,8 @@ state, decisions and process are in `project.md`.
 - Upload from the Mac runs at about 1 MB/s (a full tree took 25 min): never upload `build/`, `tests/runs/` or `.tmp/`; seed a new
   tree on clang4 by copying a built one (`cp -a ~/edg-cir-config/m6r-int ~/edg-cir-<agent>`), then rsync deltas (`-z`).
 - `/tmp` on clang4 is tmpfs (RAM): set `TMPDIR` to a directory on disk for image builds and large jobs.
-- `edg-docker-test --jobs N` caps the build and edgy jobs; without it a run uses all 172 CPUs (the gate and `edg-cir-record` pass it); the gate's ctest runs lit with `LIT_OPTS=-jN`.
+- `edg-docker-test --jobs N` caps the build and edgy jobs; without it a run uses all 172 CPUs (the gate and `edg-cir-record` pass it); the gate's ctest runs lit with `LIT_OPTS=-jN`, from the read-only mount `/lit` (`--lit-dir`, default
+  `~/edg-cir-config/llvm-project/llvm/utils/lit`; since M6.1b the step fails if lit did not run).
 - Never record goldens or expectations on the Mac; record on clang4 (same cir-env image).
 - Mac-only loops: `macos-arm-clang-debug-cir` (writer, aarch64 triple, not authoritative), `cir-format-only` (no LLVM).
 - Sync a tree: `rsync -a --checksum --no-times` (what `edg-cir-checkpoint` does); see §7 for why.
@@ -57,7 +58,21 @@ state, decisions and process are in `project.md`.
 - Library: `cmake -S cir_src --preset linux-cir-relwithdebinfo` -> `build/cir`; also `linux-cir-release`, `linux-cir-asan`. Test hooks are the CMake option `EDG_CIR_TEST_HOOKS`.
 - FE: `linux-gcc-debug-cir` (`build/gcc-cir`, ASan, links the library); `linux-gcc-release-cir` (`build/gcc-release-cir`, no ASan: timing and RSS); `linux-gcc-debug-cir-nopoison` (made by `poison`).
 - Fresh FE in a scratch tree: rsync `src cmake include_* lib_src util nt_util bases dev_tools CMakeLists.txt CMakePresets.json`, `cmake --preset linux-gcc-release-cir && ninja -C build/gcc-release-cir cpfe-cir` (30 s); link `build/gcc-cir` to it for dev_tools.
-- Library on clang4 (`~/edg-cir-lib`, cir-env): `cir_src/scripts/box_allpresets.sh` (3 presets + ctest), `box_all.sh [preset]`, `box_lit.sh [-a "--filter=name -v"]`, `box_ninja.sh`; lit comes from `~/edg-cir-config/llvm-project/llvm/utils/lit`.
+- UBSan (M6.1b, L6): preset `linux-cir-ubsan` (`/usr/sbin/clang++` 21 in the cir-env image, from dev-env, `-fsanitize=undefined
+  -fno-sanitize-recover=undefined -shared-libsan` plus an rpath, no `vptr`: the pinned LLVM has no RTTI). g++ has no
+  libubsan and the pinned clang no compiler-rt. It is a normal preset, so the gate's ctest step runs it (about 1.5 min).
+- Fuzzing (M6.1b, L7; not a gate step, M6.10 decides): harness `cir_src/fuzz/` (`fuzz_format.cpp` for the reader and
+  validator, `fuzz_asm.cpp`, the stand-alone seeded mutator `fuzz_driver.cpp`; CMake `EDG_CIR_FUZZ`,
+  `EDG_CIR_FUZZ_LIBFUZZER`). On clang4 in `~/edg-cir-lib`, detached, `--network none`, `nice -n 10`:
+  `cir_src/scripts/box.sh sync`; `EDG_CIR_JOBS=16 cir_src/scripts/box.sh run fz-build bash cir_src/scripts/box_fuzz.sh build`;
+  `... run fz-seeds bash cir_src/scripts/box_fuzz.sh seeds` (needs the corpus streams and `build/cir` after a lit run);
+  F-format `EDG_CIR_DOCKER_ARGS="--network none" EDG_CIR_JOBS=16 TIMEOUT_MS=2000 cir_src/scripts/box.sh run fz-fmt bash
+  cir_src/scripts/box_fuzz.sh format 16 900` (`box_fuzz.sh` reads `TIMEOUT_MS`, the per-input limit in ms, default 20000; the counted M6.1b run used 2000) (JOBS x SECONDS / 3600 core-hours); also `box_fuzz.sh format 8 300
+  fuzz_asm_driver`, `box_fuzz.sh libfuzzer 300`, F-full `box_fuzz.sh full 12 600` (`edg-cir` under ASan with
+  `EDG_CIR_NO_GUARD`; needs `build/cir-asan`). A finding is a file in `.tmp/fuzz/out` (`crash-`, `hang-`, `slow-` or a
+  libFuzzer artifact): make it a `bad_*.txt` fixture or a unit test, fix, rerun. F-format cannot see the emitter's
+  expansion budget; F-full can. F-full's LLVM/MLIR assertions on validator-accepted streams are M6.10 (operand types).
+- Library on clang4 (`~/edg-cir-lib`, cir-env): `cir_src/scripts/box_allpresets.sh` (4 presets with UBSan, + ctest), `box_all.sh [preset]`, `box_lit.sh [-a "--filter=name -v"]`, `box_ninja.sh`; lit comes from `~/edg-cir-config/llvm-project/llvm/utils/lit`.
 - `edg-docker-test --non-interactive --posture cir [filter]` builds library + `cpfe-cir` + util tools; `--posture cir-release` uses the release FE.
 
 ### Running
@@ -90,11 +105,16 @@ state, decisions and process are in `project.md`.
   `lower_name.c` and `macro.c` entries with the move to `identity-m51b`).
 - Baselines (clang4, `~/edg-cir-config`; the tool defaults since M6.R, taken 2026-11-08 from the M6.R gate evidence
   `m6r-int/.tmp/checkpoint-20261107-222821` on the rebased tree; each has `<name>.images.txt` except the raw data):
-  `m6r-base-asm` (`--asm-baseline`), `m6r-base-cpp-asm`, `m6r-base-status` (`c_*`, `cpp_*`; `--status-baseline`,
+  `m61b-base-asm` (`--asm-baseline`) and `m61b-base-cpp-asm` (copies of the M6.1b gate's asm evidence
+  `m6r-int/.tmp/gate-{asm,cpp-asm}/checkpoint-20261112-161507`, 2026-11-12, with `--record-images`; against the M6.1a
+  gate's `m61a-base-*`, kept for reference, they differ only by W1's `pr52769`, the five W3 translations and P-7's
+  `decomp58`),
+  `m6r-base-status` (`c_*`, `cpp_*`; `--status-baseline`,
   `--opt-baseline-status`), `m6r-base-perf.json` (`--perf-baseline`, regression), `m5a-base-perf.json`
   (`--perf-targets-baseline`, S1 targets, built from the M5a code); raw data `m6r-base-rss.txt`,
-  `m6r-base-chunk-rss.json`, `m6r-base-attr-diff/`; `identity-m6r` (`--identity-baseline`; the gate's capture, 0
-  problems, the allow-list empty); `day-base/baseline-64` (`edg_x86_64`, `_cp`; the `day` step) and
+  `m6r-base-chunk-rss.json`, `m6r-base-attr-diff/`; `identity-m61b` (`--identity-baseline`; M6.1b re-cut it from
+  `git archive b1c6c60d7c`, the P-7 cherry-pick, because `il.h` changed; `mk-identity-m61b.sh`; the allow-list
+  empty); `day-base/baseline-64` (`edg_x86_64`, `_cp`; the `day` step) and
   `day-base/baseline-32` (`edg_x86_32`, `_32_cp`; the `day32` step, posture `tests/.edgy/postures/day32.json`, by
   hand `edg-docker-test --posture @tests/.edgy/postures/day32.json`), re-taken at the final M6.R tree. The default
   tree is `m6r-int`.

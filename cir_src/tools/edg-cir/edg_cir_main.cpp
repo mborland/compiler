@@ -35,11 +35,12 @@ Print a diagnostic in the usual file:line:col form.
 */
 {
   static const char *const names[] = {"note", "warning", "error", "fatal"};
+  unsigned level = static_cast<unsigned>(severity);
 
   if (file != nullptr && line != 0)
     std::fprintf(stderr, "%s:%u:%u: ", file, line, column);
   std::fprintf(stderr, "edg-cir: %s [%u]: %s\n",
-               names[severity < 4 ? severity : 3], code, message);
+               names[level < 4 ? level : 3], code, message);
 }  /* diagnostic */
 
 int usage()

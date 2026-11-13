@@ -1,0 +1,27 @@
+; W1 (M6.1b), row c89.volatile_init: the initialization of a volatile object
+; is a volatile store (STORE INIT|VOLATILE): `store volatile` at -O0, and it
+; survives -O2 (a plain store to a local that is never read would be deleted).
+; RUN: cat %S/Inputs/header.txt %s > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: %edg-cir --emit=llvm -O0 -o %t.o0.ll %t.ecil
+; RUN: %FileCheck %s --check-prefix=O0 --input-file=%t.o0.ll
+; RUN: %edg-cir --emit=llvm -O2 -o %t.o2.ll %t.ecil
+; RUN: %FileCheck %s --check-prefix=O2 --input-file=%t.o2.ll
+; O0: store volatile i32 5
+; O2: store volatile i32 5
+
+frame DECLS
+  STR 100 "f"
+  TY_FUNC 21 1 0 []
+  DECL_FUNC 40 21 0 9 100
+frame REGION
+  FUNC_BEGIN 40 0
+  LOCAL 1 1 nil 4 0
+  LREF 1
+  CONST_INT 1 5
+  STORE 3 0
+  CONST_INT 1 0
+  RETURN_STMT true
+  FUNC_END 0
+frame END
+  END auto 0

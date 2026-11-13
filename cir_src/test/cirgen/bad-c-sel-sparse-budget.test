@@ -1,0 +1,20 @@
+; M6.1b: C_SEL expands like C_REPEAT: one entry at index 2^30 of an array of
+; 2^31 ints makes the emitter list 2^30 elements (the zero holes before it).
+; Over the stream's budget it is a format error, not a 16 GiB allocation.
+; RUN: cat %S/Inputs/header.txt %s > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: %not timeout 120 %edg-cir --emit=cir %t.ecil 2>&1 | %FileCheck %s
+; RUN: sh -c 'timeout 120 %edg-cir --emit=cir %t.ecil > /dev/null 2>&1; test $? -eq 2'
+; CHECK: error [{{[0-9]+}}]: {{.*}}constants need 1073741825 more array elements
+
+frame DECLS
+  TY_ARRAY 41 1 2147483648 0
+  STR 10 "v"
+  DECL_VAR 42 41 0 1 4 10
+  C_AGG_BEGIN 41
+  C_SEL 1073741824
+  C_INT 1 1
+  C_AGG_END
+  VAR_INIT 42
+frame END
+  END auto 0

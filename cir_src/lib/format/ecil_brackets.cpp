@@ -120,6 +120,7 @@ Every frame starts with nothing open.
   meminit_group_rank_ = 255;
   catch_head_ = 0;
   cleanups_.clear();
+  active_deact_.clear();
   throws_.clear();
 }  /* a_bracket_tracker::begin_frame */
 
@@ -157,6 +158,9 @@ Open and close the scope regions of a record that has a rule.
           ok = false;
         }
         cleanups_.pop_back();
+        while (!active_deact_.empty() &&
+               active_deact_.back() >= cleanups_.size())
+          active_deact_.pop_back();
       }
       /* A FULLEXPR is a scope region for cleanups only: the locals
          introduced inside it belong to the enclosing region. */
@@ -201,26 +205,55 @@ Apply what the last record closed to the id tables.
   }
 }  /* a_bracket_tracker::commit */
 
+void a_bracket_tracker::push_bracket(a_bracket b)
+/*
+Open a bracket and cache what the walks of the structural rules would find
+below it within the current function: the innermost FULLEXPR, the innermost
+and the outermost conditional, and the innermost bracket that is not
+transparent to the loop-condition rule.  The rules then run in constant time
+whatever the nesting (they were back scans to the function base).
+*/
+{
+  size_t index = brackets_.size();
+  size_t base = function_bases_.empty() ? 0 : function_bases_.back();
+  const a_bracket *parent = index > base ? &brackets_[index - 1] : nullptr;
+  uint32_t self = static_cast<uint32_t>(index + 1);
+  bool conditional = b.kind == bk_tern || b.kind == bk_land ||
+                     b.kind == bk_lor;
+  bool transparent = conditional || b.kind == bk_agg_init ||
+                     b.kind == bk_const_agg || b.kind == bk_cleanup;
+
+  b.fullexpr_top = b.kind == bk_fullexpr ? self
+                   : parent != nullptr ? parent->fullexpr_top : 0;
+  b.arm_top = conditional ? self
+              : parent != nullptr ? parent->arm_top : 0;
+  b.outer_cond = parent != nullptr && parent->outer_cond != 0
+                     ? parent->outer_cond : (conditional ? self : 0);
+  b.opaque_top = !transparent ? self
+                 : parent != nullptr ? parent->opaque_top : 0;
+  brackets_.push_back(b);
+}  /* a_bracket_tracker::push_bracket */
+
 bool a_bracket_tracker::conditional_without_fullexpr() const
 /*
 True if a conditional region (TERN arms, the right operand of LAND/LOR) is
-open and no FULLEXPR encloses the outermost one in this function.
+open and no FULLEXPR encloses the outermost one in this function.  Constant
+time: push_bracket caches the answers in each bracket.
 */
 {
   size_t base = function_bases_.empty() ? 0 : function_bases_.back();
-  size_t outermost = brackets_.size();
   bool covered = false;
 
-  for (size_t k = base; k < brackets_.size(); ++k) {
-    uint8_t kind = brackets_[k].kind;
-    if (kind == bk_tern || kind == bk_land || kind == bk_lor) {
-      outermost = k;
-      break;
+  if (brackets_.size() > base) {
+    const a_bracket &top = brackets_.back();
+
+    if (top.outer_cond == 0) {
+      covered = top.fullexpr_top != 0;
+    } else {
+      size_t outermost = top.outer_cond - 1;
+
+      covered = outermost > base && brackets_[outermost - 1].fullexpr_top != 0;
     }
-  }
-  for (size_t k = base; k < outermost; ++k) {
-    if (brackets_[k].kind == bk_fullexpr)
-      covered = true;
   }
   return !covered;
 }  /* a_bracket_tracker::conditional_without_fullexpr */
@@ -229,22 +262,19 @@ bool a_bracket_tracker::in_loop_condition() const
 /*
 True if the innermost scope region is reached directly through the condition
 or step of a loop (no FULLEXPR, block or other region in between): a cleanup
-begun there would never be closed by the loop's end.
+begun there would never be closed by the loop's end.  Constant time (see
+push_bracket).
 */
 {
   bool result = false;
   size_t base = function_bases_.empty() ? 0 : function_bases_.back();
 
-  for (size_t k = brackets_.size(); k > base; --k) {
-    const a_bracket &b = brackets_[k - 1];
-    if (b.kind == bk_tern || b.kind == bk_land || b.kind == bk_lor ||
-        b.kind == bk_agg_init || b.kind == bk_const_agg ||
-        b.kind == bk_cleanup)
-      continue;
+  if (brackets_.size() > base && brackets_.back().opaque_top != 0) {
+    const a_bracket &b = brackets_[brackets_.back().opaque_top - 1];
+
     result = (b.kind == bk_while && b.phase == 0) ||
              (b.kind == bk_do && b.phase == 1) ||
              (b.kind == bk_for && (b.phase == 1 || b.phase == 2));
-    break;
   }
   return result;
 }  /* a_bracket_tracker::in_loop_condition */
@@ -295,35 +325,29 @@ of it): a dynamic class's structor must have stored its vptrs by now.
 uint32_t a_bracket_tracker::fullexpr_identity() const
 /*
 Index+1 of the innermost FULLEXPR bracket of the current function; 0 outside
-one.
+one.  Constant time (see push_bracket).
 */
 {
-  uint32_t id = 0;
   size_t base = function_bases_.empty() ? 0 : function_bases_.back();
 
-  for (size_t k = brackets_.size(); k > base && id == 0; --k) {
-    if (brackets_[k - 1].kind == bk_fullexpr)
-      id = static_cast<uint32_t>(k);
-  }
-  return id;
+  return brackets_.size() > base ? brackets_.back().fullexpr_top : 0;
 }  /* a_bracket_tracker::fullexpr_identity */
 
 uint32_t a_bracket_tracker::arm_identity() const
 /*
 Identify the innermost conditional arm (a TERN arm, the right operand of
-LAND/LOR) of the current function; 0 outside one.
+LAND/LOR) of the current function; 0 outside one.  Constant time (see
+push_bracket).
 */
 {
-  uint32_t result = 0;
   size_t base = function_bases_.empty() ? 0 : function_bases_.back();
+  uint32_t result = 0;
 
-  for (size_t k = brackets_.size(); k > base && result == 0; --k) {
+  if (brackets_.size() > base && brackets_.back().arm_top != 0) {
+    uint32_t k = brackets_.back().arm_top;
     const a_bracket &b = brackets_[k - 1];
 
-    if (b.kind == bk_tern)
-      result = static_cast<uint32_t>(k) * 2 + b.phase;
-    else if (b.kind == bk_land || b.kind == bk_lor)
-      result = static_cast<uint32_t>(k) * 2;
+    result = b.kind == bk_tern ? k * 2 + b.phase : k * 2;
   }
   return result;
 }  /* a_bracket_tracker::arm_identity */
@@ -449,11 +473,10 @@ VPTR_INIT), the exception brackets.  Value-stack rules are the consumer's.
       ok = false;
     }
   } else if (op == eop_cleanup_end) {
-    size_t k = cleanups_.size();
+    /* The most recent cleanup that is still active and deactivatable is
+       the top of active_deact_ (no scan back over the ended ones). */
+    size_t k = active_deact_.empty() ? 0 : active_deact_.back() + 1;
 
-    while (k > 0 && !(cleanups_[k - 1].deactivatable &&
-                      cleanups_[k - 1].active))
-      --k;
     if (k == 0) {
       problem = "CLEANUP_END without an active DEACTIVATABLE cleanup";
       ok = false;
@@ -464,6 +487,7 @@ VPTR_INIT), the exception brackets.  Value-stack rules are the consumer's.
       ok = false;
     } else {
       cleanups_[k - 1].active = false;
+      active_deact_.pop_back();
     }
   } else if (op == eop_func_eh_spec) {
     if (!(at_function_level && !body_started_ && !function_try_seen_)) {
@@ -509,13 +533,11 @@ VPTR_INIT), the exception brackets.  Value-stack rules are the consumer's.
       problem = "THROW_END is in another bracket than its THROW_BEGIN";
       ok = false;
     } else {
-      for (size_t k = throws_.back().cleanups; k < cleanups_.size(); ++k) {
-        if (cleanups_[k].deactivatable && cleanups_[k].active) {
-          problem = "a DEACTIVATABLE cleanup begun after THROW_BEGIN is "
-                    "still active at THROW_END (CLEANUP_END it first)";
-          ok = false;
-          break;
-        }
+      if (!active_deact_.empty() &&
+          active_deact_.back() >= throws_.back().cleanups) {
+        problem = "a DEACTIVATABLE cleanup begun after THROW_BEGIN is "
+                  "still active at THROW_END (CLEANUP_END it first)";
+        ok = false;
       }
       if (ok)
         throws_.pop_back();
@@ -646,6 +668,7 @@ stacks, and reject mismatches.
       meminit_group_rank_ = 255;
       catch_head_ = 0;
       cleanups_.clear();
+      active_deact_.clear();
       throws_.clear();
     }
     break;
@@ -662,7 +685,7 @@ stacks, and reject mismatches.
   case eop_block_begin: {
     a_bracket b = {bk_block, 0, 0,
                    static_cast<uint8_t>(top != nullptr && top->case_ok)};
-    brackets_.push_back(b);
+    push_bracket(b);
     break;
   }
   case eop_block_end:
@@ -677,7 +700,7 @@ stacks, and reject mismatches.
     if (record.ops[0].kind == an_operand_kind::boolean)
       has_else = record.ops[0].u;
     a_bracket b = {bk_if, 0, static_cast<uint8_t>(has_else), 0};
-    brackets_.push_back(b);
+    push_bracket(b);
     break;
   }
   case eop_if_else:
@@ -695,7 +718,7 @@ stacks, and reject mismatches.
     break;
   case eop_while_begin: {
     a_bracket b = {bk_while, 0, 0, 0};
-    brackets_.push_back(b);
+    push_bracket(b);
     break;
   }
   case eop_while_body:
@@ -712,7 +735,7 @@ stacks, and reject mismatches.
     break;
   case eop_do_begin: {
     a_bracket b = {bk_do, 0, 0, 0};
-    brackets_.push_back(b);
+    push_bracket(b);
     break;
   }
   case eop_do_cond:
@@ -729,7 +752,7 @@ stacks, and reject mismatches.
     break;
   case eop_for_begin: {
     a_bracket b = {bk_for, 0, 0, 0};
-    brackets_.push_back(b);
+    push_bracket(b);
     break;
   }
   case eop_for_cond:
@@ -758,7 +781,7 @@ stacks, and reject mismatches.
     break;
   case eop_switch_begin: {
     a_bracket b = {bk_switch, 0, 0, 1};
-    brackets_.push_back(b);
+    push_bracket(b);
     ++switch_depth_;
     break;
   }
@@ -781,7 +804,7 @@ stacks, and reject mismatches.
     break;
   case eop_tern_begin: {
     a_bracket b = {bk_tern, 0, 0, 0};
-    brackets_.push_back(b);
+    push_bracket(b);
     ++conditional_depth_;
     break;
   }
@@ -803,7 +826,7 @@ stacks, and reject mismatches.
     a_bracket b = {static_cast<uint8_t>(op == eop_land_begin ? bk_land
                                                               : bk_lor),
                    0, 0, 0};
-    brackets_.push_back(b);
+    push_bracket(b);
     ++conditional_depth_;
     break;
   }
@@ -823,7 +846,7 @@ stacks, and reject mismatches.
     break;
   case eop_agg_init_begin: {
     a_bracket b = {bk_agg_init, 0, 0, 0};
-    brackets_.push_back(b);
+    push_bracket(b);
     break;
   }
   case eop_agg_sel:
@@ -838,7 +861,7 @@ stacks, and reject mismatches.
     break;
   case eop_c_agg_begin: {
     a_bracket b = {bk_const_agg, 0, 0, 0};
-    brackets_.push_back(b);
+    push_bracket(b);
     break;
   }
   case eop_c_sel:
@@ -858,7 +881,7 @@ stacks, and reject mismatches.
     a_bracket b = {bk_cleanup, static_cast<uint8_t>(ckind), 0, 0,
                    static_cast<uint8_t>(record.ops[2].u &
                                         ECIL_CLEANUP_DEACTIVATABLE)};
-    brackets_.push_back(b);
+    push_bracket(b);
     ++cleanup_code_depth_;
     break;
   }
@@ -873,6 +896,8 @@ stacks, and reject mismatches.
         a_cleanup c = {regions_.back().id, deactivatable, true,
                        fullexpr_identity(), arm_identity()};
         cleanups_.push_back(c);
+        if (deactivatable)
+          active_deact_.push_back(cleanups_.size() - 1);
       }
     } else {
       problem = "CLEANUP_BODY without CLEANUP_BEGIN";
@@ -880,7 +905,7 @@ stacks, and reject mismatches.
     break;
   case eop_fullexpr_begin: {
     a_bracket b = {bk_fullexpr, 0, 0, 0, 0};
-    brackets_.push_back(b);
+    push_bracket(b);
     ++fullexpr_depth_;
     break;
   }
@@ -896,10 +921,12 @@ stacks, and reject mismatches.
        own, closed by STATIC_INIT_END. */
     uint8_t own = function_bases_.empty() ? abf_own_ids : 0;
     a_bracket b = {bk_static_init, 0, 0, 0, own};
-    brackets_.push_back(b);
+    push_bracket(b);
     ++static_init_depth_;
-    if (own)
+    if (own) {
       cleanups_.clear();
+      active_deact_.clear();
+    }
     break;
   }
   case eop_static_init_end:
@@ -920,7 +947,7 @@ stacks, and reject mismatches.
     break;
   case eop_meminit_begin: {
     a_bracket b = {bk_meminit, 0, 0, 0};
-    brackets_.push_back(b);
+    push_bracket(b);
     break;
   }
   case eop_meminit_end:
@@ -933,7 +960,7 @@ stacks, and reject mismatches.
   case eop_array_dtor_begin: {
     a_bracket b = {bk_array,
                    static_cast<uint8_t>(op == eop_array_dtor_begin), 0, 0};
-    brackets_.push_back(b);
+    push_bracket(b);
     break;
   }
   case eop_array_ctor_end:
@@ -953,7 +980,7 @@ stacks, and reject mismatches.
     a_bracket b = {bk_try, 0, 0, 0,
                    static_cast<uint8_t>(function_try ? abf_function_try
                                                      : 0)};
-    brackets_.push_back(b);
+    push_bracket(b);
     if (function_try)
       function_try_seen_ = true;
     break;
@@ -999,10 +1026,16 @@ stacks, and reject mismatches.
       action = eba_advance;
       kind = top_kind;
     }
+    if (max_depth_ != 0 && brackets_.size() > max_depth_) {
+      problem_text = "nesting is deeper than the limit of " +
+                     std::to_string(max_depth_) + " open brackets";
+      result = false;
+    }
     event.bracket_action = action;
     event.bracket_kind = kind;
     event.bracket_depth = static_cast<uint32_t>(brackets_.size());
-    result = apply_regions(op, problem_text, event);
+    if (result)
+      result = apply_regions(op, problem_text, event);
     if (result && !throws_.empty() &&
         brackets_.size() < throws_.back().brackets) {
       problem_text = "a bracket was closed between THROW_BEGIN and "

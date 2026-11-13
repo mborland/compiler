@@ -483,8 +483,14 @@ body): verify, textual CIR, CIR-to-CIR passes, then lower_and_emit.
     if (!session.emitter->finish())
       go = false;
   }
-  /* Debug aid: EDG_CIR_NO_VERIFY=1 lets an invalid module be printed. */
-  if (go && std::getenv("EDG_CIR_NO_VERIFY") == nullptr) {
+  /* Test hook: EDG_CIR_NO_VERIFY=1 lets an invalid module be printed.  A
+     build without the hooks always verifies. */
+#if EDG_CIR_TEST_HOOKS
+  bool verify_module = std::getenv("EDG_CIR_NO_VERIFY") == nullptr;
+#else
+  bool verify_module = true;
+#endif
+  if (go && verify_module) {
     a_stage_timer timer(session, &a_session_stats::verify_ns,
                         &a_session_stats::rss_verified_kib);
     if (mlir::failed(mlir::verify(module))) {
@@ -653,11 +659,9 @@ runs: waking the idle worker at exit would let it run its thread-exit work
 (tcache flush, arena release, thread_local destructors, about 68K
 instructions) in a race with exit(), and under valgrind's serialized threads
 the instruction count of a compile then varied by that much from run to run
-(the "-j flake" of the slow-below-threshold step); and destroying the mutex
-and condition variable while the worker may still wait on them is undefined.
-Both are avoided by leaving the parked thread to the process exit (the state
-is in static storage that is never destroyed).  stop() remains for a change of
-stack size.
+(the "-j flake" of the slow-below-threshold step).  That is avoided by leaving
+the parked thread to the process exit (the state is in static storage that is
+never destroyed).  stop() remains for a change of stack size.
 */
 public:
   void forget()

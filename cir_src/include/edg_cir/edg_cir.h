@@ -21,12 +21,12 @@ Rules for callers and implementers:
 - Diagnostics are delivered through the callback in the options; the
   library never writes to stdout/stderr on its own unless no callback is
   given.
-- Threads: decoding and CIR op construction may run on the calling thread
-  (they are non-recursive).  Every MLIR verify, walk, erase, pass, printer
-  and the LLVM pipeline run on the library's own worker thread with a large
-  stack.  Callbacks are always invoked on the thread that called the API
-  function (diagnostics from the worker are queued and delivered after it
-  joins).
+- Threads: decoding, validation and CIR op construction (every
+  edg_cir_consume call) and every MLIR verify, walk, erase, pass, printer
+  and the LLVM pipeline run on the library's own guard worker thread,
+  which has a large stack; the calling thread waits for it.  Callbacks
+  are always invoked on the thread that called the API function
+  (diagnostics from the worker are queued and delivered after it joins).
 - The API is not reentrant: a callback must not call any edg_cir_*
   function, must not longjmp or exit, and must return normally.  A front
   end must not route a callback into its own error machinery if that could
@@ -41,6 +41,10 @@ Rules for callers and implementers:
   handler or conflicting SIGSEGV/SIGABRT handlers while an edg_cir_* call
   is active.  After a recovered crash the session is poisoned: later calls
   fail and close deliberately leaks its internal state.
+- The library is never unloaded: it is linked with -z nodelete, because
+  the guard worker thread and the signal handlers it installs outlive
+  every session.  A process that loads it dynamically must not expect
+  dlclose to remove it.
 - Owned by the orchestrator; changes bump EDG_CIR_API_VERSION.
 */
 

@@ -182,6 +182,55 @@ else at its size.  An EMPTY_FOR_ABI field takes no space (0).
   return end;
 }  /* a_ref_checker::field_end */
 
+bool a_ref_checker::chain_depth(a_gid_entry &e, std::string &problem) const
+/*
+A pointer or array type chains to its element: bound the depth of the chain,
+which the type walks of the consumers follow.
+*/
+{
+  const a_gid_entry *element = ids_.find_gid(e.element);
+  uint32_t below = element != nullptr &&
+                   (element->kind == gk_ptr || element->kind == gk_array)
+                       ? element->chain : 0;
+  bool ok = below < type_chain_max;
+
+  if (ok)
+    e.chain = below + 1;
+  else
+    problem = "pointer and array types are chained deeper than " +
+              number(type_chain_max);
+  return ok;
+}  /* a_ref_checker::chain_depth */
+
+bool a_ref_checker::check_bitfield(const a_record &r, const a_gid_entry &e,
+                                   std::string &problem) const
+/*
+A bit-field's width is at most the bits of its declared type (the front end
+truncates a wider declaration) and never more than the widest integer, and
+its bit offset is within its first byte: the emitter sizes the access unit
+and the per-byte constants from them and truncates both to 32 bits.
+*/
+{
+  uint64_t width = 0;
+  uint64_t offset = 0;
+  uint64_t type_bits = e.kind == gk_bool ? saturating_mul(e.size, 8)
+                                         : e.extent;
+  bool ok = operand_u64(r.ops[3], width) &&
+            width <= std::min(type_bits, bitfield_width_max);
+
+  if (!ok) {
+    problem = "bit-field width exceeds the " +
+              number(std::min(type_bits, bitfield_width_max)) +
+              " bits of its declared type";
+  } else if (r.ops[2].kind != an_operand_kind::nil &&
+             (!operand_u64(r.ops[2], offset) || offset > 7)) {
+    problem = "bit-field bit offset is not below 8 (the byte offset holds "
+              "the rest)";
+    ok = false;
+  }
+  return ok;
+}  /* a_ref_checker::check_bitfield */
+
 bool a_ref_checker::not_a_type(const a_gid_entry *e) const
 /*
 True for a G-id that is a declaration (function, variable, ABI data), not a
@@ -235,7 +284,11 @@ A string id operand: it must have been introduced by STR.
   uint64_t v = 0;
   bool ok = true;
 
-  if (operand_id(op, v)) {
+  if (op.kind != an_operand_kind::nil && operand_u64(op, v) && v == 0) {
+    /* The emitter reads only nil as "no name": a zero id is no string. */
+    problem = std::string(what) + " has string id 0 (nil means no name)";
+    ok = false;
+  } else if (operand_id(op, v)) {
     if (!ids_.has_string(v)) {
       problem = std::string(what) + " names string id " + number(v) +
                 " that was not introduced by an earlier STR";
@@ -322,6 +375,27 @@ C_AGG targets).
   return ok;
 }  /* a_ref_checker::need_complete */
 
+bool a_ref_checker::check_alignment(const an_operand &op, bool allow_zero,
+                                    std::string &problem)
+/*
+An alignment operand is a power of two no larger than layout_align_max (or
+zero, the type's own, where allowed): the consumers narrow it to 32 bits and
+hand it to LLVM, which asserts on anything else.
+*/
+{
+  uint64_t v = 0;
+  bool ok = operand_u64(op, v) &&
+            ((allow_zero && v == 0) ||
+             (is_power_of_two(v) && v <= layout_align_max));
+
+  if (!ok)
+    problem = std::string("alignment ") +
+              (operand_u64(op, v) ? number(v) : std::string("operand")) +
+              " is not " + (allow_zero ? "zero or " : "") + "a power of two "
+              "up to " + number(layout_align_max);
+  return ok;
+}  /* a_ref_checker::check_alignment */
+
 bool a_ref_checker::need_object(const an_operand &op, const char *what,
                                 std::string &problem)
 /*
@@ -334,9 +408,16 @@ an array of records) must have its body by then.
 
   if (ok && operand_id(op, v)) {
     const a_gid_entry *e = ids_.find_gid(v);
-    while (e != nullptr && e->kind == gk_array)
+    /* No object has the type void or a function type. */
+    if (e != nullptr && (e->kind == gk_void || e->kind == gk_func_type)) {
+      problem = std::string(what) + " uses G-id " + number(v) + ", which is " +
+                (e->kind == gk_void ? "void" : "a function type") +
+                " (not an object type)";
+      ok = false;
+    }
+    while (ok && e != nullptr && e->kind == gk_array)
       e = ids_.find_gid(e->element);
-    if (e != nullptr && e->kind == gk_record &&
+    if (ok && e != nullptr && e->kind == gk_record &&
         !(e->flags & gf_complete)) {
       problem = std::string("incomplete record: ") + what + " uses G-id " +
                 number(v) + " before its TY_RECORD_BODY";
@@ -461,6 +542,22 @@ entity or re-issue it (the same kind only).
     ok = need_type(r.ops[1], false, problem) &&
          need_sid(name_op, true, "the name", problem);
   }
+  if (ok && kind == gk_var) {
+    /* A variable is an object: never void or a function type (definition
+       or not, a static initializer runs on it either way). */
+    uint64_t var_type = 0;
+    const a_gid_entry *vt = operand_id(r.ops[1], var_type)
+                                ? ids_.find_gid(var_type) : nullptr;
+
+    if (vt != nullptr && (vt->kind == gk_void || vt->kind == gk_func_type)) {
+      problem = "DECL_VAR of G-id " + number(var_type) + ", which is " +
+                (vt->kind == gk_void ? "void" : "a function type") +
+                " (not an object type)";
+      ok = false;
+    }
+  }
+  if (ok && kind == gk_var)
+    ok = check_alignment(r.ops[4], true, problem);
   if (ok && kind == gk_var) {
     uint64_t flags = 0;
     operand_u64(r.ops[3], flags);
@@ -590,9 +687,13 @@ AGG_SEL / C_SEL / C_REPEAT: the index (and run) is within the current target.
         }
       }
     } else if (t->kind == gk_array) {
-      /* index + repeat > count, without the overflow. */
-      if ((t->flags & gf_has_count) &&
-          (index > t->extent || repeat > t->extent - index)) {
+      /* index + repeat > count, without the overflow.  An array without a
+         count (incomplete, zero-length) has no element to select. */
+      if (!(t->flags & gf_has_count)) {
+        problem = "element selector on array G-id " + number(stack.back()) +
+                  ", which has no count";
+        ok = false;
+      } else if (index > t->extent || repeat > t->extent - index) {
         problem = "element index " + number(index) + " (+" + number(repeat) +
                   ") is out of range for array G-id " +
                   number(stack.back()) + " of " + number(t->extent);
@@ -1189,11 +1290,14 @@ Apply the reference rules of one record.
                    problem);
     ok = ne != nullptr;
     if (ok)
+      ok = check_alignment(r.ops[r.opcode == eop_ty_bool ? 2 : 3], false,
+                           problem);
+    if (ok)
       operand_u64(r.ops[r.opcode == eop_ty_bool ? 1 : 2], ne->size);
     break;
   case eop_ty_int:
     ne = introduce(r.ops[0], gk_int, problem);
-    ok = ne != nullptr;
+    ok = ne != nullptr && check_alignment(r.ops[4], false, problem);
     if (ok) {
       uint64_t is_signed = 0;
 
@@ -1209,7 +1313,7 @@ Apply the reference rules of one record.
     break;
   case eop_ty_opaque:
     ne = introduce(r.ops[0], gk_opaque, problem);
-    ok = ne != nullptr;
+    ok = ne != nullptr && check_alignment(r.ops[2], false, problem);
     if (ok)
       operand_u64(r.ops[1], ne->size);
     break;
@@ -1221,19 +1325,38 @@ Apply the reference rules of one record.
       if (ok) {
         operand_u64(r.ops[1], w);
         ne->element = static_cast<uint32_t>(w);
+        ok = chain_depth(*ne, problem);
       }
     }
     break;
   case eop_ty_array:
     ok = need_type(r.ops[1], false, problem);
+    if (ok && operand_u64(r.ops[1], w) && ids_.find_gid(w) != nullptr &&
+        (ids_.find_gid(w)->kind == gk_void ||
+         ids_.find_gid(w)->kind == gk_func_type)) {
+      problem = "array of G-id " + number(w) + ", which is " +
+                (ids_.find_gid(w)->kind == gk_void ? "void"
+                                                   : "a function type") +
+                " (not an object type)";
+      ok = false;
+    }
     if (ok) {
       ne = introduce(r.ops[0], gk_array, problem);
       ok = ne != nullptr;
       if (ok) {
+        uint64_t array_flags = 0;
+
         operand_u64(r.ops[1], w);
         ne->element = static_cast<uint32_t>(w);
-        if (operand_u64(r.ops[2], ne->extent))
+        operand_u64(r.ops[3], array_flags);
+        /* One notion of "has a count", the emitter's: an INCOMPLETE or
+           ZERO_LENGTH array has none whatever its count operand says. */
+        if (operand_u64(r.ops[2], ne->extent) &&
+            !(array_flags & (ECIL_ARRAY_INCOMPLETE | ECIL_ARRAY_ZERO_LENGTH)))
           ne->flags |= gf_has_count;
+        else
+          ne->extent = 0;
+        ok = chain_depth(*ne, problem);
       }
     }
     break;
@@ -1309,7 +1432,9 @@ Apply the reference rules of one record.
       operand_u64(r.ops[1], size);
       operand_u64(r.ops[2], data_size);
       operand_u64(r.ops[5], w);
-      if (data_size > size) {
+      if (!check_alignment(r.ops[3], true, problem)) {
+        ok = false;
+      } else if (data_size > size) {
         problem = "TY_RECORD_BODY: data_size " + number(data_size) +
                   " exceeds size " + number(size);
         ok = false;
@@ -1365,9 +1490,17 @@ Apply the reference rules of one record.
       if (ok) {
         operand_u64(r.ops[0], v);
         e = ids_.find_gid(v);
-        if (r.ops[3].kind != an_operand_kind::nil && e->kind != gk_int &&
-            e->kind != gk_bool) {
+        if (e->kind == gk_void || e->kind == gk_func_type) {
+          problem = "member of G-id " + number(v) + ", which is " +
+                    (e->kind == gk_void ? "void" : "a function type") +
+                    " (not an object type)";
+          ok = false;
+        } else if (r.ops[3].kind != an_operand_kind::nil &&
+                   e->kind != gk_int && e->kind != gk_bool) {
           problem = "bit-field member of non-integer type G-id " + number(v);
+          ok = false;
+        } else if (r.ops[3].kind != an_operand_kind::nil &&
+                   !check_bitfield(r, *e, problem)) {
           ok = false;
         } else if (e->kind == gk_array) {
           const a_gid_entry *el = ids_.find_gid(e->element);
@@ -1625,6 +1758,7 @@ Apply the reference rules of one record.
     uint64_t lflags = 0;
     operand_u64(r.ops[4], lflags);
     ok = need_object(r.ops[1], "LOCAL", problem) &&
+         check_alignment(r.ops[3], true, problem) &&
          need_sid(r.ops[2], true, "the local name", problem) &&
          introduce_local(r.ops[0], ls_value, problem,
                          operand_u64(r.ops[1], w) ? static_cast<uint32_t>(w)
@@ -1805,18 +1939,30 @@ Apply the reference rules of one record.
         ok = false;
       }
     }
-    if (ok && r.opcode == eop_c_zero && operand_u64(r.ops[0], v)) {
+    if (ok && (r.opcode == eop_c_zero || r.opcode == eop_c_null ||
+               r.opcode == eop_const_null) &&
+        operand_u64(r.ops[0], v)) {
       uint64_t rg = v;
       const a_gid_entry *zt = ids_.find_gid(rg);
       const a_class_facts *cf = nullptr;
 
-      while (zt != nullptr && zt->kind == gk_array) {
+      /* The kinds that have a zero value (the consumer has no zero for the
+         others). */
+      if (zt != nullptr && (zt->kind == gk_void || zt->kind == gk_func_type)) {
+        problem = std::string(r.info->name) + " of G-id " + number(v) +
+                  ", which is " +
+                  (zt->kind == gk_void ? "void" : "a function type") +
+                  " (no zero value)";
+        ok = false;
+      }
+
+      while (ok && zt != nullptr && zt->kind == gk_array) {
         rg = zt->element;
         zt = ids_.find_gid(rg);
       }
-      if (zt != nullptr && zt->kind == gk_record)
+      if (ok && zt != nullptr && zt->kind == gk_record)
         cf = ids_.class_facts(static_cast<uint32_t>(rg));
-      if (cf != nullptr && cf->dynamic) {
+      if (ok && cf != nullptr && cf->dynamic) {
         problem = "C_ZERO of a dynamic class (a constant of a dynamic class "
                   "lists its members)";
         ok = false;

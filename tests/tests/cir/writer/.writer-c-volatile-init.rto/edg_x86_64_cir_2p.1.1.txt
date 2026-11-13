@@ -1,0 +1,106 @@
+edg-cir-ecil-dump -DTEST_NUMBER=1 --c99 Test_name.c
+ecil 1.3 features=0x00000012
+frame HEADER
+  STR 1 "x86_64-unknown-linux-gnu"
+  STR 2 ""
+  STR 3 "EDG C/C++ front end 7.0 (ECIL writer)"
+  STR 4 "Test_name.c"
+  TY_INT 1 32 true 4 4
+  TY_INT 2 64 false 8 8
+  TY_INT 3 64 true 8 8
+  HDR_TARGET 1 2 nil 64 64 6
+  HDR_LANG 0 199901 0
+  HDR_PRODUCER 3 4
+  HDR_TYPE_ROLE 3 1
+  HDR_TYPE_ROLE 1 2
+  HDR_TYPE_ROLE 2 3
+frame REGION
+  TY_VOID 4
+  TY_PTR 5 1
+  TY_FUNC 6 4 0 [5]
+  STR 5 "f"
+  DECL_FUNC 7 6 0 0 5
+  DECL_FUNC 7 6 0 129 5
+  STR 6 "out"
+  STR 7 "v"
+  STR 8 "e"
+  TY_FUNC 8 1 0 []
+  STR 9 "g"
+  DECL_FUNC 9 8 0 0 9
+  STR 10 "z"
+  TY_FLOAT 10 3 8 8
+  STR 11 "d"
+  STR 12 "p"
+  STR 13 "gx"
+  DECL_VAR 11 1 0 0 0 13
+  STR 14 "f.s"
+  DECL_VAR 12 1 1 17 0 14
+  C_INT 1 7
+  VAR_INIT 12
+  STR 15 "plain"
+  FUNC_BEGIN 7 0
+  PARAM 1 5 5 6 0
+  BLOCK_BEGIN
+  LOCAL 2 1 7 0 0
+  LREF 2
+  CONST_INT 1 5
+  STORE 3 0
+  LOCAL 3 1 8 0 0
+  LREF 3
+  CALL 9 8 0 0
+  STORE 1 0
+  LOCAL 4 1 10 0 0
+  LREF 4
+  CONST_INT 1 0
+  STORE 3 0
+  LOCAL 5 10 11 0 0
+  LREF 5
+  CONST_FLOAT 10 f64:0x3ff8000000000000
+  STORE 3 0
+  LOCAL 6 5 12 0 0
+  LREF 6
+  GREF 11
+  ADDR
+  ADDR_OFFSET 5 0
+  STORE 3 0
+  LOCAL 7 1 15 0 0
+  LREF 7
+  C_INT 1 8
+  INIT_CONST
+  LREF 2
+  CONST_INT 1 6
+  STORE 1 0
+  LREF 1
+  LOAD 0
+  DEREF
+  LREF 2
+  LOAD 1
+  LREF 3
+  LOAD 1
+  ADD 1
+  LREF 4
+  LOAD 1
+  ADD 1
+  LREF 5
+  LOAD 1
+  CAST 7 1
+  ADD 1
+  LREF 6
+  LOAD 1
+  CONST_NULL 5
+  CMP 5
+  CAST 4 1
+  ADD 1
+  GREF 12
+  LOAD 1
+  ADD 1
+  LREF 7
+  LOAD 0
+  ADD 1
+  STORE 0 0
+  RETURN_STMT false
+  BLOCK_END
+  FUNC_END 0
+frame GLOBALS
+frame END
+  END 3 0

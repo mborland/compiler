@@ -64,7 +64,8 @@ target_link_libraries(edg_cir PRIVATE
   -Wl,-Bsymbolic-functions
   -Wl,--version-script=${CMAKE_SOURCE_DIR}/cmake/edg_cir.map
   -Wl,--gc-sections
-  -Wl,--no-undefined)
+  -Wl,--no-undefined
+  -Wl,-z,nodelete)
 set_target_properties(edg_cir PROPERTIES
   LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
   VERSION ${PROJECT_VERSION} SOVERSION 0

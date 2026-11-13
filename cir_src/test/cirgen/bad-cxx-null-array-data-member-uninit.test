@@ -1,0 +1,20 @@
+; SEC-D1-1 (a) without a constant (M6.1b): the same array as a definition with
+; no initializer at all.  The variable is zero-initialized, and the null of a
+; pointer to a data member is -1, so the emitter builds it element by element.
+; RUN: cat %S/Inputs/header12_cxx.txt %s > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: %not timeout 120 %edg-cir --emit=cir %t.ecil 2>&1 | %FileCheck %s
+; CHECK: error [{{[0-9]+}}]: {{.*}}constants need 1099511627776 more array elements
+
+frame DECLS
+  STR 100 "S"
+  STR 101 "m"
+  STR 102 "v"
+  TY_RECORD_DECL 201 0 100
+  TY_RECORD_BODY 201 8 8 8 0 1
+  REC_FIELD 1 0 nil nil 101 0
+  TY_DATA_MEMBER 202 1 201
+  TY_ARRAY 203 202 1099511627776 0
+  DECL_VAR 300 203 0 1 8 102
+frame END
+  END auto 0

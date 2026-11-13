@@ -3680,6 +3680,17 @@ pragmas, and by translation_unit for pragmas that appear in the file scope.
     /* Update the state variable that indicates the current setting of this
        pragma. */
     *state_var_ptr = value;
+#if BACK_END_TYPE == BACK_END_TYPE_CIR
+    if (kind == (a_stdc_pragma_kind)stdc_pk_fenv_access &&
+        value == (a_stdc_pragma_value)stdc_pv_on) {
+      /* The CIR back end does not keep the rounding mode and the exception
+         flags across floating-point operations: make that loud. */
+      pos_st_warning(ec_cir_warning, &ppp->pragma_position,
+                     "does not support #pragma STDC FENV_ACCESS ON (access "
+                     "to the floating-point environment); the pragma is "
+                     "ignored");
+    }  /* if */
+#endif /* BACK_END_TYPE == BACK_END_TYPE_CIR */
   }  /* if */
 }  /* process_stdc_pragma */
 

@@ -101,6 +101,9 @@ llvm::GlobalValue::LinkageTypes alias_linkage(cir::GlobalLinkageKind kind)
   case cir::GlobalLinkageKind::WeakODRLinkage:
     result = llvm::GlobalValue::WeakODRLinkage;
     break;
+  case cir::GlobalLinkageKind::WeakAnyLinkage:
+    result = llvm::GlobalValue::WeakAnyLinkage;
+    break;
   case cir::GlobalLinkageKind::InternalLinkage:
     result = llvm::GlobalValue::InternalLinkage;
     break;
@@ -119,9 +122,11 @@ struct an_alias {
 class a_chunker {
 public:
   a_chunker(an_edg_cir_session &session, mlir::ModuleOp module,
-            llvm::LLVMContext &llvm_context, const a_lower_function &lower)
+            llvm::LLVMContext & /* unused: each chunk lowers in its own
+                                   context */,
+            const a_lower_function &lower)
     : session_(session), cm_(*session.module), module_(module),
-      llvm_context_(llvm_context), lower_(lower),
+      lower_(lower),
       size_(session.stats.chunk_size), ok_(true), index_(0),
       location_(mlir::UnknownLoc::get(&cm_.context)) {}
 
@@ -137,7 +142,6 @@ private:
   an_edg_cir_session &session_;
   a_cir_module       &cm_;
   mlir::ModuleOp      module_;
-  llvm::LLVMContext  &llvm_context_;
   const a_lower_function &lower_;
   unsigned            size_;
   bool                ok_;

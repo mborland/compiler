@@ -48,9 +48,10 @@ struct a_dump_options {
   size_t split_at;       /* Feed two chunks split here (0: no split). */
   bool   vtable_layouts; /* Append the vtable layouts of the classes (clang's
                             -fdump-vtable-layouts text; needs check). */
+  uint32_t max_depth;    /* The reader's bracket depth limit (0: none). */
 
   a_dump_options() : check(true), show_offsets(false), chunk_size(0),
-                     split_at(0), vtable_layouts(false) {}
+                     split_at(0), vtable_layouts(false), max_depth(0) {}
 };  /* a_dump_options */
 
 bool dump_stream(const uint8_t *data, size_t size,

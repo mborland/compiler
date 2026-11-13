@@ -1,0 +1,3 @@
+./a.out
+destructor runs after the join: 2
+thread ref temp ok

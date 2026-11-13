@@ -117,7 +117,7 @@ def diamond(n):
             ids.emit('TY_FUNC %d 11 0 [%d]' % (fn_type, ptr))
             s_f = ids.string('_ZN1V1fEv')
             fn = ids.gid()
-            ids.emit('DECL_FUNC %d %d 0 1 %d' % (fn, fn_type, s_f))
+            ids.emit('DECL_FUNC %d %d 0 0 %d' % (fn, fn_type, s_f))
             ids.emit('CLASS_VFUNCS %d [%d, 0, 0, 1]' % (rec, fn))
             ids.emit('CLASS_OVERRIDES %d []' % rec)
         else:
@@ -167,7 +167,7 @@ def vbases(n):
         ids.emit('CLASS_BASES %d []' % rec)
         ids.emit('TY_PTR %d %d' % (ptr, rec))
         ids.emit('TY_FUNC %d 11 0 [%d]' % (fn_type, ptr))
-        ids.emit('DECL_FUNC %d %d 0 1 %d' % (fn, fn_type, s_f))
+        ids.emit('DECL_FUNC %d %d 0 0 %d' % (fn, fn_type, s_f))
         ids.emit('CLASS_VFUNCS %d [%d, 0, 0, 1]' % (rec, fn))
         ids.emit('CLASS_OVERRIDES %d []' % rec)
     s_name = ids.string('C')

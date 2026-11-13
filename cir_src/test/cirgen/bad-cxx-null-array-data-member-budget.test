@@ -1,0 +1,25 @@
+; SEC-D1-1 (a) (M6.1b): an array of 2^40 pointers to data members with a
+; zero initializer.  The null of such an element is -1, so the zero constant
+; is built element by element (null_attribute): 8 TiB.  It is charged against
+; the stream's budget.  The C_ZERO also reaches it for a variable without an
+; initializer.
+; RUN: cat %S/Inputs/header12_cxx.txt %s > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: %not timeout 120 %edg-cir --emit=cir %t.ecil 2>&1 | %FileCheck %s
+; RUN: sh -c 'timeout 120 %edg-cir --emit=cir %t.ecil > /dev/null 2>&1; test $? -eq 2'
+; CHECK: error [{{[0-9]+}}]: {{.*}}constants need 1099511627776 more array elements
+
+frame DECLS
+  STR 100 "S"
+  STR 101 "m"
+  STR 102 "v"
+  TY_RECORD_DECL 201 0 100
+  TY_RECORD_BODY 201 8 8 8 0 1
+  REC_FIELD 1 0 nil nil 101 0
+  TY_DATA_MEMBER 202 1 201
+  TY_ARRAY 203 202 1099511627776 0
+  DECL_VAR 300 203 0 1 8 102
+  C_ZERO 203
+  VAR_INIT 300
+frame END
+  END auto 0

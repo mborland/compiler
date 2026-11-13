@@ -1,0 +1,4 @@
+fe_only -DTEST_NUMBER=1 --c23 --gcc --diag_error=cir_warning Test_name.c
+Error: CIR back end: the initializer of "x" uses an integer constant of a bit-precise integer type, which the CIR back end does not support; the definition is dropped
+
+1 error detected in the compilation of "Test_name.c".

@@ -1,0 +1,13 @@
+; R1 F2 (M6.1b): a vtable has one component per slot, and a derived class that
+; adds no function still has the slots of its primary base: a class with 65535
+; virtual functions and 500 derived classes of a few dozen bytes each ask for 33
+; million vtable components (the class facts, the layouts and the vtables:
+; 3 GB of memory at 2.7 MB of stream before the fix).  The validator charges
+; the slots of every class, and of its direct bases, against the stream's
+; budget (ECIL_EXPAND_BASE + ECIL_EXPAND_PER_BYTE per byte read); the emitter
+; charges the vtable components it builds against the same budget.
+; RUN: cat %S/Inputs/header12_cxx_rtti.txt > %t.txt
+; RUN: %python %S/gen_s1_stress.py slots 500 65535 >> %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: %not timeout 120 %edg-cir --emit=cir %t.ecil 2>&1 | %FileCheck %s
+; CHECK: error [{{[0-9]+}}]: {{.*}}the virtual function slots of the classes total

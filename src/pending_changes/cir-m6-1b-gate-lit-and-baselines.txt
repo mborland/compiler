@@ -1,0 +1,22 @@
+//allowed_words: ctest dev edgtest pylibs
+[]
+CIR back end: M6.1b gate runs the library's lit tests and uses new baselines
+
+In the CIR back end project's gate tooling (dev_tools/bin/edg-cir-*), and not
+in the front end itself: the gate's ctest step now runs the lit tests of the
+CIR library (cir_src/test), which it did not run before because the lit test
+is registered only when lit is given to CMake.  The step mounts a checkout of
+lit read-only into the build container, runs the lit test of every cir_src
+preset that has one apart from the other ctest tests, fails when lit did not
+run, discovered nothing or any test failed, and records the lit count in its
+evidence.  The assembly baselines of the gate are now those of the M6.1a gate
+(m61a-base-asm and m61a-base-cpp-asm), so that the three differences that
+M6.1a attributed no longer show.  The identity baseline is now a capture of
+the commit that carries the fix of GH #525 (references initialized from a
+reference parameter), identity-m61b, made from a git archive of that commit:
+that fix is not limited to the CIR configuration, so it changed the
+preprocessed output of most of the front end sources, and the earlier
+baseline could not be used without hiding other changes.  The checkpoint
+tool's tree fingerprint now also covers the tests, the expectations and the
+Python libraries, and the gate maps changes under dev_tools/pylibs/edgtest to
+the steps that they affect.  The other configurations are not affected.

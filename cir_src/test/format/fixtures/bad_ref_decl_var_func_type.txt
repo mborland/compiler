@@ -1,4 +1,4 @@
-; expect: format DECL_VAR type G-id 2 is not an object type
+; expect: format DECL_VAR of G-id 5, which is a function type
 ecil 1.0 features=0x00000000
 frame HEADER
   STR 1 "x86_64-unknown-linux-gnu"
@@ -6,8 +6,9 @@ frame HEADER
   HDR_LANG 0 201112 0
 frame DECLS
   TY_INT 1 32 true 4 4
-  TY_FUNC 2 1 0 []
+  TY_VOID 4
+  TY_FUNC 5 4 0 []
   STR 2 "v"
-  DECL_VAR 5 2 0 0 0 2
+  DECL_VAR 6 5 0 0 0 2
 frame END
   END 2 0

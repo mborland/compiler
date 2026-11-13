@@ -1,0 +1,30 @@
+; W4 (M6.1b): the case that is not an error: a function marked INLINE_ONLY is
+; a declaration by contract (its definition is in another translation unit,
+; as for a C99 inline or an extern template instance), so a reference to it
+; without a body is fine.  It is why the implicit copy constructor of
+; __shared_ptr<_Dir_stack> stays a declaration: the writer sends it
+; INLINE_ONLY (the front end's extern-template rule), but g++ and clang emit
+; it.
+; RUN: cat %S/Inputs/header11_supp.txt %s > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: %edg-cir --emit=obj -o %t.o %t.ecil
+
+frame DECLS
+  STR 100 "other"
+  STR 102 "main"
+  TY_FUNC 21 1 0 []
+  DECL_FUNC 40 21 1 17 100
+  DECL_FUNC 42 21 0 9 102
+frame REGION
+  FUNC_BEGIN 40 0
+  CONST_INT 1 1
+  RETURN_STMT true
+  FUNC_END 0
+  FUNC_BEGIN 42 0
+  CALL 40 21 0 0
+  CONST_INT 1 1
+  SUB 1
+  RETURN_STMT true
+  FUNC_END 0
+frame END
+  END auto 0

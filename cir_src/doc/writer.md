@@ -674,20 +674,64 @@ Non-ignorable GNU attributes (constructor, destructor, alias, ifunc, weakref,
 cleanup, multiversioning by `target`) are unsupported; optimization-only
 attributes are ignored.
 
-**Warnings and errors.** A dropped function or variable is a `cir_warning`,
-except when it is a root: a function with the `constructor`, `destructor` or
-`used` attribute, or a variable with `used`. Nothing refers to such an entity, so
-the library's rule that erases a dropped definition nobody references would
-lose it silently. Dropping a root is a `cir_error` (`cir_be_error`), and the
-translation unit fails (the stream is aborted), in C and in C++. Tests:
-`writer-ctor-attribute-negative.sft.c`, `writer-cxx-ctor-attribute-negative.sft.cpp`.
+**Warnings and errors.** A dropped *function* is a `cir_warning` from the
+writer (the body that uses an unsupported construct is dropped, with the reason
+in the warning), except when it is a root: a function with the `constructor`,
+`destructor` or `used` attribute, or a variable with `used`. Nothing refers to
+such an entity, so the library's rule that erases a dropped definition nobody
+references would lose it silently. Dropping a root is a `cir_error`
+(`cir_be_error`), and the translation unit fails (the stream is aborted), in C
+and in C++. Tests: `writer-ctor-attribute-negative.sft.c`,
+`writer-cxx-ctor-attribute-negative.sft.cpp`.
+**A dropped variable is not a warning in the library.** `finish` in
+`cir_src/lib/cirgen/globals.cpp` reports every dropped variable definition as
+an error, referenced or not (the `e.is_function || keep_going` test): a
+dropped initializer may have had effects, so the definition is never erased
+silently. Only an unreferenced dropped *function* is erased with the library
+warning [1003] ("the unused definition of ... was dropped and erased"). The
+writer's own warning for a variable ("the initializer of X uses ..., the
+definition is dropped") is followed by that error (decision 16; the unused
+`<numbers>` constants of libstdc++'s C++23 headers are the visible case, M6.1c).
+
+**Diagnosed but not dropped (M6.1b), each a `cir_warning` "does not support":**
+`#pragma STDC FENV_ACCESS ON` (`preproc.c`: the pragma is ignored, P-1; the row
+`c99.fenv_access` is `no`); the volatile initializations that are not stored
+with volatile accesses: an aggregate with more than 256 volatile elements, zero-
+filled elements, a character array initialized by a string, a union, member
+pointer, vector, complex or bit-precise volatile element (P-4,
+`writer-cxx-volatile-agg-residue`). A constant (array initializer) or an array
+of data member pointers over half of the library's budget
+(`ECIL_EXPAND_BASE`, `ECIL_EXPAND_PER_BYTE`) is unsupported (L1,
+`writer-c-expand-over-negative`; an array of data member pointers is charged
+its whole count per constant and per type, `writer-cxx-expand-dmp-*`); so are an
+array constant of more than 2^31 elements that is not all zero (and the string
+form), an integer constant of a `_BitInt` type, and a chain of more than 1024
+pointer or array types (the library's bounds). A volatile pointer to a data
+member is stored with a volatile access; a volatile object of a class,
+complex, vector, bit-precise or member function pointer type that a plain
+store initializes as a whole warns (`writer-cxx-volatile-whole-residue`).
+
+**Entries M6.1b changed.** A volatile scalar is initialized by a value and a
+volatile `STORE(INIT | VOLATILE)`, not by `INIT_CONST` (a local, a static, a
+member, `new volatile T(x)`, zero, an address); a constant aggregate with volatile
+elements is stored element by element when it is an automatic object, a
+temporary, a `new` or a member initializer, up to 256 volatile elements (static
+storage keeps its static initialization). The copy of an array of class
+objects in a member initializer of the implicit or defaulted copy or move
+constructor is translated: each element of the destination is constructed from
+the element of the source at the same index (the bases of the two arrays are kept
+in locals and the source is `src + (element - dst)`; P-5). The `_ZGR` temporary
+of a thread-local reference is thread-local itself. The copy of an array by a
+lambda capture (`[arr]`) and by a structured binding (`is_array_copy`: the
+expression is evaluated once into a local, then the same loop) is translated
+too (`writer-cxx-array-copy-capture-run`).
 
 **Unsupported in C++ (M3, as of M4 slice S1)**, each a named reason in the
 warning: coroutines; `typeid` of a complex type, a `.*` that yields a function address (a g++
 extension); a `for` with a condition declaration
 and an increment; a conditionally lifetime-extended temporary; a non-trivial class
 through `...`; a constructor initializer of an anonymous-union member; a repeated
-initializer of a multi-dimensional array; the copy of an array of objects;
+initializer of a multi-dimensional array;
 `thread_local` with dynamic initialization at namespace scope;
 `new` with a non-throwing allocation function; a destroying `operator delete`;
 `__attribute__((constructor))` and friends, GNU multiversioning; a function whose
@@ -1708,4 +1752,7 @@ FE.
   harness `cir_src/test/writer/unit/run_unit.sh` builds again (it builds the
   writer for a non-CIR back end: `ECIL_INLINE_HINTS` is FALSE there and the
   inline specifier bit does not exist) and its goldens are re-recorded for ECIL
-  1.3.
+  1.3. It runs on clang4 only (`UNIT_BUILD=build/gcc-cir CXX=g++` in the cir-env
+  container); on the Mac it does not build (the native headers lack
+  `ec_cir_error`, BSD `od`): the Mac loop is the `macos-arm-clang-debug-cir`
+  preset with `ecil-dump` (cookbook).

@@ -1,0 +1,31 @@
+; M6.1b: what the budget must still accept: a GNU range designator that
+; repeats a non-zero constant over 100000 ints ([0 ... 99999] = 7), and a
+; sparse initializer whose last element is far in (index 1000000 of 2^22).
+; RUN: cat %S/Inputs/header.txt %s > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: timeout 120 %edg-cir --emit=cir -o %t.cir %t.ecil
+; RUN: %FileCheck %s --input-file=%t.cir
+; CHECK: cir.global external dso_local @r = #cir.const_array<[#cir.int<7> : !s32i,
+; CHECK-SAME: #cir.int<7> : !s32i]> : !cir.array<!s32i x 100000> align(4)
+; CHECK: cir.global external dso_local @s = #cir.const_array<[#cir.int<0> : !s32i,
+; CHECK-SAME: #cir.int<9> : !s32i], trailing_zeros> : !cir.array<!s32i x 4194304> align(4)
+
+frame DECLS
+  TY_ARRAY 41 1 100000 0
+  TY_ARRAY 43 1 4194304 0
+  STR 10 "r"
+  STR 11 "s"
+  DECL_VAR 42 41 0 1 4 10
+  DECL_VAR 44 43 0 1 4 11
+  C_AGG_BEGIN 41
+  C_REPEAT 0 100000
+  C_INT 1 7
+  C_AGG_END
+  VAR_INIT 42
+  C_AGG_BEGIN 43
+  C_SEL 1000000
+  C_INT 1 9
+  C_AGG_END
+  VAR_INIT 44
+frame END
+  END auto 0

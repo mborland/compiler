@@ -1,0 +1,10 @@
+; expect: format alignment 4294967296 is not a power of two
+ecil 1.0 features=0x00000000
+frame HEADER
+  STR 1 "x86_64-unknown-linux-gnu"
+  HDR_TARGET 1 nil nil 64 64 6
+  HDR_LANG 0 201112 0
+frame DECLS
+  TY_BOOL 1 1 4294967296
+frame END
+  END 2 0

@@ -1071,6 +1071,25 @@ the record is built from a view of its type with the lowered member types.
   }
   bool any_lowered = false;
 
+  /* The validator bounds the selectors; the emitter does not rely on it for
+     what it allocates and loops over: a record entry selects one member, an
+     array entry stays within the count (an array without a count has none to
+     select), whatever the stream said. */
+  if (t != nullptr && t->kind == a_type_kind::record_type) {
+    for (const auto &entry : agg.entries) {
+      if (entry.count != 1)
+        ok = format_error("C_REPEAT of a record member");
+    }
+  } else if (t != nullptr && t->kind == a_type_kind::array_type) {
+    for (const auto &entry : agg.entries) {
+      if (entry.index > t->count || entry.count > t->count - entry.index)
+        ok = format_error("C_SEL/C_REPEAT index " +
+                          std::to_string(entry.index) + " (+" +
+                          std::to_string(entry.count) +
+                          ") is out of range for an array of " +
+                          std::to_string(t->count));
+    }
+  }
   for (const auto &entry : agg.entries) {
     if (entry.value.lowered_type)
       any_lowered = true;
@@ -1122,21 +1141,29 @@ the record is built from a view of its type with the lowered member types.
 
     for (const auto &entry : agg.entries)
       listed = std::max(listed, entry.index + entry.count);
-    elements.assign(listed, null_element);
+    ok = ok && charge_expansion(listed);
+    if (ok)
+      elements.assign(listed, null_element);
     for (const auto &entry : agg.entries) {
+      if (!ok)
+        break;
       mlir::Attribute value = entry.value.lowered_type
           ? entry.value.attr : lower_constant(entry.value.attr, element->cir);
 
-      for (uint64_t k = 0; k < entry.count; ++k) {
-        if (entry.index + k < listed)
-          elements[entry.index + k] = value;
-      }
+      /* Within listed (the check above ties the entry to the count). */
+      for (uint64_t k = 0; k < entry.count && entry.index + k < listed; ++k)
+        elements[entry.index + k] = value;
     }
     out.lowered_type = compat::array_of(lowered_element, t->count);
     out.is_zero = false;
-    out.attr = cir::ConstArrayAttr::get(
-        mlir::cast<cir::ArrayType>(out.lowered_type),
-        builder_.getArrayAttr(elements));
+    /* ConstArrayAttr counts its trailing zeros in an int (upstream). */
+    if (ok && t->count - listed > uint64_t(INT32_MAX))
+      ok = unsupported("an array constant of more than 2^31 elements that "
+                       "is not all zero");
+    if (ok)
+      out.attr = cir::ConstArrayAttr::get(
+          mlir::cast<cir::ArrayType>(out.lowered_type),
+          builder_.getArrayAttr(elements));
   } else if (t->kind == a_type_kind::array_type) {
     uint64_t count = t->count;
     std::vector<mlir::Attribute> elements;
@@ -1148,8 +1175,6 @@ the record is built from a view of its type with the lowered member types.
     while (leaf != nullptr && leaf->kind == a_type_kind::array_type)
       leaf = type_at(leaf->target);
     for (const auto &entry : agg.entries) {
-      if (entry.index + entry.count > count && count != 0)
-        ok = internal("C_SEL index past the end of the array");
       if (!entry.value.is_zero)
         listed = std::max(listed, entry.index + entry.count);
       /* An element is a complete object: the vptrs inside it use its
@@ -1173,15 +1198,24 @@ the record is built from a view of its type with the lowered member types.
          the null constant, not zero bytes: they are all listed. */
       if (!zero_initializable(element->cir))
         listed = count;
-      elements.assign(listed, zero);
-      for (const auto &entry : agg.entries) {
-        for (uint64_t k = 0; k < entry.count; ++k) {
-          if (entry.index + k < listed)
+      /* ConstArrayAttr counts its trailing zeros in an int (upstream). */
+      if (count - listed > uint64_t(INT32_MAX))
+        ok = unsupported("an array constant of more than 2^31 elements that "
+                         "is not all zero");
+      ok = ok && charge_expansion(listed);
+      if (ok) {
+        elements.assign(listed, zero);
+        for (const auto &entry : agg.entries) {
+          /* Within listed: the clamp keeps a zero entry that starts at or
+             past it (a repeat of 2^40 zeros) from costing a loop. */
+          for (uint64_t k = 0; k < entry.count && entry.index + k < listed;
+               ++k)
             elements[entry.index + k] = entry.value.attr;
         }
+        out.attr = cir::ConstArrayAttr::get(
+            mlir::cast<cir::ArrayType>(t->cir),
+            builder_.getArrayAttr(elements));
       }
-      out.attr = cir::ConstArrayAttr::get(mlir::cast<cir::ArrayType>(t->cir),
-                                          builder_.getArrayAttr(elements));
     }
   } else if (t->kind == a_type_kind::record_type && t->record->complete) {
     a_record_info &rec = *t->record;
@@ -1461,7 +1495,13 @@ C_AGG_BEGIN records, once their type is known.
     mlir::Attribute attr = scalar_int_attribute(t->cir, r.ops[1], good);
     bool zero = true;
     if (!good) {
-      ok = format_error("C_INT of a non-integer type");
+      /* An opaque type (_BitInt, _Complex, a vector) has no integer
+         constant in CIR here: a value-level use the writer should have
+         diagnosed (8.11), not a malformed stream. */
+      if (t->kind == a_type_kind::opaque_type)
+        ok = unsupported("an integer constant of an opaque type (_BitInt)");
+      else
+        ok = format_error("C_INT of a non-integer type");
       break;
     }
     if (auto ia = mlir::dyn_cast<cir::IntAttr>(attr))
@@ -1536,6 +1576,24 @@ C_AGG_BEGIN records, once their type is known.
     if (width == 0 || width % 8 != 0) {
       ok = format_error("C_STRING needs an array of integers of a whole "
                         "number of bytes");
+      break;
+    }
+    uint64_t string_count = mlir::cast<cir::ArrayType>(t->cir).getSize();
+    uint64_t string_step = width / 8;
+    uint64_t string_have = std::min<uint64_t>(r.ops[1].length / string_step,
+                                              string_count);
+    uint64_t string_last = 0;  /* Elements up to the last non-zero one. */
+
+    for (uint64_t k = 0; k < string_have; ++k) {
+      for (uint64_t b = 0; b < string_step; ++b) {
+        if (r.ops[1].data[k * string_step + b] != 0)
+          string_last = k + 1;
+      }
+    }
+    if (string_last != 0 && string_count - string_last > INT32_MAX) {
+      /* ConstArrayAttr counts its trailing zeros in an int. */
+      ok = unsupported("a string constant for an array of more than 2^31 "
+                       "elements");
       break;
     }
     mlir::Attribute attr = string_attribute(r.ops[1].data, r.ops[1].length,
@@ -1718,8 +1776,9 @@ void a_emitter::apply_structors()
 /*
 The C1 strategy (ECIL spec 11.4), for the pairs whose base variant ended up
 defined (not unsupported, not retracted, not merely declared); otherwise C1
-stays an external declaration.  External linkage and weak_odr: C1 becomes an
-alias of C2 (the comdat of the weak_odr case is set by apply_comdats).
+stays an external declaration.  External, weak and weak_odr linkage: C1
+becomes an alias of C2, a weak one for a weak pair (the comdat of the weak_odr
+case is set by apply_comdats).
 Discardable linkage: every reference to C1 is redirected to C2 by the
 finish-time substitution, and C1 goes (finish_structors).  It runs after the
 final names are known, before the one substitution walk: an aliasee names
@@ -1734,7 +1793,8 @@ C2's current symbol, so the walk gives it C2's final name.
 
     if (!defined || c.op == nullptr || b.op == nullptr)
       continue;
-    if (c.linkage == elk_external || c.linkage == elk_weak_odr) {
+    if (c.linkage == elk_external || c.linkage == elk_weak_odr ||
+        c.linkage == elk_weak) {
       compat::set_alias(mlir::cast<cir::FuncOp>(c.op),
                         mlir::cast<cir::FuncOp>(b.op).getSymName());
       c.is_alias = true;
@@ -2217,6 +2277,46 @@ entity policy (spec 8.11).
         mlir::cast<cir::FuncOp>(e.op).setLinkageAttr(attr);
       else
         mlir::cast<cir::GlobalOp>(e.op).setLinkageAttr(attr);
+    }
+  }
+  /* Decision 12: a function the stream defines (DEFINED_HERE) that a live
+     entity references and that has no body at the end is a lost definition,
+     never a silent undefined reference.  Not these: an inline-only function
+     (its definition is in another translation unit by contract), one the
+     writer dropped as unsupported (the policy below), a retracted one, an
+     alias, and one that only dead entities name (lazy emission drops the
+     bodies nothing needs; the vtable of an unused class still names them). */
+  if (ok) {
+    std::vector<a_entity *> lost;
+    std::unordered_set<const a_entity *> deferred;
+
+    /* (A deferred body is lazy_erase_dropped's: it reports a missed edge.) */
+    for (const a_deferred_fn &d : deferred_)
+      deferred.insert(d.entity);
+    for (a_entity *entity : entity_order_) {
+      a_entity &e = *entity;
+
+      if (e.is_function && e.op != nullptr && !e.has_body && !e.is_alias &&
+          !e.retracted && deferred.count(&e) == 0 &&
+          (e.flags & ECIL_DECL_FUNC_DEFINED_HERE) != 0 &&
+          (e.flags & (ECIL_DECL_FUNC_INLINE_ONLY |
+                      ECIL_DECL_FUNC_UNSUPPORTED)) == 0 &&
+          !mlir::SymbolTable::symbolKnownUseEmpty(
+              mlir::cast<mlir::SymbolOpInterface>(e.op).getNameAttr(),
+              module_))
+        lost.push_back(&e);
+    }
+    if (!lost.empty()) {
+      std::unordered_set<const a_entity *> live;
+      std::unordered_map<const a_entity *, std::vector<a_entity *>> uses;
+
+      entity_liveness(live, uses);
+      for (a_entity *e : lost) {
+        if (ok && live.count(e) != 0)
+          ok = internal("the function '" + std::string(e->symbol) + "' is "
+                        "defined by the stream and referenced, but no body "
+                        "of it was emitted");
+      }
     }
   }
   /* Unsupported entities (spec 8.11 F5). */

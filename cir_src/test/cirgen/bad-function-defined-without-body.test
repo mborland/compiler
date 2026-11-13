@@ -1,0 +1,25 @@
+; W4 / decision 12 (M6.1b): a function the stream defines (DECL_FUNC with
+; DEFINED_HERE) that code references but whose body never arrived used to
+; end as a call to a bodiless declaration: an undefined reference at link
+; time, no diagnostic.  It is an error naming the symbol now.  (The W4
+; reproducer itself, the implicit copy constructor of
+; __shared_ptr<_Dir_stack>, is a different case: the writer marks it
+; INLINE_ONLY, which is a declaration by contract.)
+; RUN: cat %S/Inputs/header11_supp.txt %s > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: %not %edg-cir --emit=obj -o %t.o %t.ecil 2>&1 | %FileCheck %s
+; CHECK: error [{{[0-9]+}}]: {{.*}}the function 'lost' is defined by the stream and referenced, but no body of it was emitted
+
+frame DECLS
+  STR 100 "lost"
+  STR 102 "main"
+  TY_FUNC 21 1 0 []
+  DECL_FUNC 40 21 1 1 100
+  DECL_FUNC 42 21 0 9 102
+frame REGION
+  FUNC_BEGIN 42 0
+  CALL 40 21 0 0
+  RETURN_STMT true
+  FUNC_END 0
+frame END
+  END auto 0

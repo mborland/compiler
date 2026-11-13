@@ -1,23 +1,4 @@
 edg-cir-ecil-dump -DTEST_NUMBER=1 --c++17 Test_name.c
-"Test_name.c", line 28: warning: CIR back end: the body of "Implicit" uses the copy of an array of class objects in a member initializer, which the CIR back end does not support; the function is dropped
-  Implicit copy_implicit(const Implicit &b) { return b; }
-                                                     ^
-          detected during implicit generation of "Implicit::Implicit(const Implicit &)" at line 28
-
-"Test_name.c", line 29: warning: CIR back end: the body of "Implicit" uses the copy of an array of class objects in a member initializer, which the CIR back end does not support; the function is dropped
-  Implicit move_implicit(Implicit &b) { return static_cast<Implicit &&>(b); }
-                                               ^
-          detected during implicit generation of "Implicit::Implicit(Implicit &&)" at line 29
-
-"Test_name.c", line 30: warning: CIR back end: the body of "Defaulted" uses the copy of an array of class objects in a member initializer, which the CIR back end does not support; the function is dropped
-  Defaulted copy_defaulted(const Defaulted &b) { return b; }
-                                                        ^
-
-"Test_name.c", line 31: warning: CIR back end: the body of "Nested" uses the copy of an array of class objects in a member initializer, which the CIR back end does not support; the function is dropped
-  Nested copy_nested(const Nested &b) { return b; }
-                                               ^
-          detected during implicit generation of "Nested::Nested(const Nested &)" at line 31
-
 ecil 1.3 features=0x0000001a
 frame HEADER
   STR 1 "x86_64-unknown-linux-gnu"
@@ -197,8 +178,47 @@ frame REGION supp
   STRUCTOR 26 27 0
   DECL_FUNC 26 25 3 579 21
   DECL_FUNC 27 25 3 579 22
-  DECL_FUNC 26 25 0 546 21 supp{13: "the copy of an array of class objects in a member initializer"}
-  DECL_FUNC 27 25 0 546 22 supp{13: "the copy of an array of class objects in a member initializer"}
+  FUNC_BEGIN 27 0
+  PARAM 1 24 24 9 1
+  PARAM 2 24 24 nil 0
+  MEMINIT_BEGIN 2 0 1
+  LREF 1
+  LOAD 0
+  DEREF
+  FIELD 23 0
+  DUP
+  ADDR
+  CAST 11 6
+  MATERIALIZE_TEMP 3 6
+  DROP
+  LREF 2
+  LOAD 0
+  DEREF
+  FIELD 23 0
+  ADDR
+  CAST 11 6
+  MATERIALIZE_TEMP 4 6
+  DROP
+  ARRAY_CTOR_BEGIN 5 1
+  MATERIALIZE_TEMP 5 6
+  DROP
+  LREF 5
+  LOAD 0
+  LREF 4
+  LOAD 0
+  LREF 5
+  LOAD 0
+  LREF 3
+  LOAD 0
+  PTR_DIFF 3
+  PTR_STRIDE 0
+  CALL 11 10 2 0
+  ARRAY_CTOR_END
+  MEMINIT_END
+  BLOCK_BEGIN
+  RETURN_STMT false
+  BLOCK_END
+  FUNC_END 0
 frame REGION supp
   TY_FUNC 28 23 0 [24] supp{15: 2}
   STR 23 "_Z13copy_implicitRK8Implicit"
@@ -218,7 +238,7 @@ frame REGION supp
   RETURN_FROM_SLOT
   BLOCK_END
   FUNC_END 0
-frame REGION supp
+frame REGION
   STR 25 "_ZN8ImplicitC1EOS_"
   DECL_FUNC 30 25 0 514 25
   STR 26 "_ZN8ImplicitC2EOS_"
@@ -226,8 +246,47 @@ frame REGION supp
   STRUCTOR 30 31 0
   DECL_FUNC 30 25 3 579 25
   DECL_FUNC 31 25 3 579 26
-  DECL_FUNC 30 25 0 546 25 supp{13: "the copy of an array of class objects in a member initializer"}
-  DECL_FUNC 31 25 0 546 26 supp{13: "the copy of an array of class objects in a member initializer"}
+  FUNC_BEGIN 31 0
+  PARAM 1 24 24 9 1
+  PARAM 2 24 24 nil 0
+  MEMINIT_BEGIN 2 0 1
+  LREF 1
+  LOAD 0
+  DEREF
+  FIELD 23 0
+  DUP
+  ADDR
+  CAST 11 6
+  MATERIALIZE_TEMP 3 6
+  DROP
+  LREF 2
+  LOAD 0
+  DEREF
+  FIELD 23 0
+  ADDR
+  CAST 11 6
+  MATERIALIZE_TEMP 4 6
+  DROP
+  ARRAY_CTOR_BEGIN 5 1
+  MATERIALIZE_TEMP 5 6
+  DROP
+  LREF 5
+  LOAD 0
+  LREF 4
+  LOAD 0
+  LREF 5
+  LOAD 0
+  LREF 3
+  LOAD 0
+  PTR_DIFF 3
+  PTR_STRIDE 0
+  CALL 13 10 2 0
+  ARRAY_CTOR_END
+  MEMINIT_END
+  BLOCK_BEGIN
+  RETURN_STMT false
+  BLOCK_END
+  FUNC_END 0
 frame REGION
   STR 27 "_Z13move_implicitR8Implicit"
   DECL_FUNC 32 28 0 0 27
@@ -254,8 +313,47 @@ frame REGION supp
   STRUCTOR 34 35 0
   DECL_FUNC 34 33 3 67 28
   DECL_FUNC 35 33 3 67 29
-  DECL_FUNC 34 33 0 34 28 supp{13: "the copy of an array of class objects in a member initializer"}
-  DECL_FUNC 35 33 0 34 29 supp{13: "the copy of an array of class objects in a member initializer"}
+  FUNC_BEGIN 35 0
+  PARAM 1 18 18 9 1
+  PARAM 2 18 18 nil 0
+  MEMINIT_BEGIN 2 0 1
+  LREF 1
+  LOAD 0
+  DEREF
+  FIELD 17 0
+  DUP
+  ADDR
+  CAST 11 6
+  MATERIALIZE_TEMP 3 6
+  DROP
+  LREF 2
+  LOAD 0
+  DEREF
+  FIELD 17 0
+  ADDR
+  CAST 11 6
+  MATERIALIZE_TEMP 4 6
+  DROP
+  ARRAY_CTOR_BEGIN 5 1
+  MATERIALIZE_TEMP 5 6
+  DROP
+  LREF 5
+  LOAD 0
+  LREF 4
+  LOAD 0
+  LREF 5
+  LOAD 0
+  LREF 3
+  LOAD 0
+  PTR_DIFF 3
+  PTR_STRIDE 0
+  CALL 11 10 2 0
+  ARRAY_CTOR_END
+  MEMINIT_END
+  BLOCK_BEGIN
+  RETURN_STMT false
+  BLOCK_END
+  FUNC_END 0
 frame REGION supp
   TY_FUNC 36 17 0 [18] supp{15: 2}
   STR 30 "_Z14copy_defaultedRK9Defaulted"
@@ -291,8 +389,59 @@ frame REGION supp
   STRUCTOR 42 43 0
   DECL_FUNC 42 40 3 579 33
   DECL_FUNC 43 40 3 579 34
-  DECL_FUNC 42 40 0 546 33 supp{13: "the copy of an array of class objects in a member initializer"}
-  DECL_FUNC 43 40 0 546 34 supp{13: "the copy of an array of class objects in a member initializer"}
+  FUNC_BEGIN 43 0
+  PARAM 1 39 39 9 1
+  PARAM 2 39 39 nil 0
+  MEMINIT_BEGIN 2 0 1
+  LREF 1
+  LOAD 0
+  DEREF
+  FIELD 38 0
+  LREF 2
+  LOAD 0
+  DEREF
+  FIELD 38 0
+  LOAD 0
+  STORE 2 0
+  MEMINIT_END
+  MEMINIT_BEGIN 2 1 1
+  LREF 1
+  LOAD 0
+  DEREF
+  FIELD 38 1
+  DUP
+  ADDR
+  CAST 11 6
+  MATERIALIZE_TEMP 3 6
+  DROP
+  LREF 2
+  LOAD 0
+  DEREF
+  FIELD 38 1
+  ADDR
+  CAST 11 6
+  MATERIALIZE_TEMP 4 6
+  DROP
+  ARRAY_CTOR_BEGIN 5 1
+  MATERIALIZE_TEMP 5 6
+  DROP
+  LREF 5
+  LOAD 0
+  LREF 4
+  LOAD 0
+  LREF 5
+  LOAD 0
+  LREF 3
+  LOAD 0
+  PTR_DIFF 3
+  PTR_STRIDE 0
+  CALL 11 10 2 0
+  ARRAY_CTOR_END
+  MEMINIT_END
+  BLOCK_BEGIN
+  RETURN_STMT false
+  BLOCK_END
+  FUNC_END 0
 frame REGION supp
   TY_FUNC 44 38 0 [39] supp{15: 2}
   STR 35 "_Z11copy_nestedRK6Nested"

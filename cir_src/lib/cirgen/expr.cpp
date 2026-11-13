@@ -1276,9 +1276,19 @@ AGG_INIT_BEGIN / AGG_SEL / AGG_INIT_END / INIT_CONST / INIT_ZERO.
                                                loc());
       ok = store_value(target, zero, false, nullptr);
     } else {
-      zero_fill(target.value,
-                mlir::cast<cir::PointerType>(target.value.getType())
-                    .getPointee(), target.align);
+      mlir::Type pointee = mlir::cast<cir::PointerType>(target.value.getType())
+                               .getPointee();
+
+      /* The validator does not track the type behind the address; the
+         zero attribute exists only for these (getZeroInitAttr). */
+      if (!(mlir::isa<cir::IntType, cir::BoolType, cir::PointerType,
+                      cir::ArrayType, cir::RecordType, cir::VPtrType,
+                      cir::DataMemberType, cir::MethodType>(pointee) ||
+            cir::isAnyFloatingPointType(pointee)))
+        ok = format_error("INIT_ZERO of an object whose type has no zero "
+                          "value");
+      else
+        zero_fill(target.value, pointee, target.align);
     }
     break;
   }

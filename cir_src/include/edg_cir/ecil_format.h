@@ -79,6 +79,17 @@ typedef enum an_ecil_frame_kind {
                         /* Records in this frame may carry a supp blob. */
 
 /*
+Constant expansion budget (1.3, M6.1b).  The elements a consumer
+materializes for the constants of one stream (the listed elements of each
+array constant, and arrays it cannot represent sparsely in full) may total
+at most ECIL_EXPAND_BASE + ECIL_EXPAND_PER_BYTE times the stream bytes read
+so far; above that the stream is a format error.  A writer diagnoses a
+constant that would exceed half that budget instead of sending it.
+*/
+#define ECIL_EXPAND_BASE     4194304u  /* 2^22 elements. */
+#define ECIL_EXPAND_PER_BYTE 8u
+
+/*
 Operand tags.  Multi-byte payloads are little-endian.  Arrays are flat:
 their elements are scalars only (never arrays, bins or supp blobs).
 */

@@ -933,7 +933,7 @@
      "status": "no",
      "since": null,
      "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and the __atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails. In C++20 at -O0 it also fails to link: the defaulted copy constructor of std::__shared_ptr is referenced but not emitted.",
+     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and the __atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails. Before M6.1b W4 it also failed to link in C++20 at -O0 (the defaulted copy constructor of std::__shared_ptr was referenced but not emitted); that constructor is now emitted and the two atomic errors are the ones the negative test records.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-filesystem.sft.cpp",

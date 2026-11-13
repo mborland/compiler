@@ -15,6 +15,7 @@ detection and union storage.
 */
 
 #include <algorithm>
+#include <cstdint>
 #include <cstring>
 
 #include "emitter.h"
@@ -52,6 +53,71 @@ A malformed stream (semantic error the format layer cannot see).
 {
   return fail(EDG_CIR_ERROR_FORMAT, edc_format, text);
 }  /* a_emitter::format_error */
+
+bool a_emitter::charge_expansion(uint64_t elements)
+/*
+Charge the elements an array constant is about to materialize against the
+stream's budget: ECIL_EXPAND_BASE plus ECIL_EXPAND_PER_BYTE per stream byte
+read so far (the reader's options).  A tiny stream cannot ask for an array
+of billions of attributes; a long one is allowed in proportion.
+*/
+{
+  const ecil::a_reader_options &options = session_.reader->options();
+  uint64_t bytes = std::max(session_.reader->offset(), expanded_offset_);
+  uint64_t budget = options.max_const_elements;
+  bool ok = true;
+
+  expanded_offset_ = bytes;
+  if (options.const_elements_per_byte != 0 &&
+      bytes <= (UINT64_MAX - budget) / options.const_elements_per_byte)
+    budget += options.const_elements_per_byte * bytes;
+  else if (options.const_elements_per_byte != 0)
+    budget = UINT64_MAX;
+  if (elements > budget || expanded_elements_ > budget - elements) {
+    ok = format_error("constants need " + std::to_string(elements) +
+                      " more array elements (" +
+                      std::to_string(expanded_elements_) + " so far) but the "
+                      "stream's budget is " + std::to_string(budget) +
+                      " (" + std::to_string(options.max_const_elements) +
+                      " + " + std::to_string(options.const_elements_per_byte) +
+                      " per stream byte)");
+  } else {
+    expanded_elements_ += elements;
+  }
+  return ok;
+}  /* a_emitter::charge_expansion */
+
+bool a_emitter::charge_vtable(uint64_t components)
+/*
+The components of a vtable, against a counter of their own and eight times
+the expansion budget (see emitter.h).  A stream the validator accepted from a
+writer within half of its budgets has at most that many slots in the
+vtables of its classes themselves: the factor covers the headers (offset-to-
+top and RTTI: two per vtable), the vcall and vbase offsets, and the
+secondary vtables of indirect bases that the validator counts only once.
+*/
+{
+  const ecil::a_reader_options &options = session_.reader->options();
+  uint64_t bytes = std::max(session_.reader->offset(), expanded_offset_);
+  uint64_t budget = options.max_const_elements;
+  bool ok = true;
+
+  if (options.const_elements_per_byte != 0 &&
+      bytes <= (UINT64_MAX - budget) / options.const_elements_per_byte)
+    budget += options.const_elements_per_byte * bytes;
+  else if (options.const_elements_per_byte != 0)
+    budget = UINT64_MAX;
+  budget = budget <= UINT64_MAX / 8 ? budget * 8 : UINT64_MAX;
+  if (components > budget || vtable_components_ > budget - components) {
+    ok = format_error("the vtables need " + std::to_string(components) +
+                      " more components (" +
+                      std::to_string(vtable_components_) + " so far) but "
+                      "the bound is " + std::to_string(budget));
+  } else {
+    vtable_components_ += components;
+  }
+  return ok;
+}  /* a_emitter::charge_vtable */
 
 bool a_emitter::v1_flags(const ecil::an_operand &op, uint32_t mask,
                          const char *what)
@@ -617,6 +683,8 @@ TY_RECORD_BODY: remember the layout facts and await the REC_FIELD records.
     info.nontrivial_abi = (flags & ECIL_RECORD_NONTRIVIAL_ABI) != 0;
     info.nontrivial_dtor = (flags & ECIL_RECORD_NONTRIVIAL_DTOR) != 0;
     info.fields.clear();
+    if (n > UINT32_MAX)
+      ok = format_error("TY_RECORD_BODY: " + std::to_string(n) + " fields");
     info.pending_fields = static_cast<uint32_t>(n);
     t->size = size;
     t->align = info.align;

@@ -39,14 +39,6 @@ True with the id if op is a present (non-nil, non-zero) id.
   return operand_u64(op, value) && value != 0;
 }  /* operand_id */
 
-bool is_power_of_two(uint64_t v)
-/*
-True for 1, 2, 4, ...
-*/
-{
-  return v != 0 && (v & (v - 1)) == 0;
-}  /* is_power_of_two */
-
 const uint8_t all_class_stages = cs_mangle | cs_info | cs_bases | cs_vfuncs |
                                  cs_overrides;
 const uint8_t layout_stages = cs_mangle | cs_info | cs_bases;
@@ -232,6 +224,11 @@ CLASS_INFO(t, nvsize, nvalign, primary_idx|nil, nslots).
               number(t) + " is not a power of two within the alignment " +
               number(f->align);
     ok = false;
+  } else if (nslots > vtable_slots_max) {
+    problem = "CLASS_INFO nslots " + number(nslots) + " of G-id " +
+              number(t) + " is above " + number(vtable_slots_max) + " (the "
+              "front end's 16-bit virtual function numbers)";
+    ok = false;
   } else if (has_primary) {
     operand_u64(r.ops[3], primary);
     if (!f->dynamic) {
@@ -275,6 +272,8 @@ CLASS_INFO(t, nvsize, nvalign, primary_idx|nil, nslots).
               "a vptr";
     ok = false;
   }
+  if (ok && !replaying)
+    ok = charge_slots(nslots, problem);
   if (ok) {
     f->nvsize = nvsize;
     f->nvalign = nvalign;
@@ -284,6 +283,36 @@ CLASS_INFO(t, nvsize, nvalign, primary_idx|nil, nslots).
   }
   return ok;
 }  /* a_ref_checker::check_class_info */
+
+bool a_ref_checker::charge_slots(uint64_t slots, std::string &problem)
+/*
+The classes' vtable components are one per slot, and a derived class with a
+primary base has the slots of the base without a function entry of its own:
+a few dozen bytes of stream can make 65535 components.  The contract (spec
+13.1): CLASS_INFO charges the class's nslots, CLASS_BASES the nslots of each
+direct base except the primary one, against a counter of their own
+(slots_total_) with the budget slot_base + slot_per_byte * the stream
+offset.
+*/
+{
+  bool ok = true;
+  uint64_t budget = slot_base;
+
+  slots_total_ += std::min<uint64_t>(slots, UINT64_MAX - slots_total_);
+  if (slot_per_byte != 0 &&
+      position <= (UINT64_MAX - budget) / slot_per_byte)
+    budget += slot_per_byte * position;
+  else if (slot_per_byte != 0)
+    budget = UINT64_MAX;
+  if (slots_total_ > budget) {
+    problem = "the virtual function slots of the classes total " +
+              number(slots_total_) + ", above the budget of " +
+              number(budget) + " (" + number(slot_base) + " + " +
+              number(slot_per_byte) + " per stream byte)";
+    ok = false;
+  }
+  return ok;
+}  /* a_ref_checker::charge_slots */
 
 bool a_ref_checker::check_class_bases(const a_record &r, std::string &problem)
 /*
@@ -341,6 +370,16 @@ CLASS_BASES(t, [(field_idx, flags)...]).
         const a_class_facts *b = ids_.class_facts(field.type);
 
         used[idx] = true;
+        /* The vtable group of the class has a vtable of its own for every
+           direct base but the primary one (whose vtable the class shares,
+           and whose slots its own nslots already count): the slots of those
+           bases count against the budget too. */
+        if (b != nullptr && !replaying &&
+            static_cast<int64_t>(idx) != f->primary_idx &&
+            !charge_slots(b->nslots, problem)) {
+          ok = false;
+          break;
+        }
         direct.push_back(field.type);
         entries.push_back({static_cast<uint32_t>(idx),
                            static_cast<uint8_t>(flags)});

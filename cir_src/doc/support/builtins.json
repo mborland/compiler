@@ -42,7 +42,7 @@
      "status": "partial",
      "since": "≤M5.1",
      "planned": null,
-     "note": "fpclassify with a non-constant result operand and classification of a non-arithmetic value are diagnosed.",
+     "note": "fpclassify with a non-constant result operand and classification of a non-arithmetic value are diagnosed. The type-generic classification builtins also accept _Float16, bfloat16 and _Float128 values (writer-cxx-float-special-bits).",
      "tests": [
       {
        "path": "tests/tests/imported/gnu/c/pr110755.sft.c",
@@ -59,23 +59,26 @@
       {
        "path": "tests/tests/cir/features/builtins/builtins-fp-classify-negative.sft.c",
        "kind": "negative"
+      },
+      {
+       "path": "tests/tests/cir/writer/writer-cxx-float-special-bits.sft.cpp",
+       "kind": "e2e-run"
       }
      ],
      "refs": [
-      "src/ecil_code.c:1516",
-      "src/ecil_code.c:1530"
+      "src/ecil_code.c (setup_fp_call)"
      ]
     },
     {
      "id": "builtins.huge_val_nan",
-     "feature": "__builtin_huge_val, __builtin_inf, __builtin_nan",
+     "feature": "__builtin_huge_val, __builtin_inf, __builtin_nan and __builtin_nans (all float types and suffixes)",
      "papers": [],
      "macro": null,
      "macro_value": null,
      "status": "yes",
      "since": "≤M5.1",
      "planned": null,
-     "note": "",
+     "note": "The plain, f and l forms are folded by the front end; since M6.1c the suffixed forms (f16, f32, f64, f128, f32x, f64x and the bfloat16 suffix f16b) are sent as constants by the writer, as g++ 15 gives them, also through std::numeric_limits. A NaN with a payload string (__builtin_nan(\"1\"), __builtin_nanf128(\"1\")) stays diagnosed by name (see the negative test). A bfloat16 signaling NaN keeps its bits (0x7fa0) in the stream and at -O2 but prints 0x7fe0 at -O0: the pinned LLVM's x86 -O0 code generation passes a bfloat through float and libgcc's __truncsfbf2, which quiets it (upstream; _Float16 and _Float128 signaling NaNs keep their bits). A signaling NaN converted to another floating type by the front end's own constant conversion is quieted before the back end (P-13, front end, scheduled M6.7).",
      "tests": [
       {
        "path": "tests/tests/imported/gnu/c/c23-float-5.sft.c",
@@ -84,9 +87,37 @@
       {
        "path": "tests/tests/imported/gnu/c/c99-math-float-1.sft.c",
        "kind": "e2e-run"
+      },
+      {
+       "path": "tests/tests/cir/writer/writer-cxx-float-special-bits.sft.cpp",
+       "kind": "e2e-run"
+      },
+      {
+       "path": "tests/tests/cir/writer/writer-cxx-float-builtin-negative.sft.cpp",
+       "kind": "negative"
       }
      ],
      "refs": []
+    },
+    {
+     "id": "builtins.float_libm_suffixed",
+     "feature": "Suffixed libm builtins of the extended floating types (__builtin_sqrtf128, __builtin_fabsf128, __builtin_sqrtf16, ...)",
+     "papers": [],
+     "macro": null,
+     "macro_value": null,
+     "status": "no",
+     "since": null,
+     "planned": "M6.2",
+     "note": "The builtins with an f16, f32, f64, f128, f32x, f64x or f16b suffix that compute a value (the libm functions std::sqrt of std::float128_t and the like call them) are diagnosed by name (\"the builtin function ...\") and the function that uses them is dropped. The glibc of the cir-env image exports the f128, f32, f64, f32x and f64x functions (fabsf128, sqrtf128, nanf128, fabsf32x, ...) but none for _Float16 or bfloat16, so the f16 and bf16 ones need an operation of their own (M6.2, the first ECIL 1.4 float items). The constant builtins (huge_val, inf, nan, nans) are translated (builtins.huge_val_nan); a payload NaN string stays diagnosed.",
+     "tests": [
+      {
+       "path": "tests/tests/cir/writer/writer-cxx-float-libm-negative.sft.cpp",
+       "kind": "negative"
+      }
+     ],
+     "refs": [
+      "src/ecil_code.c:1339 (note_unsupported_builtin)"
+     ]
     },
     {
      "id": "builtins.bswap",
@@ -153,8 +184,8 @@
       }
      ],
      "refs": [
-      "src/ecil_code.c:1690",
-      "src/ecil_type.c:2500"
+      "src/ecil_code.c (setup_clzg_call)",
+      "src/ecil_type.c (special_names)"
      ]
     },
     {
@@ -182,8 +213,7 @@
       }
      ],
      "refs": [
-      "src/ecil_type.c:2502",
-      "src/ecil_type.c:2523"
+      "src/ecil_type.c (special_names)"
      ]
     },
     {
@@ -281,9 +311,8 @@
       }
      ],
      "refs": [
-      "src/ecil_code.c:1719",
-      "src/ecil_code.c:1727",
-      "src/ecil_code.c:3325",
+      "src/ecil_code.c (setup_alloca_align_call)",
+      "src/ecil_code.c (do_call)",
       "cir_src/lib/cirgen/expr.cpp:1848"
      ]
     },
@@ -330,7 +359,7 @@
       }
      ],
      "refs": [
-      "src/ecil_code.c:3295",
+      "src/ecil_code.c (do_call)",
       "doc/project.md §4.4"
      ]
     },
@@ -346,7 +375,7 @@
      "note": "Always folds to the unknown answer ((size_t)-1, or 0 for the minimum kinds), so no bound is ever checked. Becomes llvm.objectsize.",
      "tests": [],
      "refs": [
-      "src/ecil_code.c:3251",
+      "src/ecil_code.c (do_call)",
       "doc/project.md §4.3"
      ]
     },
@@ -393,7 +422,7 @@
       }
      ],
      "refs": [
-      "src/ecil_type.c:3224"
+      "src/ecil_type.c:3397 (compute_func_state)"
      ]
     },
     {
@@ -415,7 +444,7 @@
       }
      ],
      "refs": [
-      "src/ecil_code.c:3271"
+      "src/ecil_code.c (do_call)"
      ]
     },
     {
@@ -443,7 +472,7 @@
       }
      ],
      "refs": [
-      "src/ecil_code.c:3295"
+      "src/ecil_code.c:3509 (do_call)"
      ]
     },
     {
@@ -471,7 +500,7 @@
       }
      ],
      "refs": [
-      "src/ecil_code.c:3295"
+      "src/ecil_code.c:3509 (do_call)"
      ]
     },
     {
@@ -491,7 +520,7 @@
       }
      ],
      "refs": [
-      "src/ecil_code.c:3295"
+      "src/ecil_code.c:3509 (do_call)"
      ]
     },
     {
@@ -511,7 +540,7 @@
       }
      ],
      "refs": [
-      "src/ecil_code.c:3295",
+      "src/ecil_code.c:3509 (do_call)",
       "doc/project.md §4.4"
      ]
     },
@@ -532,7 +561,7 @@
       }
      ],
      "refs": [
-      "src/ecil_code.c:3295"
+      "src/ecil_code.c:3509 (do_call)"
      ]
     },
     {
@@ -552,8 +581,8 @@
       }
      ],
      "refs": [
-      "src/ecil_code.c:3295",
-      "src/ecil_type.c:681"
+      "src/ecil_code.c:3509 (do_call)",
+      "src/ecil_type.c:815 (ecil_note_unsupported_type)"
      ]
     },
     {
@@ -568,7 +597,7 @@
      "note": "No returns_twice is set anywhere, and the calls are not diagnosed: an optimizing build may miscompile a function that calls them.",
      "tests": [],
      "refs": [
-      "src/ecil_code.c:3295",
+      "src/ecil_code.c (do_call)",
       "doc/project.md §4.1"
      ]
     },
@@ -597,7 +626,7 @@
       }
      ],
      "refs": [
-      "src/ecil_code.c:3295"
+      "src/ecil_code.c:3509 (do_call)"
      ]
     },
     {
@@ -621,7 +650,7 @@
       }
      ],
      "refs": [
-      "src/ecil_code.c:3295"
+      "src/ecil_code.c:3509 (do_call)"
      ]
     },
     {
@@ -641,7 +670,7 @@
       }
      ],
      "refs": [
-      "src/ecil_code.c:3295"
+      "src/ecil_code.c:3509 (do_call)"
      ]
     },
     {
@@ -669,7 +698,7 @@
       }
      ],
      "refs": [
-      "src/ecil_code.c:3295"
+      "src/ecil_code.c:3509 (do_call)"
      ]
     }
    ]

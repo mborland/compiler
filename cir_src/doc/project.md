@@ -35,6 +35,7 @@ uncommitted or unstaged longer than needed.
 | (M6.1b plan), (P-7) | `8682542199` `b1c6c60d7c` `20c0f60e98` | The M6.1b plan and doc tidy; the cherry-pick of GH #525 (P-7, the user's fix on `fix/525`); its probe and docs |
 | M6.1b | `82c454e70b` | SEC-1 triaged and the Mythos delta review `delta-m61a` (SEC-D1-1 to -4); the ECIL validator hardened inside 1.3 (expansion and slot budgets, layout and type rules, linear bracket walks, `max_depth`; `ecil_format.md` §13.1) with matching writer diagnoses; P-1 loud, P-4 and P-5 fixed (volatile initialization, array-of-class copies), P-8 (weak structors) and W4 (extern-template members) fixed; hooks gated, `-z nodelete`; lit in the gate; the UBSan preset; the fuzz harness (4 clean F-format core-hours); the pin inventory |
 | (M6.1c plan) | (the commit that adds this row) | The M6.1c plan (`plans/`), written on 2026-11-13; the handoff tidy (the finished §6 rows shortened, the M6.1b plan and scratch deleted) |
+| (GH #536), M6.1c | `b822310afb` (the commit that adds this row) | The user's fix for SEC-D1-2, cherry-picked. `_Float16`, `bfloat16` and `_Float128` constants and the suffixed `inf`/`nan`/`huge_val` builtins encoded; the `FBITS` rule; the ABI against g++ and clang (12 mixed-TU cases); 71 of 120 libstdc++ headers `yes`; the Mythos delta review `delta-m61b` and its fixes (SEC-D2-1 to -6: the constant-leaves and vtable-group budgets with writer mirrors); P-14 fixed; front-end defects P-9 to P-13 reported; the depth theme split off to M6.1d |
 
 M6.R rebased every commit above onto `main` and ended each subject with
 ` []` (main's commit policy; user, 2026-11-07), so their hashes changed.
@@ -54,22 +55,20 @@ The old box `192.168.1.167` is retired: its home directory was wiped on
 2026-10-28, with the M5 trees, gate evidence and every baseline. M5.1
 session 1 rebuilt the images and baselines on clang4.
 
-**Numbers at M6.1b** (clang4, lean gate, §9): C corpus 1663/2561 (as at
-M6.1a); C++ corpus 1475/1823 (M6.1a: 1472); cir-suite 844/844 in both
-configurations; support table 426 rows (268 yes, 47 partial, 96 no, 15
-ignored, 0 unverified); mixed-tu 70/70; identity identical to
-`identity-m61b`; day and day32 identical to day-base after the P-7
-recordings. Assembly: 2563 C files identical but one (W1), 1952 C++
-identical but six (W3, P-7). Fuzzing: 4.0 F-format core-hours, 188.6
-million executions, 0 findings. Perf, rss, chunk-rss and attr-diff were
-not re-measured.
+**Numbers at M6.1c** (clang4, lean gate, §9): C corpus 1701/2561
+(M6.1b: 1663); C++ corpus 1481/1823 (M6.1b: 1475); cir-suite 887/887 in
+both configurations; support table 427 rows (293 yes, 27 partial, 93 no, 14
+ignored, 0 unverified); mixed-tu 118/118 per host; identity identical to
+`identity-m61c`; day and day32 identical to day-base. Fuzzing on the final
+`lib/format`: 4.0 F-format core-hours, 43.4 million executions, 0
+findings; F-full 1 core-hour, no sanitizer report. Library instructions
++4 to +12% over M6.R on real-world units (accepted; M6.1d reduces it).
 
-**Now:** M6.1b is done (2026-11-12; the table above, §9, and the register
-in `security.md` §5). Next is **M6.1c**: run it from
-`plans/M6.1c-extended-floats-nesting-depth.md` (written on 2026-11-13;
-decision 61). Its themes are the extended floating types, SEC-1-5's
-downstream time with a default `max_depth`, review R3's follow-ups, and
-the Mythos delta review of M6.1b.
+**Now:** M6.1c is done (2026-11-13; the table above, §9, and the register
+in `security.md` §5). Next is **M6.1d**, the nesting depth (SEC-1-5) and
+P-15, planned from §6 and from Theme D of
+`plans/M6.1c-extended-floats-nesting-depth.md` (keep that plan until
+M6.1d is planned).
 
 ## 1. Map
 
@@ -88,7 +87,7 @@ the Mythos delta review of M6.1b.
 | What the back end supports (cppreference-style; the single source for docs and deck) | `support/` (`support/README.md`; rendered `support/support.md`, `doc/source/cir_support.inc` (included by `doc/source/cir_be.rst`), `exsum/support.svg`) |
 | Threat model, security audits, findings register | `security.md` |
 | Session plans (one per sub-milestone, from M6.1b) | `plans/` |
-| Defect reports written for `main` | `reports/` |
+| Defect reports written for `main` | `reports/` (once upstreamed: `archive/reports/`) |
 
 The scratch notes of M5.1 and of M6.0 to M6.1b (`.tmp/m51/`, `.tmp/m6/s0`
 to `s3`) and the plans of those sessions were deleted when the next
@@ -363,7 +362,7 @@ decision.
       session needs may live only in scratch.
 60. The answers of M6.1b (user, 2026-11-12):
     - **SEC-D1-2** (`__thread` variable templates): the user fixes it on
-      `main`, as P-7 (decision 59; `reports/SEC-D1-2-*`).
+      `main`, as P-7 (decision 59; `archive/reports/SEC-D1-2-*`).
     - **No default bracket-depth cap.** `max_depth` stays unlimited by
       default; M6.1c removes the superlinear time of nested empty scopes
       and then sets a default from measured end-to-end time (SEC-1-5).
@@ -377,6 +376,26 @@ decision.
     - **Delta review.** M6.1b's reader, validator and emitter changes get
       the Mythos delta review `delta-m61b` in M6.1c (the standing
       trigger); M6.1c's own changes go to SEC-2.
+
+62. The answers of M6.1c (user, 2026-11-13):
+    - **GH #536** (SEC-D1-2, `__thread` variable templates) was
+      upstreamed on `origin/fix/536`; it was cherry-picked onto `cir` as
+      `b822310afb`. Reports whose fix is upstreamed move to
+      `archive/reports/` (P-7 and SEC-D1-2 so far).
+    - **P-9 to P-13** (front-end constant folding of the extended
+      floating types, every configuration; `reports/`): High except P-13
+      (Low); the user fixes them on `main`; scheduled M6.7 (row
+      `cxx23.extended_floating_types`).
+    - (Orchestrator, under decision 59.) The depth theme (D1 to D4,
+      SEC-1-5) moved to M6.1d; the counted F-format fuzz uses a 20 s
+      per-input limit, because a stream at the vtable-group bound costs
+      about 3.5 s.
+    - **Perf** (gate M6.1c): the library's +4 to +12% instructions over
+      M6.R on real-world units (two walks at `finish`: M6.1c's
+      symbol-use walk for SEC-D2-4 and M6.1b's second liveness pass) is
+      accepted; the baseline becomes `m61c-base-perf.json` and the
+      reduction is an M6.1d item. M6.1b alone was 2.4x to 9x slower on
+      those units (its gate skipped perf); M6.1c removed that.
 
 ### 2.1 Retired
 
@@ -412,8 +431,11 @@ cited notes. "M5.1" marks an item the current milestone fixes (§6).
   bit-fields; inline asm, statement expressions, computed goto; the alias,
   ifunc, weakref, cleanup, constructor, destructor and init_priority
   attributes; builtins without a mapping (`__sync_*`, `__atomic_*`, the
-  setjmp family); constants of `_Float16`, `bfloat16` and `_Float128` and
-  their suffixed builtins (M6.1c; the types and their arithmetic work); a
+  setjmp family); the suffixed libm builtins of the extended floating
+  types (`__builtin_sqrtf128`, the `f16` and `f16b` ones; M6.2) and
+  `__builtin_nan*` with a payload string; a hexadecimal `_Float32` or
+  `bfloat16` literal that reaches the writer (P-9: the front end keeps 0;
+  M6.7); a
   wide string followed
   by elements, flexible-array-member initializers, a GNU range designator
   followed by more initializers (H1 §4; `ecil_type.c`, `ecil_code.c`,
@@ -446,15 +468,6 @@ cited notes. "M5.1" marks an item the current milestone fixes (§6).
   seen under CIR, other configurations not checked; for `main`, M6.1b). M6.1b fixed the common
   copies (P-5: implicit and defaulted copy and move constructors, lambda
   array captures, structured bindings of arrays).
-- C++23 units that include `<numbers>` (about 45 libstdc++ headers,
-  `<iostream>` among them): its `_Float16`, `bfloat16` and `_Float128`
-  constants are reported as errors although unused (header sweep, M6.1a;
-  C++20 works). The writer cannot encode constants of those formats
-  (`arg_float_value`, `ecil_const.c`: the only block; the front end marks
-  the explicit specializations referenced, so they are always streamed),
-  and the library reports every dropped unreferenced variable as an
-  error, because its initializer may have had effects (`globals.cpp`;
-  decision 16). M6.1c encodes them (its plan, Theme F).
 - New limits since M6.1b (`ecil_format.md` §13.1), diagnosed by the
   writer before the library would reject the stream; valid source that
   compiled at M6.1a can now be diagnosed: constants whose expansion
@@ -464,7 +477,13 @@ cited notes. "M5.1" marks an item the current milestone fixes (§6).
   constant over 2^31 elements that is not all zero; a pointer or array
   type chain deeper than 1024; virtual function slots over the same
   budget (a base with thousands of virtual functions under thousands of
-  derived classes); integer constants of a `_BitInt` type.
+  derived classes); integer constants of a `_BitInt` type. Since M6.1c
+  (SEC-D2): a class hierarchy whose vtable group has more than about 2^20
+  base subobjects or slots (two classes per level, 17 levels; a chain of
+  about 2,000 dynamic classes), and constants counted by their leaves (a
+  repeated aggregate is charged every repeat; the null constant of a
+  record holding data-member pointers counts its vptr, virtual bases and
+  padding).
 
 ### 4.2 Silent (not diagnosed)
 
@@ -513,11 +532,17 @@ cited notes. "M5.1" marks an item the current milestone fixes (§6).
   (`ecil_write.c:249-258`) (H1 §4).
 - No debug info; with chunking it will need one `DICompileUnit` per TU
   (`chunk.cpp` `copy_attributes`) (H1 §4, H4 §4.2; M6).
-- `_Float16`, `bfloat16` and `_Float128` reach the library as half,
-  bfloat and fp128, and arithmetic on run-time values works; their
-  constants are not encoded (§4.1), no test covers quad in the library,
-  the `FBITS` length is not checked against the format, and the ABI
-  against g++ is unprobed. M6.1c (decision 59).
+- `_Float16` and `bfloat16` arithmetic rounds every operation
+  (`FLT_EVAL_METHOD` 0, as the front end, g++ and clang advertise; clang's
+  `-ffloat16-excess-precision=none`). gcc and clang compute these types in
+  `float` by default, so results differ when an intermediate leaves their
+  range or precision: `(int)((_Float16)1100*(_Float16)1100/(_Float16)1100)`
+  is 1100 in gcc and clang and INT_MIN under CIR (measured in M6.1c; rows
+  `c23.float_types`, `cxx23.extended_floating_types`).
+  A bfloat16 signaling NaN passed by value is quieted at -O0 by the pinned
+  LLVM's x86 lowering (`__truncsfbf2`). The front end folds some constant
+  conversions wrongly in every configuration (P-9 to P-13, the user's
+  fixes on `main`, M6.7).
 - `gnu_inline` in GNU C++ is always inline-only: the IL cannot say whether
   the definition is `extern` (H2 §4).
 - The writer streams every header inline function, referenced or not; lazy
@@ -579,8 +604,9 @@ checked rows (decision 31), each with its reason:
 - Entry-block allocas lose slot reuse and scoped lifetime markers; `agg.tmp`
   plus one `__retval` costs a copy per aggregate call or return (waits on
   upstream CallConvLowering NRVO) (H1 §5).
-- The quadratic MLIR verifier at nesting depth (20k nested ifs about 49 s;
-  not re-measured since the pin moved) (H1 §5).
+- The quadratic MLIR verifier at nesting depth (20k nested ifs about 49 s
+  in H1; the M6.1c curves per nesting kind are
+  `research/m6_depth_curves.md`): M6.1d (SEC-1-5) (H1 §5).
 
 ### 4.7 Documented differences from g++ (clang-consistent)
 
@@ -780,7 +806,7 @@ the meta session M6.0. The scope and order are decision 55.
 - **Security.** The audits SEC-1 to SEC-4 and their policy are
   `security.md` §3 (decision 53).
 
-Done (what each added is the §0 table): M5.1 (2026-11-06), M6.0 (2026-11-07), M6.R and M6.1a (2026-11-08), M6.1b (2026-11-12; §9). Next: M6.1c.
+Done (what each added is the §0 table): M5.1 (2026-11-06), M6.0 (2026-11-07), M6.R and M6.1a (2026-11-08), M6.1b (2026-11-12), M6.1c (2026-11-13; §9). Next: M6.1d.
 
 | Id | Theme | Items | Exit |
 | --- | --- | --- | --- |
@@ -788,9 +814,10 @@ Done (what each added is the §0 table): M5.1 (2026-11-06), M6.0 (2026-11-07), M
 | M6.R | Rebase onto `main` | Done 2026-11-08 (`70b1a2e326`). The two §4.8 mangler defects are not fixed on `main` (M6.5) | Met |
 | M6.1a | Probes and negative tests; SEC-1 | Done 2026-11-08 (`40c1a4a04a`) | Met |
 | M6.1b | SEC-1 triage, housekeeping, fuzzing | Done 2026-11-12 (`82c454e70b`). Left for later: SEC-1-5's downstream time and R3's follow-ups (M6.1c), the compact volatile aggregate form (M6.2), four array-copy shapes (M6.7), the F-full buckets (M6.10) | Met (4 clean F-format core-hours; the register is triaged) |
-| M6.1c | Extended floating types; nesting depth | The items are in `plans/M6.1c-extended-floats-nesting-depth.md` (themes F and D, C1 to C3, A0 to A5), with its corrections to the earlier text of this row. In short: encode `_Float16`, `bfloat16` and `_Float128` constants (the front end keeps exact half and quad bytes; bfloat16 is rounded from binary32) and the suffixed builtins that fit in ECIL 1.3; check the `FBITS` length; library tests for half, bfloat and fp128 and the ABI against g++; the header sweep re-recorded and the float rows re-planned from M6.7. SEC-1-5: no `cir.scope` for a block without cleanups (a library change), non-recursive module destruction, then a default `max_depth` the user chooses from measured curves, diagnosed first by the writer, with the stress ladder resized under it. The Mythos delta review `delta-m61b` (decision 61). Review R3's follow-ups (`ECIL_GF_DMP_CHARGED`, the dead rule block and three texts in the library). What needs a format addition moves to M6.2; if the session grows, the depth theme becomes M6.1d. | The C++23 header sweep no longer fails on a floating constant; measured curves per nesting kind, our own superlinear costs removed, and a default `max_depth`; the delta review is triaged |
+| M6.1c | Extended floating types; delta review | Done 2026-11-13 (gate commit, §0). `_Float16`, `bfloat16` (round-to-nearest-even of the front end's binary32) and `_Float128` constants and the suffixed `inf`/`nan`/`huge_val` builtins encoded; the `FBITS` rule; the ABI against g++ and clang; the header sweep re-recorded (71 of 120 headers `yes`). The Mythos delta review `delta-m61b` and its fixes (SEC-D2-1 to -6, the constant-leaves and vtable-group budgets with writer mirrors); P-14 fixed. Front-end defects P-9 to P-13 for the user (M6.7). Split off: the depth theme (M6.1d) | Met (the sweep no longer fails on a floating constant; the delta review triaged) |
+| M6.1d | Nesting depth (SEC-1-5) | From M6.1c's plan, Theme D: no `cir.scope` for a block without cleanups (a library change), non-recursive module destruction, then a default `max_depth` the user chooses from measured curves (the baseline: `research/m6_depth_curves.md`, ±50% host noise; separate host variance first), diagnosed first by the writer, with the stress ladder resized under it and `--stress-timeout` lowered; the D4 fuzz. Also: P-15 (upstream's O(N^2) translation of constant arrays of aggregates; High); the perf residue of the two finish-time walks (share one liveness pass); the writer's 24 bytes per array entry in order (a running sum suffices); R3's `intern_array` size-0 floor; a source-level test for P-14; the 6 stale `cxx.json` cites; tooling: perf is never skipped, and a cancelled test fails `cir-suite` | SEC-1-5 Fixed: a stream at the cap of every kind finishes in the accepted time; the 100,000-block reproducer is a format error |
 | (M6.Pb) | Dropped (user, 2026-11-12; decision 60) | No bump: the M6.1b inventory (`research/m6_pin_inventory.md`) found that the pin has what M6.2 to M6.9 need, and stack protectors and debug info are missing upstream too. A milestone whose spike fails against the pinned lowering bumps once first | Gate against the new baselines |
-| M6.2 | Builtins the optimizer evaluates | ECIL 1.4 opens. `__builtin_constant_p` → `llvm.is.constant`. `__builtin_object_size` and `__builtin_dynamic_object_size` → `llvm.objectsize`. FORTIFY probes (`__builtin___*_chk`, `__builtin_va_arg_pack`, `gnu_inline`). The placement-new form Boost container needs. | The sort kernel builds; the FORTIFY probes abort; the real-world unit count rises (6/15) |
+| M6.2 | Builtins the optimizer evaluates | ECIL 1.4 opens. First the 1.4 float items (M6.1c's F5): the suffixed libm builtins of the extended floating types (`builtins.float_libm_suffixed`), as calls where glibc has the symbol and as operations for `f16`/`f16b`. `__builtin_constant_p` → `llvm.is.constant`. `__builtin_object_size` and `__builtin_dynamic_object_size` → `llvm.objectsize`. FORTIFY probes (`__builtin___*_chk`, `__builtin_va_arg_pack`, `gnu_inline`). The placement-new form Boost container needs. | The sort kernel builds; the FORTIFY probes abort; the real-world unit count rises (6/15) |
 | M6.3 | Atomics | `__atomic_*`, `__sync_*`, C11 `_Atomic`, memory orders. `__builtin_clear_padding`. The x86 add-with-carry builtins. | `<atomic>`, `<memory>` and `<regex>` pass the sweep; Boost format and multiprecision build |
 | M6.4a | Nothing silent; SEC-2 starts | `section`, visibility and `transparent_union`: implement where cheap, otherwise diagnose; must-understand in 1.4. Diagnose `ms_abi`. `returns_twice` for the setjmp family and `vfork`. `-fwrapv` and `-fno-strict-overflow` as options. eccp warns on every gcc codegen flag it ignores (CIR-gated), for example `-g` until M6.8 and `-p`/`-pg`. | 0 `ignored` |
 | M6.4b | Hardening codegen | `-fstack-protector*`, `-fstack-clash-protection`, `-fcf-protection`, `-ftrivial-auto-var-init`. If auto-var-init does not fit, ask the user about M7. | Hardening rows green, or diagnosed |
@@ -911,56 +938,56 @@ entries move into pending files in M6.R; their tags stay open (decision
 
 ## 8. Open questions for the user
 
-None. The M6.1b questions were answered on 2026-11-12 (decision 60) and
-the planning questions for M6.1c on 2026-11-13 (decision 61). M6.1c will
-ask for the default depth cap, and whether it may have no in-process
-override until ECIL 1.4, once it has the measurements.
+None open. M6.1d will ask for the default depth cap, and whether it may
+have no in-process override until ECIL 1.4, once it has re-measured the
+curves after removing empty `cir.scope`s (decisions 60 and 62).
 
 ## 9. Latest gate evidence
 
-**M6.1b** (lean gate, clang4, tree `m6r-int`; evidence
-`m6r-int/.tmp/checkpoint-20261112-161507` with `summary.md` and
-`resume-note.txt`). `edg-cir-checkpoint --lean
-chunk,lazy,library,shared-src,speed,support,tests,tests-reference,tooling,writer
---lean-base 40c1a4a04a --jobs 48`, with the steps the advisor added
-(chunk-identity, crash-sweep, m4-stress, cpp-stress, stress, symbols,
-mixed-tu, lazy-identity), against `m6r-base-status`, `m61a-base-asm`,
-`m61a-base-cpp-asm`, `identity-m61b` and day-base. It ran on the index
-tree `acc48a5f` (117,477 blobs equal on both hosts). The first run failed
-corpus, day and day32 on recordings only; after 36 recordings were synced
-(23 C corpus recordings with the new writer diagnoses and warnings; the 13
-re-recordings of the user's revised GH #525 commit `78f9fbd67e`, each
-equal to the observed output) and the `pr82692` triage line added, a
-resume re-ran them. 25 of 27 steps passed: build, identity (720 files
-identical to `identity-m61b`), isolation, cir-suite (844/844 in both
-configurations), corpus (1663/2561, FE_CRASH 0, LIB_CRASH 0), modes,
-stress (the 60,001-deep ladder, 1896 s), writer-stress (318), day and
-day32 (45494 cases per configuration, statuses identical), ctest (5
-presets with lit: 253/254, release 246/254, ASan 253/254, UBSan 253/254),
-cpp-corpus (1475/1823 in both configurations, 0 PASS to not-PASS),
-cpp-modes, cpp-writer-stress (322), cpp-stress, poison, crash-sweep,
-symbols, mixed-tu (70/70 with g++ and clang), m4-stress, opt-corpus
-(every worse case triaged; new: `pr82692`, `upstream`: W1 keeps a
-volatile store, so a NaN compare runs, and LLVM without strictfp raises
-FE_INVALID as clang -O2 does), tools-test (373), lazy-identity,
-chunk-identity, support-sweep (`--gate M6.1b`, 0 errors). Attributed:
-asm-diff (2563 identical; 1 other, `pr52769`, the W1 volatile aggregate
-stores) and cpp-asm-diff (1952 identical; 5 status changes, the tests W3
-now translates, `ctor_init26`, `init33`, `lambda-array`, `decomp6`,
-`paren-init7`; 1 symbols change, `decomp58`, the only stream P-7 changes).
-Of those five, `lambda-array`, `decomp6` and `paren-init7` now pass (the C++ corpus's +3); `ctor_init26` and `init33` get past the array copy but still stop at a later unsupported construct (the destructor of an array element that may throw), so no newly translated test fails at run time. Skipped with reasons in the table: perf, rss, chunk-rss,
-slow-below-threshold, attr-diff, names-check. Checked after the gate tree
-(no binary changes): the P-8 run test in both configurations,
-`make_support.py --check --gate M6.1b`, the Changes entries, the F-full
-script `fuzz_full.py` (its re-run is below), four stale W3 cpp-corpus
-recordings and three expectation lines (`lambda-array`, `decomp6`,
-`paren-init7` now pass), and comment-only edits in `src/ecil_code.c`
-(comment-stripped text identical). Fuzzing: the
-counted F-format run (16 jobs x 900 s, 2 s per input, ASan and UBSan) on
-`lib/format` sources md5-identical to the gate tree, 188,576,101
-executions, 0 findings; F-full 1 core-hour under ASan with
-`EDG_CIR_NO_GUARD`, no sanitizer report, its assertion buckets in §6
-M6.10. `m61b-base-asm` and `m61b-base-cpp-asm` were cut from this evidence
-and made the tool defaults in this commit, so the next gate starts green.
-Pre-existing and left alone: `_2p`'s expectation of `complit12` (PASS)
-was already stale at M6.R.
+**M6.1c** (lean gate, clang4, tree `m6r-int`; evidence
+`m6r-int/.tmp/checkpoint-20261113-141426`, notes `.tmp/m6/s4/` until
+M6.1d is planned). `edg-cir-checkpoint --lean
+writer,library,tests,tests-triage,goldens,tooling,support,linkage,speed,chunk,lazy,shared-src
+--lean-base 82c454e70b --jobs 48` on the index tree `3672fd11`, against
+`identity-m61c` (cut from a clean `b822310afb`, because GH #536 changed
+`decls.h`), `m6r-base-status`, `m61b-base-asm`, `m61b-base-cpp-asm`,
+day-base and `m6r-base-perf.json`. Re-scoped for the split (advisor call
+point 7; `.tmp/m6/s4/gate-preregistration.md`): the stress ladder stays at
+60,001 brackets, and F-full's deep bucket belongs to M6.1d.
+
+- **First pass, 25 of 31 steps:** identity (720 files identical),
+  isolation, cir-suite, modes, stress, writer-stress (343), rss (max 81%),
+  day and day32 (45,496 cases each, identical), ctest (5 presets with lit),
+  cpp-corpus (1481/1823 in both configurations, 0 PASS to not-PASS),
+  cpp-modes, cpp-writer-stress, cpp-stress, poison, symbols, mixed-tu
+  (118/118 per host, the 12 F6 cases included), m4-stress, opt-corpus,
+  tools-test, lazy-identity, chunk-identity, chunk-rss,
+  slow-below-threshold.
+- **Attributed:** asm-diff (2518 identical; 34 tests that now translate;
+  12 differ only by signaling-NaN constant bytes, item B) and cpp-asm-diff
+  (1951 identical; 7 float tests that now translate); `m61c-base-asm` and
+  `-cpp-asm` were cut from this evidence and made the tool defaults.
+- **Resumed:** corpus (1701/2561, 0 crashes; the newly passing float tests
+  re-recorded; `nonnull-3` is a pre-existing CIR failure, triaged: the
+  HEAD and staged writer and library behave the same, and CIR had only
+  inherited `main`'s `default` expectation) and support-sweep (renders),
+  on `84abe483`. crash-sweep: the two writer tests at the budget bound ran
+  for hours in upstream's O(N^2) translation of constant arrays of
+  aggregates (P-15, M6.1d); they became stream goldens. cir-suite (887/887
+  in both configurations, 0 cancelled), crash-sweep (0 problems),
+  support-sweep (`--gate M6.1c`, 0 errors) and tools-test (374) then passed
+  on `10570461`; the commit's tree differs from it only in docs
+  (`cookbook.md`, `project.md`, `security.md`) and the Changes entry, and
+  from the gate tree `3672fd11` only in recordings, expectations, renders,
+  docs, the two converted test sources and the three tool defaults.
+- **perf:** +11.79% library instructions over M6.R (real-world units;
+  front end within 0.06%); accepted by the user, `m61c-base-perf.json` cut
+  (decision 62).
+- **Fuzzing, outside the gate, on the final code:** F-format 16 x 900 s
+  (`TIMEOUT_MS=20000`), 43,368,607 executions, 0 findings (713 `slow-*`
+  inputs, all mutations of the vtable-bound seed); F-full 1 core-hour under
+  ASan, 164,337 runs, no sanitizer report, 6 buckets all identical on the
+  `494414dfd5` library (M6.10).
+- **Reviews:** cir-review R1 (changes required), R2 (approve with
+  follow-ups), R3 (code approved; one recording fix); the Mythos delta
+  review `delta-m61b` (§0, `security.md` §5).

@@ -1,0 +1,11 @@
+; expect: format C_FLOAT FBITS of 9 bytes, but floating format 4 has 10
+ecil 1.0 features=0x00000000
+frame HEADER
+  STR 1 "x86_64-unknown-linux-gnu"
+  HDR_TARGET 1 nil nil 64 64 6
+  HDR_LANG 0 201112 0
+frame DECLS
+  TY_FLOAT 1 4 16 16
+  C_FLOAT 1 fbits:9:0x3fff80000000000000
+frame END
+  END 2 0

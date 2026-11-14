@@ -301,6 +301,53 @@ A string id operand: it must have been introduced by STR.
   return ok;
 }  /* a_ref_checker::need_sid */
 
+bool a_ref_checker::check_float_operand(const a_record &r,
+                                         std::string &problem)
+/*
+C_FLOAT and CONST_FLOAT (spec 13.1, "Floating constants"): the type is a
+floating type, and the operand is an f32 for the single format, an f64 for
+the double format, and FBITS of exactly the significant bytes of the format
+(2, 2, 10, 16 and 16) for every other format.
+*/
+{
+  bool ok = true;
+  uint64_t g = 0;
+  const a_gid_entry *t = operand_u64(r.ops[0], g) ? ids_.find_gid(g) : nullptr;
+  const an_operand &op = r.ops[1];
+
+  if (t == nullptr || t->kind != gk_float) {
+    problem = std::string(r.info->name) + " of G-id " + number(g) +
+              ", which is not a floating type";
+    ok = false;
+  } else if (t->role == eff_ieee_single || t->role == eff_ieee_double) {
+    an_operand_kind want = t->role == eff_ieee_single ? an_operand_kind::f32
+                                                      : an_operand_kind::f64;
+
+    if (op.kind != want) {
+      problem = std::string(r.info->name) + " of the " +
+                (t->role == eff_ieee_single ? "single" : "double") +
+                " format needs " +
+                (t->role == eff_ieee_single ? "an f32" : "an f64") +
+                " operand";
+      ok = false;
+    }
+  } else if (op.kind != an_operand_kind::fbits) {
+    problem = std::string(r.info->name) + " of floating format " +
+              number(t->role) + " needs an FBITS operand";
+    ok = false;
+  } else {
+    static const uint32_t bytes[] = {2, 2, 4, 8, 10, 16, 16};
+
+    if (op.length != bytes[t->role]) {
+      problem = std::string(r.info->name) + " FBITS of " + number(op.length) +
+                " bytes, but floating format " + number(t->role) +
+                " has " + number(bytes[t->role]);
+      ok = false;
+    }
+  }
+  return ok;
+}  /* a_ref_checker::check_float_operand */
+
 bool a_ref_checker::check_int_value(const an_operand &type,
                                     const an_operand &value, const char *what,
                                     std::string &problem)
@@ -567,14 +614,10 @@ entity or re-issue it (the same kind only).
   if (ok) {
     operand_id(r.ops[1], t);
     te = ids_.find_gid(t);
+    /* (A DECL_VAR type that is void or a function type is refused above.) */
     if (kind == gk_func && te->kind != gk_func_type) {
       problem = "DECL_FUNC type G-id " + number(t) +
                 " is not a function type";
-      ok = false;
-    } else if (kind == gk_var &&
-               (te->kind == gk_func_type || te->kind == gk_void)) {
-      problem = "DECL_VAR type G-id " + number(t) +
-                " is not an object type (function or void)";
       ok = false;
     }
   }
@@ -1294,6 +1337,15 @@ Apply the reference rules of one record.
                            problem);
     if (ok)
       operand_u64(r.ops[r.opcode == eop_ty_bool ? 1 : 2], ne->size);
+    if (ok && r.opcode == eop_ty_float) {
+      uint64_t format = 0;
+
+      /* The format is kept (spec 13.1, "Floating constants"): the rule for
+         the operand of a floating constant and the ABI decoder's type names
+         need it.  The schema already refuses an id above 6. */
+      operand_u64(r.ops[1], format);
+      ne->role = static_cast<uint8_t>(format);
+    }
     break;
   case eop_ty_int:
     ne = introduce(r.ops[0], gk_int, problem);
@@ -1923,6 +1975,8 @@ Apply the reference rules of one record.
   case eop_c_string:
   case eop_c_ptr:
     ok = need_type(r.ops[0], false, problem);
+    if (ok && (r.opcode == eop_c_float || r.opcode == eop_const_float))
+      ok = check_float_operand(r, problem);
     if (ok && r.opcode == eop_c_string && operand_u64(r.ops[0], v)) {
       const a_gid_entry *at = ids_.find_gid(v);
       const a_gid_entry *el = at != nullptr && at->kind == gk_array
@@ -1963,8 +2017,9 @@ Apply the reference rules of one record.
       if (ok && zt != nullptr && zt->kind == gk_record)
         cf = ids_.class_facts(static_cast<uint32_t>(rg));
       if (ok && cf != nullptr && cf->dynamic) {
-        problem = "C_ZERO of a dynamic class (a constant of a dynamic class "
-                  "lists its members)";
+        problem = std::string(r.info->name) + " of G-id " + number(v) +
+                  ", which is or holds the dynamic class G-id " + number(rg) +
+                  " (a constant of a dynamic class lists its members)";
         ok = false;
       }
     }

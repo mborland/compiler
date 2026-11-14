@@ -1,0 +1,31 @@
+; F2 (M6.1c): the six floating formats of the stream (ieee half 0, bfloat16 1,
+; single 2, double 3, x87 80-bit 4, binary128 5) through the library: the
+; four arithmetic operations, negation and the six comparisons of two values,
+; the casts between every two formats and from a 64-bit integer, a constant
+; given with FBITS (2, 2, 10 and 16 bytes) in a function and as the
+; initializer of a global.  Every function takes and returns an int, so the
+; test does not depend on how a half or a quad value is passed (that is the
+; mixed-tu cases'); a gcc driver calls them all and compares with its own
+; arithmetic on the same values (rounding each result to its type first: gcc
+; keeps a half or bfloat16 result in float until it is stored, FLT_EVAL_METHOD
+; 16, where the library rounds every operation: 100 * 100 in bfloat16 is
+; 9984 here and 10000 there).  -O0 and -O2: the pin lowers half and
+; bfloat16 through libgcc's __extendhfsf2, __truncsfhf2 and __truncsfbf2, and
+; quad through the __addtf3 family.
+; RUN: cat %S/Inputs/header.txt > %t.txt
+; RUN: %python %S/gen_float_formats.py ecil >> %t.txt
+; RUN: %python %S/gen_float_formats.py driver > %t.c
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: %edg-cir --emit=obj -O0 -o %t0.o %t.ecil
+; RUN: gcc -w -o %t0.exe %t.c %t0.o
+; RUN: %t0.exe | %FileCheck %s
+; RUN: %edg-cir --emit=obj -O2 -o %t2.o %t.ecil
+; RUN: gcc -w -o %t2.exe %t.c %t2.o
+; RUN: %t2.exe | %FileCheck %s
+; RUN: %edg-cir --emit=llvm %t.ecil | %FileCheck %s --check-prefix=IR
+; CHECK-NOT: FAIL
+; CHECK: float formats ok
+; IR-DAG: @g_h = dso_local global half 1.500000e+00
+; IR-DAG: @g_b = dso_local global bfloat 1.500000e+00
+; IR-DAG: @g_x = dso_local global x86_fp80 1.500000e+00
+; IR-DAG: @g_q = dso_local global fp128 1.500000e+00

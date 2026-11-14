@@ -1,0 +1,13 @@
+; R1 fix round (M6.1c): overlapping C_REPEATs of a zero-leaf value are charged
+; each (a null constant of a zero-length array of pointers to data members has
+; at least 1 leaf): 4000 repeats of 2^20 entries are 4 * 10^9 stores, a format
+; error, and 3 are accepted.
+; RUN: cat %S/Inputs/header12_cxx.txt > %t.txt
+; RUN: %python %S/gen_sec_d2.py zeroleaf 4000 1048576 >> %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: %not timeout 120 %edg-cir --emit=cir %t.ecil 2>&1 | %FileCheck %s
+; RUN: cat %S/Inputs/header12_cxx.txt > %t3.txt
+; RUN: %python %S/gen_sec_d2.py zeroleaf 3 1048576 >> %t3.txt
+; RUN: %ecil-asm %t3.txt -o %t3.ecil
+; RUN: timeout 120 %edg-cir --emit=cir -o /dev/null %t3.ecil
+; CHECK: error [{{[0-9]+}}]: {{.*}}constants need 4194304000 more array elements

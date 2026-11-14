@@ -1,0 +1,3 @@
+fe_only -DTEST_NUMBER=2 --c++23 -O2 --diag_suppress=cir_warning Test_name.c
+edg-cir: error [1003]: the definition of 'main' was dropped: it uses a construct the CIR back end cannot express: a hexadecimal floating literal of the type _Float32 (std::float32_t) or bfloat16 (std::bfloat16_t) (the front end keeps a wrong value)
+edg-cir: unsupported construct or target

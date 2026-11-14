@@ -1,0 +1,11 @@
+; expect: format C_FLOAT of G-id 1, which is not a floating type
+ecil 1.0 features=0x00000000
+frame HEADER
+  STR 1 "x86_64-unknown-linux-gnu"
+  HDR_TARGET 1 nil nil 64 64 6
+  HDR_LANG 0 201112 0
+frame DECLS
+  TY_INT 1 32 true 4 4
+  C_FLOAT 1 f32:0x3f800000
+frame END
+  END 2 0

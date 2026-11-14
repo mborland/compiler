@@ -1,0 +1,2 @@
+./a.out
+c23.float_types constants ok

@@ -1279,6 +1279,14 @@ Write the text form of the stream to out.
     result = reader.finish();
   if (!result) {
     error = reader.error();
+  } else if (options.vtable_layouts && !options.check) {
+    /* The layouts are built from the facts the validator bounds (the slot
+       budget, spec 13.1): without it they are unbounded. */
+    error.kind = an_error_kind::format;
+    error.message = "vtable layouts need a checked stream (without "
+                    "--no-check the class facts are not bounded)";
+    error.stream_offset = reader.offset();
+    result = false;
   } else if (options.vtable_layouts) {
     std::string problem;
 

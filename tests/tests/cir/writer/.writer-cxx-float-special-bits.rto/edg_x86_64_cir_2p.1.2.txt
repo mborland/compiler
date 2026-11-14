@@ -1,0 +1,2 @@
+./a.out
+writer-cxx-float-special-bits ok

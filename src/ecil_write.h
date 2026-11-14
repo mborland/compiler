@@ -433,6 +433,12 @@ typedef enum an_ecil_gid_kind {
                                     /* A class whose virtual function slots
                                        passed the slot budget
                                        (ecil_charge_slots). */
+#define ECIL_GF_HAS_MPTR     0x40000000u
+                                    /* A pointer to a member function, or a
+                                       record, array or base that holds one:
+                                       its constants may be in the library's
+                                       lowered form, which lists every
+                                       element (see level_leaves). */
 #define ECIL_GF_HAS_VOLATILE 0x8000000u
                                     /* A record with a volatile-qualified
                                        data member, base or nested member
@@ -501,6 +507,15 @@ typedef struct an_ecil_gid_info {
                                      nvsize (a base ends there, spec 12.2). */
   uint32_t      nslots;           /* ... and its nslots (the virtual function
                                      slots of its vtable). */
+  uint64_t      subs;             /* A record with a body: its base
+                                     subobjects, 1 + those of each direct
+                                     non-virtual base (saturating). */
+  uint64_t      group_slots;      /* A dynamic class whose CLASS_BASES was
+                                     sent: the slots of the vtables of its
+                                     non-virtual tree (see
+                                     ecil_charge_vtable_group). */
+  uint64_t      null_leaves;      /* A record with a body: the leaves of its
+                                     null constant (0: not computed, 1). */
 } an_ecil_gid_info;
 
 /* Why the current function or initializer cannot be expressed, or NULL.  The
@@ -1008,6 +1023,15 @@ handling: designators move the cursor, unnamed bit-fields are skipped, a
 union takes its last entry, and initializers that revisit one member are
 merged (see ecil_init_level_start).
 */
+/* An entry that an array level emitted: the elements it covers and the leaves
+   of each (spec 13.1; the library sums them over the elements inside the
+   listed ones, whatever the order of the entries). */
+typedef struct an_leaf_entry {
+  uint64_t      index;
+  uint64_t      count;
+  uint64_t      leaves;
+} an_leaf_entry;
+
 typedef struct an_init_level {
   a_type_ptr    type;             /* The aggregate type (typerefs skipped). */
   a_boolean     is_union;
@@ -1049,6 +1073,18 @@ typedef struct an_init_level {
   uint64_t      max_end;          /* Arrays: the end (index + count) of the
                                      furthest element listed so far (the
                                      elements the library materializes). */
+  uint64_t      cur_count;        /* The elements the entry being emitted
+                                     covers (a C_REPEAT: its count). */
+  uint64_t      leaves_sum;       /* The sum over the entries so far of their
+                                     elements times the leaves of their
+                                     values (saturating; spec 13.1). */
+  an_leaf_entry *leaf_entries;    /* Arrays: the entries emitted, with the
+                                     leaves of their values. */
+  size_t        num_leaf_entries;
+  size_t        leaf_entries_capacity;
+  uint64_t      dmp_listed;       /* Records: the leaves of the null
+                                     constants of the listed members that
+                                     hold pointers to data members. */
   a_boolean     volatile_obj;     /* The object is volatile (the aggregate
                                      or one that holds it is volatile-
                                      qualified): its leaf stores are
@@ -1163,19 +1199,27 @@ extern void ecil_emit_globals(an_ecil_frame *frame);
 
 extern void ecil_const_reset(void);
 
-/* Charge n listed elements of an array constant (or the count of an array
-   of data member pointers) to the stream's constant expansion budget, which
-   the library limits (ECIL_EXPAND_BASE, ECIL_EXPAND_PER_BYTE).  Return FALSE,
-   having noted why, if that passes half of the budget: the writer diagnoses
-   a constant that large instead of sending it. */
+/* Charge the n elements that an array constant describes (its leaves, spec
+   13.1; or the null constant of an array type of data member pointers) to
+   the stream's constant expansion budget, which the library limits
+   (ECIL_EXPAND_BASE, ECIL_EXPAND_PER_BYTE).  Return FALSE, having noted why,
+   if that passes half of the budget: the writer diagnoses a constant that
+   large instead of sending it. */
 extern a_boolean ecil_charge_expansion(uint64_t n);
 
-/* The virtual function slots of the classes (CLASS_INFO) are charged to a
-   budget of their own: a class has its slots, and the slots of each direct
-   base that is not its primary base (whose vtable it shares).  The library
-   validator limits the sum like the constants; the writer diagnoses at
-   half of it. */
+/* The base subobjects and virtual function slots of the vtable groups of the
+   classes (CLASS_INFO, CLASS_BASES) are charged to a budget of their own (see
+   send_layout_facts).  The library validator limits the sum like the
+   constants; the writer diagnoses at half of it. */
 extern a_boolean ecil_charge_slots(uint64_t n);
+
+/* a + b and a * b, or UINT64_MAX: the arithmetic of the charges. */
+extern uint64_t ecil_sat_add(uint64_t a, uint64_t b);
+extern uint64_t ecil_sat_mul(uint64_t a, uint64_t b);
+
+/* The leaves of the null constant of a type (spec 13.1): 1 unless the type
+   holds pointers to data members. */
+extern uint64_t ecil_null_leaves(uint32_t type);
 
 /* The library rejects pointer and array types chained deeper than this
    (type_chain_max in lib/format/ecil_ids.h); the writer diagnoses them. */

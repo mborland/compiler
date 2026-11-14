@@ -1,0 +1,21 @@
+; SEC-D2-3 (M6.1c): entries of one array constant may overlap, and the emitter
+; stores every entry's run into the listed elements: E entries of
+; C_REPEAT 0 L cost E * L stores, but only L was charged (10^4 entries of
+; 10 bytes and L = 5 * 10^6 were 5 * 10^10 stores).  The charge is now the
+; larger of the listed elements and the sum of the runs: L = 10^6 with 4
+; entries (4 * 10^6) is accepted, with 5 (5 * 10^6) and with 4000 a format
+; error, at once.
+; RUN: cat %S/Inputs/header.txt > %t.txt
+; RUN: %python %S/gen_sec_d2.py overlap 4 1000000 >> %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: timeout 60 %edg-cir --emit=cir -o /dev/null %t.ecil
+; RUN: cat %S/Inputs/header.txt > %t5.txt
+; RUN: %python %S/gen_sec_d2.py overlap 5 1000000 >> %t5.txt
+; RUN: %ecil-asm %t5.txt -o %t5.ecil
+; RUN: %not timeout 60 %edg-cir --emit=cir %t5.ecil 2>&1 | %FileCheck %s --check-prefix=FIVE
+; RUN: cat %S/Inputs/header.txt > %tm.txt
+; RUN: %python %S/gen_sec_d2.py overlap 4000 1000000 >> %tm.txt
+; RUN: %ecil-asm %tm.txt -o %tm.ecil
+; RUN: %not timeout 60 %edg-cir --emit=cir %tm.ecil 2>&1 | %FileCheck %s --check-prefix=MANY
+; FIVE: error [{{[0-9]+}}]: {{.*}}constants need 5000000 more array elements
+; MANY: error [{{[0-9]+}}]: {{.*}}constants need 4000000000 more array elements

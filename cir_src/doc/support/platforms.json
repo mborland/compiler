@@ -159,7 +159,7 @@
      "status": "partial",
      "since": "M6.1a",
      "planned": "M6.7",
-     "note": "libstdc++ 15.3.1 header sweep (120 headers, C++23 at -O0 and -O2, self-checking): 47 yes, 24 partial (C++20 works, C++23 is blocked by the half and quad constants of <numbers>), 48 no (builtin constant_p M6.2, atomics M6.3, _Complex M6.6a, extended float and no_unique_address M6.7, coroutines after M7), 1 ignored (csetjmp). Per-header rows: libstdcxx.json.",
+     "note": "libstdc++ 15.3.1 header sweep (120 headers, C++23 at -O0 and -O2, self-checking): 71 yes, 4 partial (stdfloat: a hexadecimal float32 or bfloat16 literal is diagnosed; iomanip, ostream and sstream work at -O0 and need __builtin_constant_p at -O2), 44 no (__builtin_constant_p M6.2, the __atomic builtins and __builtin_ia32_pause M6.3, _Complex M6.6a, no_unique_address M6.7, constructs that no milestone covers yet, coroutines after M7), 1 ignored (csetjmp). Per-header rows: libstdcxx.json.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-array.sft.cpp",
@@ -174,7 +174,7 @@
        "kind": "e2e-run"
       },
       {
-       "path": "tests/tests/cir/features/libstdcxx/hdr-iostream.sft.cpp",
+       "path": "tests/tests/cir/features/libstdcxx/hdr-algorithm.sft.cpp",
        "kind": "negative"
       }
      ],

@@ -1326,18 +1326,19 @@ class CheckpointTest(unittest.TestCase):
     self.assertEqual(checkpoint.DEFAULT_TREE, 'm6r-int')
     self.assertNotIn(checkpoint.DEFAULT_TREE, checkpoint.PROTECTED_TREES)
 
-  def test_the_m61a_asm_baselines_are_kept_but_not_the_default(self) -> None:
-    # m61b-base-* are the assembly of the M6.1b gate; the M6.1a pair stays on
-    # the box (and the earlier one is named only here).
+  def test_the_m61b_asm_baselines_are_kept_but_not_the_default(self) -> None:
+    # m61c-base-* are the assembly of the M6.1c gate; the M6.1b pair stays on
+    # the box (and the earlier ones are named only here).
     for tool in ('edg-cir-checkpoint', 'edg-cir-gate-evidence'):
       text = (BIN / tool).read_text()
-      self.assertNotIn('m61a-base', text.replace('m61a-base-*', ''), tool)
-      self.assertIn('m61b-base-asm', text)
-      self.assertIn('m61b-base-cpp-asm', text)
+      self.assertNotIn('m61a-base', text, tool)
+      self.assertNotIn('m61b-base', text.replace('m61b-base-*', ''), tool)
+      self.assertIn('m61c-base-asm', text)
+      self.assertIn('m61c-base-cpp-asm', text)
 
   def test_default_baselines_are_the_current_ones(self) -> None:
     text = (BIN / 'edg-cir-checkpoint').read_text()
-    for name in ('m61b-base-asm', 'm61b-base-cpp-asm', 'm6r-base-perf.json',
+    for name in ('m61c-base-asm', 'm61c-base-cpp-asm', 'm61c-base-perf.json',
                  'm5a-base-perf.json', 'day-base/baseline-64'):
       self.assertIn(name, text)
     self.assertNotIn('m6r-base-asm', text)
@@ -1345,8 +1346,8 @@ class CheckpointTest(unittest.TestCase):
     self.assertNotIn('m5p-base', text)
     self.assertNotIn('m4-base', text)
     gate_text = (BIN / 'edg-cir-gate-evidence').read_text()
-    for name in ('m6r-base-perf.json', 'm6r-base-status', 'm61b-base-asm',
-                 'm61b-base-cpp-asm', 'm5a-base-perf.json',
+    for name in ('m61c-base-perf.json', 'm6r-base-status', 'm61c-base-asm',
+                 'm61c-base-cpp-asm', 'm5a-base-perf.json',
                  'day-base/baseline-64'):
       self.assertIn(f"~/edg-cir-config/{name}", gate_text)
     self.assertNotIn('m5p-base-status', gate_text)
@@ -3183,9 +3184,9 @@ class Milestone(unittest.TestCase):
                      checkpoint.milestone_extra('--perf-levels 0'))
     self.assertTrue(checkpoint.milestone_extra('--foo').endswith('--foo'))
 
-  def test_the_perf_baselines_are_the_m6r_run_and_the_m5a_targets(self):
+  def test_the_perf_baselines_are_the_m61c_run_and_the_m5a_targets(self):
     self.assertEqual(checkpoint.PERF_BASELINE,
-                     '~/edg-cir-config/m6r-base-perf.json')
+                     '~/edg-cir-config/m61c-base-perf.json')
     self.assertEqual(checkpoint.PERF_TARGETS_BASELINE,
                      '~/edg-cir-config/m5a-base-perf.json')
     self.assertIn('day-base', checkpoint.DAY_BASELINE)
@@ -3656,12 +3657,15 @@ class MilestonePreparation(unittest.TestCase):
     # pr101373 failed in the M5p baseline, not in the M5 one (it fails in
     # both); a triage line for a case that did not regress is stale.  M6.1a:
     # pr78468 passed at -O0 in the M6.R baseline and is a diagnosed gap now
-    # (__builtin_alloca_with_align above 16 bytes).
+    # (__builtin_alloca_with_align above 16 bytes).  M6.1c: nonnull-3 is a
+    # pre-existing CIR failure (__builtin_nans(NULL)), accepted.
     triage, problems = gate.read_status_triage(
       BIN.parent.parent / gate.STATUS_TRIAGE)
     self.assertEqual(problems, [])
     self.assertEqual(list(triage), [
       ('imported/gnu/c/pr78468.sft.c', '-DTEST_NUMBER=1',
+       'edg_x86_64_cir'),
+      ('imported/gnu/c/nonnull-3.sft.c', '-DTEST_NUMBER=1',
        'edg_x86_64_cir')])
 
   def test_skip_reason_names_the_reason_in_the_table(self):
@@ -3709,9 +3713,11 @@ class MilestonePreparation(unittest.TestCase):
 
   def test_the_comments_name_runs_and_not_deleted_scratch_files(self):
     # M6.1b A4: the 77% figure is the M5.1 trial run's (C3a) and the gate
-    # measured 79%; the scratch files of M5.1 and M6 are gone.
+    # measured 79%; the scratch files of M5.1 and M6 are gone (M6.1c A2:
+    # the session 3 scratch was deleted at planning).
     text = (BIN / 'edg-cir-gate-evidence').read_text()
-    for deleted in ('m5-base-rss.txt', 'm51-base-rss.txt', '.tmp/m6/s1/'):
+    for deleted in ('m5-base-rss.txt', 'm51-base-rss.txt', '.tmp/m6/s1/',
+                    '.tmp/m6/s3/'):
       self.assertNotIn(deleted, text)
     flat = ' '.join(l.lstrip('# ') for l in text.splitlines())
     self.assertIn('77% of its ceiling there and at 79% in the M5.1 gate',
@@ -4411,7 +4417,8 @@ class IdentityAllowList(unittest.TestCase):
   def test_the_checked_in_list_is_empty(self):
     # The M6.R entries (the files that the CIR project changes ungated, against
     # identity-main) went with the identity-m6r capture; identity-m61b took
-    # in the GH #525 fix (b1c6c60d7c) instead of entries for it.
+    # in the GH #525 fix (b1c6c60d7c) and identity-m61c the GH #536 fix
+    # (b822310afb) instead of entries for them.
     path = BIN.parent.parent / gate.IDENTITY_ALLOW
     entries, problems = gate.read_identity_allowlist(str(path))
     self.assertEqual(problems, [])
@@ -4444,12 +4451,13 @@ class IdentityAllowList(unittest.TestCase):
     self.assertFalse(ok)
     self.assertIn('no `N files compared` line', detail)
 
-  def test_the_default_baseline_is_the_m61b_capture(self):
-    # identity-m61b is the capture of b1c6c60d7c (the GH #525 cherry-pick).
-    self.assertIn("default = '~/edg-cir-config/identity-m61b'",
+  def test_the_default_baseline_is_the_m61c_capture(self):
+    # identity-m61c is the capture of b822310afb (HEAD with the GH #536 fix;
+    # identity-m61b was b1c6c60d7c, the GH #525 cherry-pick).
+    self.assertIn("default = '~/edg-cir-config/identity-m61c'",
                   (BIN / 'edg-cir-checkpoint').read_text())
     text = (BIN / 'edg-cir-gate-evidence').read_text()
-    self.assertIn("default = '~/edg-cir-config/identity-m61b'", text)
+    self.assertIn("default = '~/edg-cir-config/identity-m61c'", text)
     self.assertNotIn('identity-m6r', text)
     self.assertNotIn('identity-m0c', text)
     self.assertNotIn('identity-m0c', (BIN / 'edg-cir-checkpoint').read_text())

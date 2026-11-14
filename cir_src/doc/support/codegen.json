@@ -160,8 +160,8 @@
       }
      ],
      "refs": [
-      "src/ecil_code.c:4114",
-      "src/ecil_code.c:4312"
+      "src/ecil_code.c (rtti_class_typeinfo)",
+      "src/ecil_code.c (do_typeid)"
      ]
     },
     {
@@ -331,7 +331,7 @@
       }
      ],
      "refs": [
-      "src/cmd_line.c:11171"
+      "src/cmd_line.c:10512 (proc_command_line)"
      ]
     }
    ]

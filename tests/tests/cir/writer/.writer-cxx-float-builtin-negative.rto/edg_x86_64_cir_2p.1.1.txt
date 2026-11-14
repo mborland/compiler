@@ -1,0 +1,6 @@
+fe_only -DTEST_NUMBER=1 --c++23 --g++ --gnu_version=150000 --diag_error=cir_warning Test_name.c
+"Test_name.c", line 9: error: CIR back end: the body of "nan_with_payload" uses the builtin function __builtin_nanf128, which the CIR back end does not support; the function is dropped
+  float128_t nan_with_payload() { return __builtin_nanf128("1"); }
+                                                                 ^
+
+1 error detected in the compilation of "Test_name.c".

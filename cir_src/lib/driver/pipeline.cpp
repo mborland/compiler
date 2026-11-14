@@ -483,6 +483,11 @@ body): verify, textual CIR, CIR-to-CIR passes, then lower_and_emit.
     if (!session.emitter->finish())
       go = false;
   }
+  /* A sticky error status (a failure finish recorded and did not return,
+     SEC-D2-5) ends the run before the verifier, the passes and the
+     lowering: no output is written for it anyway. */
+  if (session.status != EDG_CIR_OK)
+    go = false;
   /* Test hook: EDG_CIR_NO_VERIFY=1 lets an invalid module be printed.  A
      build without the hooks always verifies. */
 #if EDG_CIR_TEST_HOOKS

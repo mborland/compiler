@@ -200,7 +200,22 @@ EDG_CIR_API void edg_cir_session_close(an_edg_cir_session *session)
 Destroy a session (NULL is accepted).
 */
 {
-  delete session;
+  if (session != nullptr && session->poisoned) {
+    /* A crash was recovered: the worker may have been writing any member
+       (the queue, the output, the message), so the whole session is leaked
+       instead of destroyed, kept reachable from a static so that leak
+       checking does not report it (SEC-D2-6). */
+    static std::vector<an_edg_cir_session *> *leaked =
+        new std::vector<an_edg_cir_session *>;
+
+    if (session->crash_held) {
+      edg_cir::release_crash_recovery();
+      session->crash_held = false;
+    }
+    leaked->push_back(session);
+  } else {
+    delete session;
+  }
 }  /* edg_cir_session_close */
 
 EDG_CIR_API an_edg_cir_status edg_cir_process_file(

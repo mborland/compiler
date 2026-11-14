@@ -14,9 +14,9 @@ vtable layouts spell classes and functions the way clang's
 demangler for the subset that vtable tests and ordinary hierarchies use:
 source-names, "St", nested names (no template arguments, no substitutions),
 constructors, destructors, operators, cv-qualified member functions, and the
-parameter types made of builtin types, class names and the P, R, O, K, V
-qualifiers.  Anything else gives an empty result and the caller prints the
-mangled name.
+parameter types made of builtin types (the extended floating types too), class
+names and the P, R, O, K, V qualifiers.  Anything else gives an empty result
+and the caller prints the mangled name.
 
 Not a mangler and not a validator: the names only decorate output.
 */

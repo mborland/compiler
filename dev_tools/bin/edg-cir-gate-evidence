@@ -30,10 +30,10 @@ against eager emission over both corpora and the pinned units) with the C++,
 ABI, EH, optimization, attribute, chunking and support-sweep steps.
 
 Baselines: the steps compare with baselines in ~/edg-cir-config (the defaults
-of the --*-baseline options: m61b-base-asm, m61b-base-cpp-asm (the M6.1b
-gate's assembly; m61a-base-* are the M6.1a one's), m6r-base-status,
-m6r-base-perf.json, m5a-base-perf.json for
---perf-targets, identity-m61b, day-base).  A missing, empty or unreadable
+of the --*-baseline options: m61c-base-asm, m61c-base-cpp-asm (the M6.1c
+gate's assembly; m61b-base-* are the M6.1b one's), m6r-base-status,
+m61c-base-perf.json, m5a-base-perf.json for
+--perf-targets, identity-m61c, day-base).  A missing, empty or unreadable
 baseline is a failure, never a silent skip: before the first step the gate
 lists the baselines of the selected steps and stops (status 2) if one is
 unusable; --check-baselines only prints that list (status 1 if one is
@@ -165,7 +165,7 @@ Steps (names for --only/--skip):
   build      build cir_src (build/cir), cpfe-cir (build/gcc-cir) and the
              non-ASan cpfe-cir (build/gcc-release-cir) and the util tools
   identity   cpfe, cpfe-cp, cdisp and util preprocessed output and
-             --dump_configuration identical to the identity-m61b capture
+             --dump_configuration identical to the identity-m61c capture
              (4 presets), except the preprocessed output of the files on the
              allow-list tests/.edgy/filters/cir-identity-allowed.txt
              (approved ungated changes, each with its reason; a stale entry
@@ -240,7 +240,7 @@ Steps (names for --only/--skip):
              mixed-tu cases from its mixed-tu step (else the named cases run
              with g++ and clang).  Then `make_support.py --check --gate
              SUPPORT_GATE` (the constant of this file that every gate sets to
-             its own id; M6.1a) must pass: the rows, the test kinds and the
+             its own id; M6.1c) must pass: the rows, the test kinds and the
              rendered files
   attr-diff  (--with-m4 or --only) edg-cir-attr-diff at -O0 and -O2 (ours
              without the LLVM passes) over the C and C++ smoke lists and the
@@ -377,7 +377,7 @@ Steps (names for --only/--skip):
              have no CIR expectations) are not gated
   perf       edg-cir-perf (instruction counts, CPU time and RSS of a big
              generated file and of the whole corpus) and, with --perf-baseline
-             (the JSON of an earlier run, default the M6.R run's; a step
+             (the JSON of an earlier run, default the M6.1c run's; a step
              without one fails unless --perf-measure-only), the before/after
              table;
              --perf-max-regression PERCENT (default
@@ -4049,7 +4049,7 @@ def check_baselines(args: argparse.Namespace, steps: List[str]
 # The support table's gate (cir_src/doc/support/make_support.py --gate): the
 # gate whose thresholds support-sweep enforces.  Every gate sets it to its
 # own id (it must be one of make_support.py's GATES).
-SUPPORT_GATE = 'M6.1b'
+SUPPORT_GATE = 'M6.1c'
 SUPPORT_DIR = 'cir_src/doc/support'
 SUPPORT_FEATURES = 'tests/tests/cir/features'
 # The configurations that the sweep runs; the second one only runs the
@@ -4326,9 +4326,9 @@ def main() -> None:
                       help = 'write the image IDs next to BASELINE '
                              '(BASELINE.images.txt) and exit')
   parser.add_argument('--identity-baseline',
-                      default = '~/edg-cir-config/identity-m61b',
-                      help = 'identity capture of b1c6c60d7c, the GH #525 '
-                             'cherry-pick, from git archive (a '
+                      default = '~/edg-cir-config/identity-m61c',
+                      help = 'identity capture of b822310afb (HEAD with the '
+                             'GH #536 fix), from git archive (a '
                              'edg-macro-identity-check capture tree)')
   parser.add_argument('--identity-allow', default = IDENTITY_ALLOW,
                       help = 'the allow-list of the identity step (a file of '
@@ -4352,14 +4352,14 @@ def main() -> None:
                       help = 'run only these suites in the day step (for '
                              'trying the script; the gate run has none)')
   parser.add_argument('--asm-baseline',
-                      default = '~/edg-cir-config/m61b-base-asm',
+                      default = '~/edg-cir-config/m61c-base-asm',
                       help = 'directory of the corpus assembly of the '
                              'baseline commit (step asm-diff)')
   parser.add_argument('--asm-new', default = '',
                       help = 'compare this --save-asm directory instead of '
                              'compiling the corpus (step asm-diff)')
   parser.add_argument('--cpp-asm-baseline',
-                      default = '~/edg-cir-config/m61b-base-cpp-asm',
+                      default = '~/edg-cir-config/m61c-base-cpp-asm',
                       help = 'directory of the C++ corpus assembly of the '
                              'baseline commit (step cpp-asm-diff)')
   parser.add_argument('--cpp-asm-new', default = '',
@@ -4376,9 +4376,9 @@ def main() -> None:
                       help = 'asm-diff passes if files differ only in the '
                              'order of their lines')
   parser.add_argument('--perf-baseline',
-                      default = '~/edg-cir-config/m6r-base-perf.json',
+                      default = '~/edg-cir-config/m61c-base-perf.json',
                       help = 'perf.json of the baseline commit for the '
-                             'regression check (step perf; default: the M6.R '
+                             'regression check (step perf; default: the M6.1c '
                              'gate\'s)')
   parser.add_argument('--perf-targets-baseline',
                       default = '~/edg-cir-config/m5a-base-perf.json',

@@ -475,6 +475,12 @@ struct a_throw {
                               this one, not the innermost active cleanup. */
 };  /* a_throw */
 
+/* a + b and a * b, or UINT64_MAX (the leaves of a constant). */
+inline uint64_t sat_add(uint64_t a, uint64_t b)
+{ return b > UINT64_MAX - a ? UINT64_MAX : a + b; }
+inline uint64_t sat_mul(uint64_t a, uint64_t b)
+{ return a != 0 && b > UINT64_MAX / a ? UINT64_MAX : a * b; }
+
 /* An entry of the constant stack: the attribute and whether it is all-zero
    (tracked so that zero detection never recurses through nested attrs). */
 struct a_const {
@@ -489,6 +495,12 @@ struct a_const {
   mlir::Type       lowered_type;     /* Set when the constant holds pointers
                                         to member functions in their lowered
                                         {i64, i64} form (G2): its type. */
+  uint64_t         leaves = 1;       /* The elements the constant describes
+                                        (spec 13.1, "Constant expansion
+                                        budget"): 1 for a scalar or an
+                                        all-zero constant, else the sum over
+                                        its entries of the run length times
+                                        the value's leaves (saturating). */
 };  /* a_const */
 
 /* The vptr of an object in a constant: the address point of a base subobject
@@ -609,14 +621,18 @@ private:
      the stream's budget (ECIL_EXPAND_BASE + ECIL_EXPAND_PER_BYTE times the
      bytes read so far, in the reader's options).  False with a format error
      when it is exceeded. */
+  uint64_t null_leaves(mlir::Type type) const;
+  /* The leaves of the null constant of a type (1 unless a pointer to a data
+     member is inside; filled in by null_attribute). */
   bool charge_vtable(uint64_t components);
   /* Charge the components of a vtable (slots, offset-to-top, RTTI, vcall and
-     vbase offsets) against a counter and a bound of their own: eight times
-     the budget of charge_expansion.  The validator's slot charge (spec 13.1)
-     is the real bound; this is the backstop for what it cannot count
-     (secondary vtables of indirect bases, the offsets), and must not fire on
-     a stream it accepted from a writer that keeps its counts under half the
-     budget. */
+     vbase offsets) against a counter of their own, bounded by eight times
+     the budget of charge_expansion.  The validator's vtable group charge
+     (spec 13.1: base subobjects and slots) bounds how many vtables a class
+     has and how long they are; this counter is the backstop for the
+     per-vtable offsets that charge does not count (vbase and vcall offsets,
+     offset-to-top, RTTI).  A heuristic: it is not expected to fire on a
+     writer's stream, whose own counts stay under half the budget. */
   bool internal(const std::string &text);
   /* A failed internal check: the validator guarantees what was checked, so
      this is a library bug.  Always on (never an assert); sets
@@ -975,6 +991,8 @@ private:
                                           lowered_cache_;
   std::unordered_map<const void *, mlir::Attribute>
                                           null_cache_;
+  std::unordered_map<const void *, uint64_t>
+                                          null_leaves_;
   std::vector<a_deleting_dtor>            deleting_dtors_;
   std::vector<a_vptr_marker>              vptr_markers_;
   std::unordered_map<std::string_view, a_entity *>

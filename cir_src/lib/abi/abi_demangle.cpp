@@ -13,6 +13,7 @@ qualifier letters and one base, composed from the inside out.
 #include "abi_demangle.h"
 
 #include <cctype>
+#include <string>
 #include <cstring>
 #include <vector>
 
@@ -212,11 +213,50 @@ The spelling of a one-letter builtin type code.
   case 'f': out = "float"; break;
   case 'd': out = "double"; break;
   case 'e': out = "long double"; break;
+  case 'g': out = "__float128"; break;
   case 'z': out = "..."; break;
   default: ok = false; break;
   }
   return ok;
 }  /* builtin_type */
+
+void floating_type(a_parser &p, std::string &out)
+/*
+The extended floating types, spelled as LLVM's demangler does: Dh ("half"),
+DF<N>_ (_FloatN, N bits), DF<N>x (_FloatNx) and DF16b (std::bfloat16_t).
+*/
+{
+  ++p.pos;                       /* The D. */
+  if (p.peek() == 'h') {
+    ++p.pos;
+    out = "half";
+  } else {
+    size_t bits = 0;
+    size_t digits = 0;
+
+    ++p.pos;                     /* The F. */
+    while (std::isdigit(static_cast<unsigned char>(p.peek())) &&
+           digits < 4) {
+      bits = bits * 10 + static_cast<size_t>(p.peek() - '0');
+      ++p.pos;
+      ++digits;
+    }
+    if (digits == 0 || bits == 0) {
+      p.fail();
+    } else if (p.peek() == '_') {
+      ++p.pos;
+      out = "_Float" + std::to_string(bits);
+    } else if (p.peek() == 'x') {
+      ++p.pos;
+      out = "_Float" + std::to_string(bits) + "x";
+    } else if (p.peek() == 'b' && bits == 16) {
+      ++p.pos;
+      out = "std::bfloat16_t";
+    } else {
+      p.fail();
+    }
+  }
+}  /* floating_type */
 
 std::string parse_type(a_parser &p)
 /*
@@ -242,6 +282,16 @@ inside out (clang prints "const char *" and "char *const").
     base = p.s[p.pos + 1] == 'i' ? "char32_t"
            : p.s[p.pos + 1] == 's' ? "char16_t" : "decltype(nullptr)";
     p.pos += 2;
+  } else if (p.peek() == 'D' && p.pos + 1 < p.s.size() &&
+             (p.s[p.pos + 1] == 'h' || p.s[p.pos + 1] == 'F')) {
+    floating_type(p, base);
+  } else if (p.peek() == 'u' && p.pos + 1 < p.s.size() &&
+             std::isdigit(static_cast<unsigned char>(p.s[p.pos + 1]))) {
+    /* A vendor extended type: u6__bf16 (clang's __bf16). */
+    ++p.pos;
+    base = source_name(p);
+    if (base.empty())
+      p.fail();
   } else if (builtin_type(p.peek(), base)) {
     ++p.pos;
   } else {

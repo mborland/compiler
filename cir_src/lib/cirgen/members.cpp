@@ -17,6 +17,7 @@ see CIRCompat.h for the upstream API surface used.
 */
 
 #include <algorithm>
+#include <map>
 
 #include "emitter.h"
 
@@ -63,6 +64,17 @@ is cached per type.
   }
   return result;
 }  /* a_emitter::zero_initializable */
+
+uint64_t a_emitter::null_leaves(mlir::Type type) const
+/*
+See emitter.h.
+*/
+{
+  auto found = null_leaves_.find(type.getAsOpaquePointer());
+
+  return found != null_leaves_.end() ? std::max<uint64_t>(found->second, 1)
+                                     : 1;
+}  /* a_emitter::null_leaves */
 
 mlir::Attribute a_emitter::null_attribute(mlir::Type type)
 /*
@@ -112,7 +124,14 @@ explicit stack; the attribute of each type is cached.
       mlir::Attribute element = null_cache_[
           array.getElementType().getAsOpaquePointer()];
 
-      if (!charge_expansion(array.getSize())) {
+      uint64_t element_leaves = null_leaves(array.getElementType());
+      uint64_t leaves = std::max<uint64_t>(
+          sat_mul(array.getSize(), element_leaves), 1);   /* At least 1. */
+
+      null_leaves_[key] = leaves;
+      /* The vector holds getSize() attributes, but the constant describes
+         that many times the leaves of the element (a shared attribute). */
+      if (!charge_expansion(std::max(array.getSize(), leaves))) {
         /* The error is recorded (the session fails after this record); a
            type-correct constant keeps the callers safe. */
         null_cache_[key] = cir::ZeroAttr::get(t);
@@ -133,6 +152,7 @@ explicit stack; the attribute of each type is cached.
           mlir::Type storage = compat::member_storage_type(member);
 
           first = null_cache_[storage.getAsOpaquePointer()];
+          null_leaves_[key] = null_leaves(storage);
           break;
         }
       }
@@ -143,9 +163,16 @@ explicit stack; the attribute of each type is cached.
         null_cache_[key] = cir::ZeroAttr::get(t);
     } else {
       std::vector<mlir::Attribute> members;
+      uint64_t leaves = 0;
 
-      for (mlir::Type child : children)
+      for (mlir::Type child : children) {
         members.push_back(null_cache_[child.getAsOpaquePointer()]);
+        uint64_t child_leaves = null_leaves(child);
+
+        leaves = child_leaves > UINT64_MAX - leaves ? UINT64_MAX
+                                                    : leaves + child_leaves;
+      }
+      null_leaves_[key] = std::max<uint64_t>(leaves, 1);
       null_cache_[key] = cir::ConstRecordAttr::get(
           record, builder_.getArrayAttr(members));
     }
@@ -509,6 +536,10 @@ frames.
 */
 {
   std::vector<a_lower_frame> stack;
+  /* The lowered form of every aggregate already done, by (attribute, type):
+     a repeated aggregate is one shared attribute, and visiting it again for
+     each element would make the work the product of the repeats (SEC-D2-2). */
+  std::map<std::pair<const void *, const void *>, mlir::Attribute> memo;
   mlir::Attribute result;
 
   /* make: the lowered attribute of a leaf, or null for a container (then
@@ -590,10 +621,17 @@ frames.
       mlir::Attribute r = kid.second ? leaf(kid.first, kid.second, kid_done)
                                      : kid.first;
 
-      if (!kid.second || kid_done)
+      if (!kid.second || kid_done) {
         top.out.push_back(r);
-      else
-        make_frame(kid.first, kid.second);   /* top may move: not used */
+      } else {
+        auto hit = memo.find({kid.first.getAsOpaquePointer(),
+                              kid.second.getAsOpaquePointer()});
+
+        if (hit != memo.end())
+          top.out.push_back(hit->second);   /* A shared inner constant. */
+        else
+          make_frame(kid.first, kid.second);   /* top may move: not used */
+      }
     } else {
       mlir::Type lowered = lowered_type_of(top.type);
       mlir::Attribute built;
@@ -604,6 +642,8 @@ frames.
       else
         built = cir::ConstRecordAttr::get(mlir::cast<cir::RecordType>(lowered),
                                           builder_.getArrayAttr(top.out));
+      memo[{top.attr.getAsOpaquePointer(), top.type.getAsOpaquePointer()}] =
+          built;
       stack.pop_back();
       if (stack.empty())
         result = built;

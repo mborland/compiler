@@ -87,7 +87,7 @@
      "status": "yes",
      "since": "≤M5.1",
      "planned": null,
-     "note": "_Float16, _Float128 and other float formats are diagnosed (see gnu_lang.float_formats).",
+     "note": "_Float16, _Float128 and other float formats are diagnosed (see c23.float_types).",
      "tests": [
       {
        "path": "tests/tests/imported/gnu/c/c99-math-long-double-1.sft.c",
@@ -155,7 +155,7 @@
       }
      ],
      "refs": [
-      "src/ecil_code.c:708"
+      "src/ecil_code.c (warn_volatile_init)"
      ]
     },
     {
@@ -196,7 +196,7 @@
      "note": "Calls of the libc functions are ordinary calls: the caller is not marked returns_twice, so an optimizing build may keep a value across setjmp in a register. __builtin_setjmp and __builtin_longjmp are diagnosed.",
      "tests": [],
      "refs": [
-      "src/ecil_code.c:3295",
+      "src/ecil_code.c (do_call)",
       "doc/project.md §4.1"
      ]
     },
@@ -275,7 +275,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:337"
+      "src/ecil_const.c (string_and_array)"
      ],
      "mode_independent": true
     },
@@ -300,7 +300,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:1712"
+      "src/ecil_const.c (finish_variable_definition)"
      ]
     },
     {
@@ -324,7 +324,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:1181"
+      "src/ecil_const.c (emit_leaf)"
      ]
     },
     {
@@ -355,8 +355,8 @@
       }
      ],
      "refs": [
-      "src/ecil_type.c:2014",
-      "src/ecil_code.c:10233"
+      "src/ecil_type.c:2209 (run_type_stack)",
+      "src/ecil_code.c:10549 (do_stmt)"
      ]
     },
     {
@@ -388,7 +388,7 @@
       }
      ],
      "refs": [
-      "src/ecil_type.c:683"
+      "src/ecil_type.c:815 (ecil_note_unsupported_type)"
      ]
     },
     {
@@ -625,7 +625,7 @@
       }
      ],
      "refs": [
-      "src/preproc.c:3688"
+      "src/preproc.c:3566 (process_stdc_pragma)"
      ]
     }
    ]
@@ -675,7 +675,7 @@
       }
      ],
      "refs": [
-      "src/ecil_type.c:780"
+      "src/ecil_type.c:918 (check_type_chain)"
      ]
     },
     {
@@ -793,7 +793,7 @@
       }
      ],
      "refs": [
-      "src/ecil_type.c:1637"
+      "src/ecil_write.h (ecil_var_is_thread_local)"
      ]
     },
     {
@@ -1023,7 +1023,7 @@
       }
      ],
      "refs": [
-      "src/ecil_code.c:3519"
+      "src/ecil_code.c (do_call)"
      ]
     },
     {
@@ -1212,8 +1212,8 @@
       }
      ],
      "refs": [
-      "src/ecil_code.c:1072",
-      "src/ecil_type.c:1934"
+      "src/ecil_code.c:1277 (value_is_opaque_scalar)",
+      "src/ecil_type.c:2188 (has_bit_precise_bit_field)"
      ]
     },
     {
@@ -1225,25 +1225,29 @@
      "macro": null,
      "macro_value": null,
      "status": "partial",
-     "since": "≤M5.1",
+     "since": "M6.1c",
      "planned": "M6.7",
-     "note": "Arithmetic and conversions of _Float16, _Float32, _Float64, _Float128, _Float32x and _Float64x values work. A floating constant of a format other than float, double and long double is diagnosed and the function or variable that uses it is dropped (including an int constant converted to such a type, as in half * 4).",
+     "note": "Arithmetic, conversions and floating constants of _Float16, _Float32, _Float64, _Float128, _Float32x and _Float64x work, in function bodies and in static initializers; the constants of the half, bfloat16 and quad formats are sent as FBITS and their bit patterns equal gcc's (they were diagnosed, with the function or variable dropped, before M6.1c). The compiler-rt functions of the pin come from libgcc (__extendhfsf2, __truncsfhf2, __addtf3, ...). Documented differences: CIR rounds every _Float16 and bfloat16 operation to its type (FLT_EVAL_METHOD and __FLT_EVAL_METHOD__ are 0, as the front end advertises), while gcc and clang compute these types in float by default, so a result differs when an intermediate leaves the range or precision of half or bfloat16 or when an operation's result is converted straight to an integer: (int)((__bf16)100 * (__bf16)100) is 9984 (clang agrees, gcc gives 10000) and (int)((_Float16)1100 * (_Float16)1100 / (_Float16)1100) overflows to the integer minimum (gcc and clang 1100). Residue in the front end's own constant conversions, not the back end's: P-9 (hexadecimal literals of float32_t and bfloat16_t), P-10 (a constant converted to bfloat16 is not rounded), P-11 (an infinite constant converted to _Float16 is 0), P-12 (a float constant of 2^126 converted to __int128) and P-13 (a conversion between two types of one format quiets a signaling NaN), all scheduled M6.7 (security.md section 5). Not yet correct: P-11 (the front end folds an infinite or out-of-range constant converted to _Float16 to 0, silently for `_Float16 h = __builtin_inff();`), so C programs that convert such constants to _Float16 miscompile (the imported torture tests float16-tg, -tg-2 and -tg-3 fail at run time; they also fail in the reference configuration's log, so the support checker cannot list them as failing tests); scheduled M6.7. A hexadecimal floating literal of _Float32 stays diagnosed (P-9, c23-float-types-negative).",
      "tests": [
       {
        "path": "tests/tests/cir/features/c/c23-float-types.sft.c",
        "kind": "e2e-run"
       },
       {
-       "path": "tests/tests/cir/features/c/c23-float-types-negative.sft.c",
-       "kind": "negative"
+       "path": "cir_src/test/cirgen/float-formats.test",
+       "kind": "lib"
       },
       {
-       "path": "tests/tests/imported/gnu/c/pr114907.sft.c",
-       "kind": "failing"
+       "path": "tests/tests/cir/features/c/c23-float-constants.sft.c",
+       "kind": "e2e-run"
+      },
+      {
+       "path": "tests/tests/cir/features/c/c23-float-types-negative.sft.c",
+       "kind": "negative"
       }
      ],
      "refs": [
-      "src/ecil_const.c:850",
+      "src/ecil_const.c",
       "doc/project.md §4.3"
      ]
     }

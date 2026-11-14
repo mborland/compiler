@@ -80,6 +80,9 @@ static uint64_t nonzero_leaves = 0;
 /* The leaves that may be non-zero emitted so far by the constant being built
    (an array level compares it with its value at C_AGG_BEGIN). */
 
+static uint64_t last_leaf_leaves = 1;
+/* The leaves (spec 13.1) of the constant that emit_leaf emitted last. */
+
 static a_boolean leaf_may_be_nonzero(a_constant_ptr c)
 /*
 Return FALSE only for an integer constant that is zero and for a dynamic
@@ -568,6 +571,12 @@ Start walking the entries of an aggregate (see ecil_write.h).
   level->partial_type = NULL;
   level->entry_count = 1;
   level->max_end = 0;
+  level->cur_count = 1;
+  level->leaves_sum = 0;
+  level->leaf_entries = NULL;
+  level->num_leaf_entries = 0;
+  level->leaf_entries_capacity = 0;
+  level->dmp_listed = 0;
   level->cur_entry_end = 0;
   level->nz_end = 0;
   level->nz_start = nonzero_leaves;
@@ -689,6 +698,10 @@ Release the storage of a level.
   for (i = 0; i < level->num_entries; i++) free(level->entries[i].sources);
   free(level->entries);
   free(level->members);
+  free(level->leaf_entries);
+  level->leaf_entries = NULL;
+  level->num_leaf_entries = 0;
+  level->leaf_entries_capacity = 0;
   level->entries = NULL;
   level->num_entries = 0;
   level->entries_capacity = 0;
@@ -799,6 +812,87 @@ exactly on this host (spec P3); return FALSE.
 }  /* inexact_float_constant */
 
 
+static a_boolean float_value_is_half_bytes(void)
+/*
+Return TRUE if this host's FE keeps a binary16 constant as the 2 bytes of an
+IEEE half (a host _Float16 type and no SoftFloat), little endian.
+*/
+{
+#if HOST_HAS_FLOAT16_TYPE && !USE_SOFTFLOAT
+  return host_little_endian;
+#else /* !(HOST_HAS_FLOAT16_TYPE && !USE_SOFTFLOAT) */
+  return FALSE;
+#endif /* HOST_HAS_FLOAT16_TYPE && !USE_SOFTFLOAT */
+}  /* float_value_is_half_bytes */
+
+
+static a_boolean float_value_is_quad_bytes(void)
+/*
+Return TRUE if this host's FE keeps a binary128 constant as the 16 bytes of
+an IEEE quad (the host value type is __float128), little endian.
+*/
+{
+#if USE_FLOAT128_FOR_HOST_FP_VALUE && !USE_SOFTFLOAT
+  return host_little_endian && sizeof(a_host_fp_value) == 16;
+#else /* !(USE_FLOAT128_FOR_HOST_FP_VALUE && !USE_SOFTFLOAT) */
+  return FALSE;
+#endif /* USE_FLOAT128_FOR_HOST_FP_VALUE && !USE_SOFTFLOAT */
+}  /* float_value_is_quad_bytes */
+
+
+static a_boolean is_wrong_hex_literal(a_constant_ptr c, a_type_ptr t)
+/*
+Return TRUE for a std::float32_t or std::bfloat16_t constant that is not a
+binary32 in the first 4 bytes of its value.  The FE keeps a hexadecimal
+literal of these types as a binary128 (front end defect P-9) and reads it back
+as 0: the value is not the source's, so it is not sent.
+*/
+{
+  const unsigned char *p = (const unsigned char *)&c->variant.float_value;
+  a_float_kind        kind = t->variant.float_kind;
+  a_boolean           wrong = FALSE;
+  size_t              i;
+
+  if (kind == fk_std_float32 || kind == fk_std_bfloat16) {
+    for (i = 4; i < sizeof(c->variant.float_value); i++) {
+      if (p[i] != 0) wrong = TRUE;
+    }  /* for */
+  }  /* if */
+  return wrong;
+}  /* is_wrong_hex_literal */
+
+
+static a_boolean bfloat16_bytes(a_constant_ptr c, unsigned char *bytes)
+/*
+Set bytes (2, little endian) to the bfloat16 of a bfloat16 constant, which the
+FE holds as a binary32 in the first 4 bytes: round to nearest even, keep a NaN
+a NaN (the quiet bit is set) and the sign of a zero.  Return FALSE if this host
+does not hold a binary32 there.
+*/
+{
+  const unsigned char *p = (const unsigned char *)&c->variant.float_value;
+  a_boolean           ok = FALSE;
+  size_t              i;
+  uint64_t            v = 0;
+  uint64_t            bits;
+
+#if FLT_RADIX == 2 && FLT_MANT_DIG == 24 && FLT_MAX_EXP == 128
+  ok = host_little_endian;
+#endif /* FLT_RADIX == 2 && FLT_MANT_DIG == 24 && FLT_MAX_EXP == 128 */
+  if (ok) {
+    for (i = 0; i < 4; i++) v |= (uint64_t)p[i] << (8 * i);
+    if ((v & 0x7FFFFFFFu) > 0x7F800000u) {
+      bits = (v >> 16) | 0x40u;               /* A NaN stays a NaN. */
+    } else {
+      bits = (v + 0x7FFFu + ((v >> 16) & 1u)) >> 16;
+    }  /* if */
+    bytes[0] = (unsigned char)(bits & 0xFF);
+    bytes[1] = (unsigned char)((bits >> 8) & 0xFF);
+  }  /* if */
+  return ok;
+}  /* bfloat16_bytes */
+
+
 static a_boolean arg_float_value(an_ecil_frame *frame, a_constant_ptr c)
 /*
 Append a floating constant as an f32, f64 or FBITS operand.  Return FALSE
@@ -806,17 +900,27 @@ Append a floating constant as an f32, f64 or FBITS operand.  Return FALSE
 */
 {
   a_boolean         ok = TRUE;
+  unsigned char     bf16_bytes[2];
   a_type_ptr        t = skip_typerefs(c->type);
   a_host_fp_value   hv = fetch_host_fp_value(t->variant.float_kind,
                                              &c->variant.float_value);
   an_ecil_gid_info  *info = ecil_gid_info(ecil_type_id(frame, t));
 
-  if (info->float_format == (unsigned int)eff_ieee_single) {
+  if (is_wrong_hex_literal(c, t)) {
+    ok = FALSE;
+    ecil_note_unsupported("a hexadecimal floating literal of the type "
+                          "_Float32 (std::float32_t) or bfloat16 "
+                          "(std::bfloat16_t) (the front end keeps a wrong "
+                          "value)");
+  } else if (info->float_format == (unsigned int)eff_ieee_single) {
     float     f = (float)hv;
     uint32_t  bits;
 
     memcpy(&bits, &f, sizeof(bits));
-    if (hv == hv && (a_host_fp_value)f != hv) {
+    if (hv != hv) {
+      /* A NaN keeps its bits (converting a signaling NaN quiets it). */
+      memcpy(&bits, &c->variant.float_value, sizeof(bits));
+    } else if ((a_host_fp_value)f != hv) {
       ok = inexact_float_constant();
     }  /* if */
     ecil_arg_f32_bits(frame, bits);
@@ -825,7 +929,9 @@ Append a floating constant as an f32, f64 or FBITS operand.  Return FALSE
     uint64_t  bits;
 
     memcpy(&bits, &d, sizeof(bits));
-    if (hv == hv && (a_host_fp_value)d != hv) {
+    if (hv != hv) {
+      memcpy(&bits, &c->variant.float_value, sizeof(bits));
+    } else if ((a_host_fp_value)d != hv) {
       ok = inexact_float_constant();
     }  /* if */
     ecil_arg_f64_bits(frame, bits);
@@ -836,7 +942,14 @@ Append a floating constant as an f32, f64 or FBITS operand.  Return FALSE
     long double ld = (long double)hv;
 
     memcpy(bytes, &ld, 10);
-    if (hv == hv && (a_host_fp_value)ld != hv) {
+    if (hv != hv) {
+      /* A NaN keeps its bits, except a float80, which is held as a host
+         binary128 (converted above). */
+      if (sizeof(c->variant.float_value) >= 10 &&
+          t->variant.float_kind != (a_float_kind)fk_float80) {
+        memcpy(bytes, &c->variant.float_value, 10);
+      }  /* if */
+    } else if ((a_host_fp_value)ld != hv) {
       ok = inexact_float_constant();
     }  /* if */
     ecil_arg_fbits(frame, bytes, 10);
@@ -883,6 +996,17 @@ Append a floating constant as an f32, f64 or FBITS operand.  Return FALSE
       ecil_arg_fbits(frame, bytes, 10);
     }  /* if */
 #endif /* LDBL_MANT_DIG == 64 */
+  } else if (info->float_format == (unsigned int)eff_ieee_half &&
+             float_value_is_half_bytes()) {
+    /* The FE keeps the 2 bytes of an IEEE binary16 value. */
+    ecil_arg_fbits(frame, (const unsigned char *)&c->variant.float_value, 2);
+  } else if (info->float_format == (unsigned int)eff_ieee_quad &&
+             float_value_is_quad_bytes()) {
+    /* The FE keeps the 16 bytes of an IEEE binary128 value. */
+    ecil_arg_fbits(frame, (const unsigned char *)&c->variant.float_value, 16);
+  } else if (info->float_format == (unsigned int)eff_bfloat16 &&
+             bfloat16_bytes(c, bf16_bytes)) {
+    ecil_arg_fbits(frame, bf16_bytes, 2);
   } else {
     ok = FALSE;
     ecil_note_unsupported("a floating constant of this format");
@@ -927,6 +1051,18 @@ noted why and sent nothing, for a string whose zero tail is too long.
     }  /* if */
   }  /* if */
   if (ok) {
+    /* A string describes its elements up to the last non-zero one. */
+    uint64_t  step = info->kind == egk_array ?
+                              ecil_gid_info(info->ref)->size : 1;
+    uint64_t  last = 0;
+    uint64_t  k;
+
+    for (k = 0; k < (uint64_t)length; k++) {
+      if (c->variant.string.value[k] != 0) {
+        last = k / (step != 0 ? step : 1) + 1;
+      }  /* if */
+    }  /* for */
+    last_leaf_leaves = last != 0 ? last : 1;
     ecil_rec_begin(frame, eop_c_string);
     ecil_arg_uint(frame, type_gid);
     ecil_arg_bin(frame, c->variant.string.value, (size_t)length);
@@ -1198,6 +1334,7 @@ char[5]).
   uint32_t  t = ecil_type_id(frame, c->type);
 
   if (leaf_may_be_nonzero(c)) nonzero_leaves++;
+  last_leaf_leaves = 1;
   if (t == 0) {
     ok = FALSE;
   } else {
@@ -1252,6 +1389,7 @@ char[5]).
                                   "functions");
           } else {
             ecil_rec1(frame, eop_c_zero, t);
+            last_leaf_leaves = ecil_null_leaves(t);
           }  /* if */
         } else {
           ok = FALSE;
@@ -1451,6 +1589,162 @@ base subobject (the vptrs are the library's: spec 12.7, 12.8).
 }  /* begin_aggregate */
 
 
+static void add_entry_leaves(an_init_level *level, uint64_t leaves)
+/*
+The entry just emitted at level covers level->cur_count elements, each of the
+given leaves: add them to the leaves the level describes (spec 13.1).  An
+array keeps the entry, which counts only inside the listed elements.
+*/
+{
+  level->leaves_sum = ecil_sat_add(level->leaves_sum,
+                                   ecil_sat_mul(level->cur_count, leaves));
+  if (level->is_array) {
+    if (level->num_leaf_entries == level->leaf_entries_capacity) {
+      size_t         capacity = level->leaf_entries_capacity == 0 ? 16 :
+                                         2 * level->leaf_entries_capacity;
+      an_leaf_entry  *grown = (an_leaf_entry *)realloc(level->leaf_entries,
+                                       capacity * sizeof(an_leaf_entry));
+
+      if (grown == NULL) {
+        ecil_note_unsupported("out of memory in the ECIL writer");
+      } else {
+        level->leaf_entries = grown;
+        level->leaf_entries_capacity = capacity;
+      }  /* if */
+    }  /* if */
+    if (level->num_leaf_entries < level->leaf_entries_capacity) {
+      an_leaf_entry  *e = &level->leaf_entries[level->num_leaf_entries++];
+
+      e->index = level->cur_entry_end - level->cur_count;
+      e->count = level->cur_count;
+      e->leaves = leaves;
+    }  /* if */
+  }  /* if */
+}  /* add_entry_leaves */
+
+
+static void note_listed_member(an_ecil_frame *frame, an_init_level *level,
+                               uint64_t index)
+/*
+The entry at index of a record level lists that member: if it holds pointers
+to data members, the null constant that the library would have built for it
+is not part of the record's leaves.
+*/
+{
+  a_type_ptr  mt = ecil_member_type(frame, level, index);
+
+  if (mt != NULL && ecil_type_has_dmp(mt)) {
+    level->dmp_listed = ecil_sat_add(level->dmp_listed,
+                                     ecil_null_leaves(ecil_type_id(frame,
+                                                                   mt)));
+  }  /* if */
+}  /* note_listed_member */
+
+
+static uint64_t level_leaves(an_ecil_frame *frame, an_init_level *level,
+                             a_boolean has_nonzero, a_boolean *ok)
+/*
+The leaves of the aggregate of a finished level (spec 13.1, "Constant
+expansion budget").  An array is charged what it describes, and *ok is FALSE,
+having noted why, if that passes half of the budget.  An all-zero array has
+one leaf, a record the sum over its entries and the null constants of its
+unlisted members that hold pointers to data members.
+*/
+{
+  uint64_t  leaves = 1;
+
+  if (level->is_array) {
+    a_type_ptr  et = level->type->variant.array.element_type;
+    uint64_t    count = (uint64_t)level->type->variant.array.variant.
+                                                           number_of_elements;
+    a_boolean   dmp = ecil_type_has_dmp(et);
+    uint32_t    eg = ecil_type_id(frame, et);
+    uint32_t    inner = eg;
+    a_boolean   mptr;
+
+    while (inner != 0 && ecil_gid_info(inner)->kind == egk_array) {
+      inner = ecil_gid_info(inner)->ref;
+    }  /* while */
+    mptr = inner != 0 && (ecil_gid_info(inner)->flags & ECIL_GF_HAS_MPTR) != 0;
+    if (dmp || mptr || has_nonzero) {
+      /* The library lists the elements to the last non-zero one, or all of
+         them if the element has a pointer to a data member (its null is not
+         zero bytes), each at least once. */
+      uint64_t  listed = dmp ? count : level->nz_end;
+      uint64_t  described = 0;
+      uint64_t  floor_leaves = ecil_sat_mul(listed, dmp ?
+                                            ecil_null_leaves(eg) : 1);
+      size_t    i;
+
+      /* The runs of the entries inside the listed elements, each times its
+         value's leaves. */
+      for (i = 0; i < level->num_leaf_entries; i++) {
+        const an_leaf_entry  *e = &level->leaf_entries[i];
+
+        if (e->index < listed) {
+          uint64_t  run = listed - e->index < e->count ?
+                                           listed - e->index : e->count;
+
+          described = ecil_sat_add(described, ecil_sat_mul(run, e->leaves));
+        }  /* if */
+      }  /* for */
+      if (floor_leaves > described) described = floor_leaves;
+      /* A pointer to a member function that needs an adjustment is in the
+         lowered form, which lists every entry, whatever its value. */
+      if (mptr) {
+        uint64_t  all = level->leaves_sum > level->max_end ?
+                                         level->leaves_sum : level->max_end;
+
+        if (all > described) described = all;
+      }  /* if */
+      leaves = described != 0 ? described : 1;
+      if (!ecil_charge_expansion(described)) {
+        *ok = FALSE;
+      } else if (has_nonzero && count > level->nz_end &&
+                 count - level->nz_end > 0x7FFFFFFFu) {
+        /* The library keeps the trailing zeros of an array constant in an
+           int. */
+        ecil_note_unsupported("an array constant of more than 2^31 "
+                              "elements that is not all zero");
+        *ok = FALSE;
+      }  /* if */
+    }  /* if */
+  } else {
+    leaves = level->leaves_sum;
+    if (!level->is_union && ecil_type_has_dmp(level->type)) {
+      uint64_t  total = 0;
+      uint64_t  i = 0;
+      a_type_ptr  mt;
+
+      for (mt = ecil_member_type(frame, level, i); mt != NULL;
+           mt = ecil_member_type(frame, level, ++i)) {
+        if (ecil_type_has_dmp(mt)) {
+          total = ecil_sat_add(total, ecil_null_leaves(ecil_type_id(frame,
+                                                                    mt)));
+        }  /* if */
+      }  /* for */
+      if (!C_mode() && class_type_supp(level->type) != NULL) {
+        /* The complete object also holds each virtual base. */
+        a_base_class_ptr  vb;
+
+        for (vb = class_type_supp(level->type)->base_classes; vb != NULL;
+             vb = vb->next) {
+          if (vb->is_virtual && ecil_type_has_dmp(vb->type)) {
+            total = ecil_sat_add(total, ecil_null_leaves(
+                                          ecil_type_id(frame, vb->type)));
+          }  /* if */
+        }  /* for */
+      }  /* if */
+      if (total > level->dmp_listed) {
+        leaves = ecil_sat_add(leaves, total - level->dmp_listed);
+      }  /* if */
+    }  /* if */
+    if (leaves == 0) leaves = 1;
+  }  /* if */
+  return leaves;
+}  /* level_leaves */
+
+
 a_boolean ecil_emit_constant_sources(an_ecil_frame *frame,
                                      a_constant_ptr constant,
                                      a_constant_ptr *sources,
@@ -1486,48 +1780,39 @@ emitted nothing and noted why, if it cannot be expressed.
       a_constant_ptr  value = NULL;
 
       if (!ecil_init_level_next(level, &index, &value)) {
-        if (level->is_array) {
-          /* The library materializes the listed elements of an array, and
-             all of them if the element has a pointer to a data member (its
-             null is not zero bytes). */
-          a_type_ptr  at = level->type;
-          uint64_t    count = (uint64_t)at->variant.array.variant.
-                                                           number_of_elements;
-          a_boolean   dmp = ecil_type_has_dmp(at->variant.array.element_type);
+        a_boolean  has_nonzero;
+        uint64_t   child_leaves;
 
-          if (!ecil_charge_expansion(dmp && count > level->max_end ?
-                                     count : level->max_end)) {
-            ok = FALSE;
-          } else if (nonzero_leaves > level->nz_start &&
-                     count > level->nz_end &&
-                     count - level->nz_end > 0x7FFFFFFFu) {
-            /* The library keeps the trailing zeros of an array constant in
-               an int. */
-            ecil_note_unsupported("an array constant of more than 2^31 "
-                                  "elements that is not all zero");
-            ok = FALSE;
-          }  /* if */
+        if (!C_mode() && !level->is_array &&
+            ecil_class_is_dynamic(level->type)) {
+          nonzero_leaves++;       /* Its vptr makes it never all zero. */
         }  /* if */
-        a_boolean  has_nonzero = nonzero_leaves > level->nz_start;
+        has_nonzero = nonzero_leaves > level->nz_start;
+        child_leaves = level_leaves(frame, level, has_nonzero,
+                                               &ok);
 
         ecil_rec0(frame, eop_c_agg_end);
         ecil_init_level_end(level);
         level_stack_size--;
-        if (has_nonzero && level_stack_size > base) {
-          /* The entry of the enclosing array that this aggregate is. */
+        if (level_stack_size > base) {
+          /* The entry of the enclosing array or record that this aggregate
+             is. */
           an_init_level  *parent = &level_stack[level_stack_size - 1];
 
-          if (parent->nz_end < parent->cur_entry_end) {
+          if (has_nonzero && parent->nz_end < parent->cur_entry_end) {
             parent->nz_end = parent->cur_entry_end;
           }  /* if */
+          add_entry_leaves(parent, child_leaves);
         }  /* if */
       } else if (level->entry_is_char) {
         if (level->max_end < index + 1) level->max_end = index + 1;
         level->cur_entry_end = index + 1;
         level->nz_end = index + 1;
+        level->cur_count = 1;
         nonzero_leaves++;
         ecil_rec1(frame, eop_c_sel, index + level->vptr_shift);
         ecil_emit_string_char(frame, level, value, index);
+        add_entry_leaves(level, 1);
       } else if (value->kind == (a_constant_repr_kind)ck_init_repeat) {
         a_constant_ptr  repeated = value->variant.init_repeat.constant;
 
@@ -1546,6 +1831,7 @@ emitted nothing and noted why, if it cannot be expressed.
             level->max_end = index + level->entry_count;
           }  /* if */
           level->cur_entry_end = index + level->entry_count;
+          level->cur_count = level->entry_count;
           ecil_rec2(frame, eop_c_repeat, index + level->vptr_shift,
                     level->entry_count);
         }  /* if */
@@ -1562,6 +1848,7 @@ emitted nothing and noted why, if it cannot be expressed.
               level->nz_end < level->cur_entry_end) {
             level->nz_end = level->cur_entry_end;
           }  /* if */
+          add_entry_leaves(level, last_leaf_leaves);
         }  /* if */
       } else {
         a_constant_ptr  *srcs = level->entry_sources;
@@ -1569,6 +1856,8 @@ emitted nothing and noted why, if it cannot be expressed.
 
         if (level->max_end < index + 1) level->max_end = index + 1;
         level->cur_entry_end = index + 1;
+        level->cur_count = 1;
+        if (!level->is_array) note_listed_member(frame, level, index);
         ecil_rec1(frame, eop_c_sel, index + level->vptr_shift);
         if (value->kind == (a_constant_repr_kind)ck_aggregate) {
           ok = begin_aggregate(frame, value, srcs, num_srcs,
@@ -1582,6 +1871,7 @@ emitted nothing and noted why, if it cannot be expressed.
               level->nz_end < level->cur_entry_end) {
             level->nz_end = level->cur_entry_end;
           }  /* if */
+          add_entry_leaves(level, last_leaf_leaves);
         }  /* if */
       }  /* if */
     }  /* while */

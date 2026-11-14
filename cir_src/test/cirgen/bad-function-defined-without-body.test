@@ -8,7 +8,11 @@
 ; RUN: cat %S/Inputs/header11_supp.txt %s > %t.txt
 ; RUN: %ecil-asm %t.txt -o %t.ecil
 ; RUN: %not %edg-cir --emit=obj -o %t.o %t.ecil 2>&1 | %FileCheck %s
+; RUN: %not %edg-cir --stats --emit=llvm -o /dev/null %t.ecil 2>&1 | %FileCheck %s --check-prefix=STOP
 ; CHECK: error [{{[0-9]+}}]: {{.*}}the function 'lost' is defined by the stream and referenced, but no body of it was emitted
+; SEC-D2-5 (M6.1c): the error ends the run: the verifier, the CIR passes and
+; the lowering did not run (their stage times are zero).
+; STOP: stats: {{.*}}verify 0.00 ms, cir passes 0.00 ms, lower 0.00 ms
 
 frame DECLS
   STR 100 "lost"

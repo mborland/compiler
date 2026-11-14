@@ -1,0 +1,2 @@
+./a.out
+writer-cxx-bfloat16-bits ok

@@ -1,9 +1,8 @@
-//type:fn
+//type:rp
 //options:--c++23 --diag_suppress=cir_warning:--c++23 -O2 --diag_suppress=cir_warning
 //use_system_includes: true
 //require:BACK_END_TYPE 3
 // <forward_list>: forward_list insertion, sort, merge, splice, reverse and remove.
-// Negative test: the CIR back end diagnoses this and drops the definition; it must fail at -O0 and -O2.
 #include <forward_list>
 extern "C" int printf(const char *, ...);
 static int fails;

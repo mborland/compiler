@@ -1933,11 +1933,11 @@ keys and skips them, and it rejects the new `CALL` and `DECL_FUNC` flags.
 | `DECL_FUNC` flag `EXTERN_C` (0x100): a C++ function with C language linkage. The consumer omits `noundef` on its result, as clang does. | 13 | gate M5a (slice S2) |
 | `DECL_FUNC` flag `INLINE_HINT` (0x200): declared with the `inline` specifier, or a lambda's call operator. The writer sets the feature bit `INLINE_HINTS` (3) when it sends the flag exactly. With the bit, the consumer takes `inlinehint` from `INLINE_HINT`; without it, from `INLINE`. Minor-3 streams of the gate-M4.1 writer have neither, so they keep their hints. `INLINE` keeps its meaning, "an inline function" (`constexpr`, in-class and implicit members included). | 3, 13 | gate M5a (slice S2) |
 | `ZERO_BYTES` validation (a tightening for every minor) | 11 | gate M4.1 |
-| Layout, type, selector, depth and expansion validation (a tightening for every minor; no new flag, operand, opcode or supp key) | 13.1 | gate M6.1b |
+| Layout, type, selector, depth and expansion validation (a tightening for every minor; no new flag, operand, opcode or supp key) | 13.1 | gate M6.1b; the leaves, vtable-group and floating-constant rules gate M6.1c |
 
 1.3 freezes at the M5 gate.
 
-### 13.1 Validation tightened in M6.1b (all minors)
+### 13.1 Validation tightened in M6.1b and M6.1c (all minors)
 
 These rules close SEC-1-3, SEC-1-4, SEC-1-5 (in part) and SEC-D1-1
 (`security.md` §5). Each has a `bad_*.txt` fixture in
@@ -1991,35 +1991,84 @@ such a construct as unsupported instead (8.11).
   the validator does not track the type of the address.
 - **`CLASS_INFO`.** `nslots` is at most 65535 (the front end numbers
   virtual functions with 16 bits).
-- **Constant expansion budget.** The elements the library materializes for
-  the constants of a stream total at most `ECIL_EXPAND_BASE` plus
-  `ECIL_EXPAND_PER_BYTE` times the stream bytes read so far
-  (`ecil_format.h`; the reader options `max_const_elements` and
-  `const_elements_per_byte`). They are the zero-trimmed listed elements of
-  each array constant, and the whole array for an array of pointers to
-  data members, which has no zero form. Above the budget the stream is a
-  format error. The emitter checks the constants, not the validator, so
-  `ecil-dump` does not see this budget. The writer diagnoses a constant
-  that would take its own running count over half the budget. An array
-  constant of more than 2^31 elements that is not all zero is unsupported
-  (the upstream `ConstArrayAttr` counts trailing zeros in an `int`).
-- **Slot budget.** The virtual function slots are charged to a counter of
-  their own. `CLASS_INFO` charges the `nslots` of its class; `CLASS_BASES`
-  charges the `nslots` of every direct base entry except the primary base
-  (the class shares the primary base's vtable, and its own `nslots`
-  already counts those slots). The total must not exceed
-  `ECIL_EXPAND_BASE` plus `ECIL_EXPAND_PER_BYTE` times the stream offset of
-  the record; the reader rejects the stream at the record that exceeds it.
-  A class with a primary base has the base's slots without a function
-  entry of its own, so without this charge its slots are not bounded by
-  the stream's size. The writer keeps the same count and diagnoses at half
-  the budget. The emitter charges the components of the vtables it builds
-  (slots, offset-to-top, RTTI, vcall and vbase offsets) to a third counter
-  bounded by eight times the budget, a backstop for what the validator
-  does not count (the secondary vtables of indirect bases, the offsets);
-  it is a heuristic and should not fire on a writer's stream.
+- **Constant expansion budget** (M6.1b; leaves from M6.1c, SEC-D2-2 and -3,
+  and reviews R1 and R2). The elements the constants of a stream describe
+  total at most `ECIL_EXPAND_BASE` plus `ECIL_EXPAND_PER_BYTE` times the
+  stream bytes read so far (`ecil_format.h`; the reader options
+  `max_const_elements` and `const_elements_per_byte`). The listed elements
+  of an array constant are those up to the end of its last non-zero entry,
+  or all of its elements when the element type has no zero form (it holds a
+  pointer to a data member); in the lowered form (an entry holds a pointer
+  to a member function with a this-adjustment, so every pointer to a member
+  function is a pair of integers) they are those up to the end of the last
+  entry whether or not its value is zero, and again all of them when the
+  element has no zero form. A constant has leaves: 1 for a scalar and for an
+  all-zero array constant; for a string, its elements up to the last
+  non-zero one; for a record constant, the sum of the leaves of its listed
+  members, even when they are all zero, plus the null leaves of each
+  unlisted member that has no zero form; for an array constant, the larger
+  of its listed elements (times the null leaves of its element, if the
+  element has no zero form) and the sum over its entries of the run of each
+  entry inside the listed elements times the leaves of its value. Every
+  constant has at least one leaf, and every entry of an array constant is
+  charged at least one leaf per element it covers whatever its value's
+  leaves are; an array constant is never charged less than its listed
+  elements. A constant of a dynamic class is never all-zero: it holds its
+  vptr, so its leaves are those of a record. The null constant of a type
+  that has a pointer to a data member somewhere inside (no zero form) has
+  these leaves: 1 for a scalar or a type without such a pointer; for an
+  array, the larger of 1 and the product of its size and the leaves of its
+  element, taken level by level; for a union, the leaves of its first member
+  that owns bytes (a zero-width bit-field owns none); for a record (a
+  complete object, or the subobject of a base class, which has no virtual
+  bases), the larger of 1 and the sum over its members that own bytes of the
+  leaves of the member: each non-bit-field member (the vptr is one), one per
+  bit-field access unit, each non-virtual base subobject, in a complete
+  object each virtual base subobject once (direct and indirect ones), and
+  the padding members the layout inserts (at most the number of the record's
+  fields, bases and virtual bases, plus one; a writer may charge that upper
+  bound). The null constant of each array type is charged once, when a
+  definition or an entry first needs it. Each array constant is charged its
+  leaves, so a repeated aggregate is charged every repeat (an N-fold repeat
+  of an N-fold repeat is N times N) and overlapping entries are charged
+  each. All counts saturate. Above the budget the stream is a format error.
+  The emitter checks the constants, not the validator, so `ecil-dump` does
+  not see this budget. The writer keeps a count that is never below the
+  library's and diagnoses a constant that would take its own running count
+  over half the budget. An array constant of more than 2^31 elements that is
+  not all zero is unsupported (the upstream `ConstArrayAttr` counts trailing
+  zeros in an `int`).
+- **Vtable group budget** (M6.1b's slot budget, extended in M6.1c,
+  SEC-D2-1). The virtual function slots and the base subobjects of the
+  vtable groups are charged to a counter of their own. `CLASS_INFO` charges
+  the `nslots` of its class. `CLASS_BASES` of a dynamic class charges the
+  base subobjects of its complete object (one for the class, those of each
+  non-virtual base, recursively, once per path, and those of each virtual
+  base once, direct and indirect) and the slots of the vtables of its group
+  (the class's own `nslots` were charged at `CLASS_INFO`; add the group's
+  slots of every non-virtual base that is not the primary base, the group of
+  the primary base without its own `nslots`, which the class shares, and the
+  same for each virtual base), less the `nslots` already charged. All counts
+  saturate. The total must not exceed `ECIL_EXPAND_BASE` plus
+  `ECIL_EXPAND_PER_BYTE` times the stream offset of the record; the reader
+  rejects the stream at the record that exceeds it. Without the charge a few
+  dozen bytes of stream describe 2^k vtables (two classes per level, each
+  derived from both classes of the level below). The writer keeps the same
+  count and diagnoses at half the budget. The emitter charges the components
+  of the vtables it builds (slots, offset-to-top, RTTI, vcall and vbase
+  offsets) to a third counter bounded by eight times the budget, a backstop
+  for the per-vtable offsets (a heuristic that should not fire on a writer's
+  stream). `ecil-dump --vtable-layouts` needs the check (it refuses
+  `--no-check`): the layouts are built from the facts this budget bounds.
+- **Floating constants** (M6.1c, F3). The format of `TY_FLOAT` is 0 to 6
+  (the schema refuses any other id). The type operand of `C_FLOAT` and
+  `CONST_FLOAT` is a floating type; its operand is an `f32` for format 2, an
+  `f64` for format 3, and `FBITS` of exactly 2, 2, 10, 16 and 16 bytes (the
+  significant bytes of the format; x87 has 10) for formats 0, 1, 4, 5 and 6.
+  The library repeats the check when it builds the constant.
 - **Bracket depth.** The reader option `max_depth` bounds the open
   brackets (0: no limit; `ecil-dump --max-depth=N`). The default is no
-  limit (user, 2026-11-12); M6.1c sets one from measured end-to-end time
-  (`security.md` §5, SEC-1-5). The validator's bracket walks are constant
+  limit (user, 2026-11-12); M6.1d sets one from measured end-to-end time
+  (`security.md` §5, SEC-1-5; the curves before it are
+  `research/m6_depth_curves.md`). The validator's bracket walks are constant
   time per record, so validation is linear in the stream.

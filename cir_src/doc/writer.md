@@ -125,11 +125,11 @@ constant is checked to convert exactly), pointers, arrays, records
 (bit-fields: byte offset plus bit offset and width; zero-width bit-fields
 as unnamed fields of width 0; zero-length arrays and zero-size record
 members are `empty_for_abi`), functions (variadic, no-proto).  `_Float16` (GNU
-or C23 spelling) is `TY_FLOAT` half and `_Float128` is `TY_FLOAT` quad (not
-opaque): declarations
-and operations on them are sent as ordinary ones, and the support of the
-library for them was not checked (their constants are unsupported by the
-writer: `arg_float_value`).  Complex, vector and bit-precise types (and any
+or C23 spelling) is `TY_FLOAT` half, `std::bfloat16_t` (`__bf16`) bfloat16
+and `_Float128` quad (not opaque): declarations and operations on them are
+sent as ordinary ones, and so are their constants (M6.1c, F1; see 9.12,
+"Extended floating constants").
+Complex, vector and bit-precise types (and any
 other type ECIL has no encoding for) are `TY_OPAQUE`: laid out by size and
 alignment, so a record containing one keeps its layout.  Declarations with
 opaque parameter or return types are sent; a function definition that has
@@ -165,6 +165,13 @@ uses that need a complete record are unsupported.
   and `__builtin_dynamic_object_size` fold to the GCC answer for an unknown
   object; `__builtin_offsetof` with a run-time subscript is the address of
   the member of a null object converted to an integer.
+* Infinities and NaNs of the extended floating types (M6.1c, F4):
+  `__builtin_huge_val*`, `inf*`, `nan*("")` and `nans*("")` with the `f16`,
+  `f32`, `f64`, `f128`, `f32x`, `f64x`, `q` and `f16b` suffixes are
+  `CONST_FLOAT` (`float_constant_builtin`, `emit_float_constant_builtin`);
+  the plain, `f` and `l` forms are folded by the front end. A NaN string
+  other than `""` and the suffixed libm builtins (`__builtin_sqrtf128`, ...:
+  M6.2, F5) stay unsupported, named.
 * Everything else is unsupported (`setjmp`/`longjmp`, `apply`, `return`,
   ...), named in the diagnostic.
 
@@ -705,11 +712,61 @@ of data member pointers over half of the library's budget
 `writer-c-expand-over-negative`; an array of data member pointers is charged
 its whole count per constant and per type, `writer-cxx-expand-dmp-*`); so are an
 array constant of more than 2^31 elements that is not all zero (and the string
-form), an integer constant of a `_BitInt` type, and a chain of more than 1024
-pointer or array types (the library's bounds). A volatile pointer to a data
+form), an integer constant of a `_BitInt` type, a chain of more than 1024
+pointer or array types (the library's bounds), and a class hierarchy over half
+of the vtable group budget (below). A volatile pointer to a data
 member is stored with a volatile access; a volatile object of a class,
 complex, vector, bit-precise or member function pointer type that a plain
 store initializes as a whole warns (`writer-cxx-volatile-whole-residue`).
+
+**Extended floating constants (M6.1c).** `arg_float_value` sends a
+`_Float16` constant as `FBITS` of 2 bytes (the front end's IEEE binary16, on a
+host with a `_Float16` type and without SoftFloat) and a `_Float128` constant
+as `FBITS` of 16 bytes (a `__float128` host value); another host keeps the
+diagnosis "a floating constant of this format". A `std::bfloat16_t` constant
+is held by the front end as a binary32: the writer sends the
+round-to-nearest-even bfloat16 of it (a carry into the exponent and overflow
+to infinity fall out; a NaN stays quiet; -0 keeps its sign). Not rounded again
+by the writer, and so differing from g++ in near-tie cases, are the front
+end's own conversions (reports P-10 to P-13): bfloat16 or half folded from a
+wider constant, an infinite or out-of-range constant converted to half, a
+floating constant converted to `__int128`, a signaling NaN converted to
+another float type. A hexadecimal `std::float32_t` or `std::bfloat16_t`
+literal is diagnosed (`is_wrong_hex_literal`: the front end stores a
+binary128 and reads it back as 0, P-9). A NaN constant of float, double or
+long double sends the front end's own bytes (converting through the host value
+would quiet a signaling NaN). Tests: `writer-c-float-bits`,
+`writer-cxx-float-bits`, `writer-cxx-bfloat16-bits`,
+`writer-cxx-float-special-bits`, the goldens `writer-*-float-half-quad` and
+`writer-cxx-bfloat16-stream`, `writer-cxx-float-builtin-negative`,
+`writer-cxx-float-libm-negative`, `cxx23-extended-floating-types-negative`.
+
+**The budgets of the library, mirrored (M6.1c, SEC-D2).** The writer diagnoses
+at half of each budget (`ECIL_EXPAND_BASE` + `ECIL_EXPAND_PER_BYTE` per stream
+byte), with saturating arithmetic, and drops the function or variable:
+- *Vtable groups* (`charge_vtable_group`, `set_record_facts`): a dynamic class
+  charges `nodes + group` once, where nodes are its base subobjects (itself,
+  each non-virtual base once per path, each virtual base once) and group the
+  slots of the vtables of its non-virtual tree and of each virtual base (the
+  primary base shares the class's own vtable). A ladder (each class of one level
+  derives from both classes of the level below) doubles per level: with one
+  virtual function per root the writer accepts level 17 and diagnoses level 18
+  (message "too many base class subobjects and virtual function slots");
+  `writer-cxx-vtable-ladder-*`, `writer-cxx-vtable-slots-negative`.
+- *Constant leaves*: every constant has leaves (1 for a scalar; a string's
+  elements to its last non-zero one; the leaves of the null constant for a
+  type with pointers to data members). An array level is charged what it
+  describes (the sum, over its entries inside the listed elements, of the run
+  times the leaves of the value; at least the listed elements, or all of them if
+  the element holds a data member pointer), so a repeated aggregate costs every
+  repeat (`writer-c-expand-nested-repeat-*`); a record is the sum of its
+  entries and of the null constants of its unlisted members that hold data
+  member pointers. The writer keeps every entry of an array level to compute
+  this exactly (entries can overlap in the gathered mode). Null constants:
+  `ecil_null_leaves`, charged once per array type when it is introduced or
+  defined (`writer-cxx-expand-dmp-*`). The lowered form of pointers to member
+  functions (every entry listed) is mirrored only for a direct method-pointer
+  element.
 
 **Entries M6.1b changed.** A volatile scalar is initialized by a value and a
 volatile `STORE(INIT | VOLATILE)`, not by `INIT_CONST` (a local, a static, a

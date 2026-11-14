@@ -2,7 +2,7 @@
  "schema": 1,
  "section": "libstdcxx",
  "title": "libstdc++ headers",
- "intro": "One row per header that the g++ 15.3.1 libstdc++ of the cir-env image ships (the C++ headers, the <c...> wrappers, the deprecated headers and the C-compatibility headers). The header sweep (M6.1a) builds one self-checking usage test per header with C++23 (C++26 for the headers that only exist there) at -O0 and -O2. A header that fails is diagnosed by a negative test; where the header works in C++20 the row is partial and a C++20 test proves it. In C++23 most headers include <numbers> through the ranges support, and the back end cannot yet express its _Float16, bfloat16 and _Float128 constants (M6.7).",
+ "intro": "One row per header that the g++ 15.3.1 libstdc++ of the cir-env image ships (the C++ headers, the <c...> wrappers, the deprecated headers and the C-compatibility headers). The header sweep (M6.1a) builds one self-checking usage test per header with C++23 (C++26 for the headers that only exist there) at -O0 and -O2. A header that fails is diagnosed by a negative test; where the header works in C++20 the row is partial and a C++20 test proves it. In C++23 most headers include <numbers> through the ranges support; its _Float16, bfloat16 and _Float128 constants are encoded since M6.1c. A header that still fails needs __builtin_constant_p (M6.2), the __atomic builtins (M6.3), a _Complex constant (M6.6a), or one of a few constructs that M6.7 or no milestone covers; iomanip, ostream and sstream work at -O0 and fail only at -O2.",
  "groups": [
   {
    "id": "libstdcxx",
@@ -16,8 +16,8 @@
      "macro_value": null,
      "status": "no",
      "since": null,
-     "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "planned": "M6.2",
+     "note": "In C++23 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-algorithm.sft.cpp",
@@ -25,8 +25,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:1137"
+      "src/ecil_code.c:1338 note_unsupported_builtin"
      ]
     },
     {
@@ -82,7 +81,7 @@
       }
      ],
      "refs": [
-      "src/ecil_code.c:1137"
+      "src/ecil_code.c:1338 note_unsupported_builtin"
      ]
     },
     {
@@ -93,8 +92,8 @@
      "macro_value": null,
      "status": "no",
      "since": null,
-     "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and the __atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "planned": "M6.3",
+     "note": "In C++23 it needs the __atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-barrier.sft.cpp",
@@ -102,8 +101,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:1137"
+      "src/ecil_code.c:1338 note_unsupported_builtin"
      ]
     },
     {
@@ -132,8 +130,8 @@
      "macro_value": null,
      "status": "no",
      "since": null,
-     "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "planned": "M6.2",
+     "note": "In C++23 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-bitset.sft.cpp",
@@ -141,8 +139,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:1137"
+      "src/ecil_code.c:1338 note_unsupported_builtin"
      ]
     },
     {
@@ -171,8 +168,8 @@
      "macro_value": null,
      "status": "no",
      "since": null,
-     "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and a _Complex constant (M6.6a), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "planned": "M6.6a",
+     "note": "In C++23 it needs a _Complex constant (M6.6a), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-ccomplex.sft.cpp",
@@ -180,8 +177,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_const.c:1218"
+      "src/ecil_const.c:1317 emit_leaf"
      ]
     },
     {
@@ -283,7 +279,7 @@
      "status": "no",
      "since": null,
      "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and a delegating constructor without a constructor call (unscheduled), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "note": "In C++23 it needs a delegating constructor without a constructor call (unscheduled), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-chrono.sft.cpp",
@@ -291,8 +287,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:8645"
+      "src/ecil_code.c:9342 meminit_first_operands"
      ]
     },
     {
@@ -391,10 +386,10 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "partial",
-     "since": "M6.1a",
-     "planned": "M6.7",
-     "note": "Works in C++20 and earlier (hdr-codecvt-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.1c",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-codecvt-cxx20.sft.cpp",
@@ -402,12 +397,10 @@
       },
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-codecvt.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_const.c:866"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.compare",
@@ -435,8 +428,8 @@
      "macro_value": null,
      "status": "no",
      "since": null,
-     "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and a _Complex constant (M6.6a), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "planned": "M6.6a",
+     "note": "In C++23 it needs a _Complex constant (M6.6a), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-complex.sft.cpp",
@@ -444,8 +437,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_const.c:1218"
+      "src/ecil_const.c:1317 emit_leaf"
      ]
     },
     {
@@ -456,8 +448,8 @@
      "macro_value": null,
      "status": "no",
      "since": null,
-     "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and a _Complex constant (M6.6a), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "planned": "M6.6a",
+     "note": "In C++23 it needs a _Complex constant (M6.6a), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-complex_h.sft.cpp",
@@ -465,8 +457,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_const.c:1218"
+      "src/ecil_const.c:1317 emit_leaf"
      ]
     },
     {
@@ -475,10 +466,10 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "partial",
-     "since": "M6.1a",
-     "planned": "M6.7",
-     "note": "Works in C++20 and earlier (hdr-concepts-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.1c",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-concepts-cxx20.sft.cpp",
@@ -486,12 +477,10 @@
       },
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-concepts.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_const.c:866"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.condition_variable",
@@ -501,8 +490,8 @@
      "macro_value": null,
      "status": "no",
      "since": null,
-     "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and the __atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "planned": "M6.3",
+     "note": "In C++23 it needs the __atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-condition_variable.sft.cpp",
@@ -510,8 +499,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:1137"
+      "src/ecil_code.c:1338 note_unsupported_builtin"
      ]
     },
     {
@@ -531,8 +519,8 @@
       }
      ],
      "refs": [
-      "src/cmd_line.c:11916",
-      "src/host_envir.h:3913"
+      "src/cmd_line.c:11916 proc_command_line",
+      "src/host_envir.h:3913 COROUTINE_ENABLING_POSSIBLE"
      ]
     },
     {
@@ -552,7 +540,7 @@
       }
      ],
      "refs": [
-      "src/ecil_code.c:1137"
+      "src/ecil_code.c:1338 note_unsupported_builtin"
      ]
     },
     {
@@ -725,8 +713,8 @@
      "macro_value": null,
      "status": "no",
      "since": null,
-     "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and a _Complex constant (M6.6a), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "planned": "M6.6a",
+     "note": "In C++23 it needs a _Complex constant (M6.6a), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-ctgmath.sft.cpp",
@@ -734,8 +722,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_const.c:1218"
+      "src/ecil_const.c:1317 emit_leaf"
      ]
     },
     {
@@ -836,8 +823,8 @@
      "macro_value": null,
      "status": "no",
      "since": null,
-     "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "planned": "M6.2",
+     "note": "In C++23 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-deque.sft.cpp",
@@ -845,8 +832,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:1137"
+      "src/ecil_code.c:1338 note_unsupported_builtin"
      ]
     },
     {
@@ -875,8 +861,8 @@
      "macro_value": null,
      "status": "no",
      "since": null,
-     "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7), __builtin_constant_p (M6.2) and the __atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "planned": "M6.3",
+     "note": "In C++23 it needs __builtin_constant_p (M6.2) and the __atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-execution.sft.cpp",
@@ -884,8 +870,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:1137"
+      "src/ecil_code.c:1338 note_unsupported_builtin"
      ]
     },
     {
@@ -932,8 +917,8 @@
      "macro_value": null,
      "status": "no",
      "since": null,
-     "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and the __atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails. Before M6.1b W4 it also failed to link in C++20 at -O0 (the defaulted copy constructor of std::__shared_ptr was referenced but not emitted); that constructor is now emitted and the two atomic errors are the ones the negative test records.",
+     "planned": "M6.3",
+     "note": "In C++23 it needs the __atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails. Before M6.1b W4 it also failed to link in C++20 at -O0 (the defaulted copy constructor of std::__shared_ptr was referenced but not emitted); that constructor is now emitted and the two atomic errors are the ones the negative test records.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-filesystem.sft.cpp",
@@ -941,8 +926,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:1137"
+      "src/ecil_code.c:1338 note_unsupported_builtin"
      ]
     },
     {
@@ -953,8 +937,8 @@
      "macro_value": null,
      "status": "no",
      "since": null,
-     "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "planned": "M6.2",
+     "note": "In C++23 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-flat_map.sft.cpp",
@@ -962,8 +946,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:1137"
+      "src/ecil_code.c:1338 note_unsupported_builtin"
      ]
     },
     {
@@ -974,8 +957,8 @@
      "macro_value": null,
      "status": "no",
      "since": null,
-     "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "planned": "M6.2",
+     "note": "In C++23 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-flat_set.sft.cpp",
@@ -983,8 +966,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:1137"
+      "src/ecil_code.c:1338 note_unsupported_builtin"
      ]
     },
     {
@@ -996,7 +978,7 @@
      "status": "no",
      "since": null,
      "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7), __builtin_constant_p (M6.2), a [[no_unique_address]] member initialization (M6.7) and an anonymous-union member with a destructor (unscheduled), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "note": "In C++23 it needs __builtin_constant_p (M6.2), a [[no_unique_address]] member initialization (M6.7) and an anonymous-union member with a destructor (unscheduled), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-format.sft.cpp",
@@ -1004,10 +986,9 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:1137",
-      "src/ecil_code.c:8203",
-      "src/ecil_code.c:1370"
+      "src/ecil_code.c:1338 note_unsupported_builtin",
+      "src/ecil_code.c:9342 meminit_first_operands",
+      "src/ecil_code.c:9584 merge_anon_meminit"
      ]
     },
     {
@@ -1016,10 +997,10 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "partial",
-     "since": "M6.1a",
-     "planned": "M6.7",
-     "note": "Works in C++20 and earlier (hdr-forward_list-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.1c",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-forward_list-cxx20.sft.cpp",
@@ -1027,12 +1008,10 @@
       },
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-forward_list.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_const.c:866"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.fstream",
@@ -1040,10 +1019,10 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "partial",
-     "since": "M6.1a",
-     "planned": "M6.7",
-     "note": "Works in C++20 and earlier (hdr-fstream-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.1c",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-fstream-cxx20.sft.cpp",
@@ -1051,12 +1030,10 @@
       },
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-fstream.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_const.c:866"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.functional",
@@ -1064,10 +1041,10 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "partial",
-     "since": "M6.1a",
-     "planned": "M6.7",
-     "note": "Works in C++20 and earlier (hdr-functional-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.1c",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-functional-cxx20.sft.cpp",
@@ -1075,12 +1052,10 @@
       },
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-functional.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_const.c:866"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.future",
@@ -1090,8 +1065,8 @@
      "macro_value": null,
      "status": "no",
      "since": null,
-     "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7), __builtin_constant_p (M6.2) and the __atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "planned": "M6.3",
+     "note": "In C++23 it needs __builtin_constant_p (M6.2) and the __atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-future.sft.cpp",
@@ -1099,8 +1074,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:1137"
+      "src/ecil_code.c:1338 note_unsupported_builtin"
      ]
     },
     {
@@ -1120,8 +1094,8 @@
       }
      ],
      "refs": [
-      "src/cmd_line.c:11916",
-      "src/host_envir.h:3913"
+      "src/cmd_line.c:11916 proc_command_line",
+      "src/host_envir.h:3913 COROUTINE_ENABLING_POSSIBLE"
      ]
     },
     {
@@ -1148,19 +1122,22 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "no",
-     "since": null,
-     "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "partial",
+     "since": "M6.1c",
+     "planned": "M6.2",
+     "note": "Works at -O0 (hdr-iomanip). At -O2 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-iomanip.sft.cpp",
+       "kind": "e2e-run"
+      },
+      {
+       "path": "tests/tests/cir/features/libstdcxx/hdr-iomanip-o2-negative.sft.cpp",
        "kind": "negative"
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:1137"
+      "src/ecil_code.c:1338 note_unsupported_builtin"
      ]
     },
     {
@@ -1169,10 +1146,10 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "partial",
-     "since": "M6.1a",
-     "planned": "M6.7",
-     "note": "Works in C++20 and earlier (hdr-ios-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.1c",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-ios-cxx20.sft.cpp",
@@ -1180,12 +1157,10 @@
       },
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-ios.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_const.c:866"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.iosfwd",
@@ -1211,10 +1186,10 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "partial",
-     "since": "M6.1a",
-     "planned": "M6.7",
-     "note": "Works in C++20 and earlier (hdr-iostream-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.1c",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-iostream-cxx20.sft.cpp",
@@ -1222,12 +1197,10 @@
       },
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-iostream.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_const.c:866"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.istream",
@@ -1235,10 +1208,10 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "partial",
-     "since": "M6.1a",
-     "planned": "M6.7",
-     "note": "Works in C++20 and earlier (hdr-istream-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.1c",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-istream-cxx20.sft.cpp",
@@ -1246,12 +1219,10 @@
       },
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-istream.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_const.c:866"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.iterator",
@@ -1261,8 +1232,8 @@
      "macro_value": null,
      "status": "no",
      "since": null,
-     "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "planned": "M6.2",
+     "note": "In C++23 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-iterator.sft.cpp",
@@ -1270,8 +1241,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:1137"
+      "src/ecil_code.c:1338 note_unsupported_builtin"
      ]
     },
     {
@@ -1291,7 +1261,7 @@
       }
      ],
      "refs": [
-      "src/ecil_code.c:1137"
+      "src/ecil_code.c:1338 note_unsupported_builtin"
      ]
     },
     {
@@ -1318,10 +1288,10 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "partial",
-     "since": "M6.1a",
-     "planned": "M6.7",
-     "note": "Works in C++20 and earlier (hdr-list-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.1c",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-list-cxx20.sft.cpp",
@@ -1329,12 +1299,10 @@
       },
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-list.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_const.c:866"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.locale",
@@ -1344,8 +1312,8 @@
      "macro_value": null,
      "status": "no",
      "since": null,
-     "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7), __builtin_constant_p (M6.2) and the __atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "planned": "M6.3",
+     "note": "In C++23 it needs __builtin_constant_p (M6.2) and the __atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-locale.sft.cpp",
@@ -1353,8 +1321,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:1137"
+      "src/ecil_code.c:1338 note_unsupported_builtin"
      ]
     },
     {
@@ -1366,7 +1333,7 @@
      "status": "no",
      "since": null,
      "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and a class conditional that does not initialize a variable (unscheduled), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "note": "In C++23 it needs a class conditional that does not initialize a variable (unscheduled), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-map.sft.cpp",
@@ -1374,8 +1341,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:7066"
+      "src/ecil_code.c:7329 do_expr"
      ]
     },
     {
@@ -1404,8 +1370,8 @@
      "macro_value": null,
      "status": "no",
      "since": null,
-     "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "planned": "M6.2",
+     "note": "In C++23 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-memory.sft.cpp",
@@ -1413,8 +1379,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:1137"
+      "src/ecil_code.c:1338 note_unsupported_builtin"
      ]
     },
     {
@@ -1423,10 +1388,10 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "partial",
-     "since": "M6.1a",
-     "planned": "M6.7",
-     "note": "Works in C++20 and earlier (hdr-memory_resource-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.1c",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-memory_resource-cxx20.sft.cpp",
@@ -1434,12 +1399,10 @@
       },
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-memory_resource.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_const.c:866"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.mutex",
@@ -1447,10 +1410,10 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "partial",
-     "since": "M6.1a",
-     "planned": "M6.7",
-     "note": "Works in C++20 and earlier (hdr-mutex-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.1c",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-mutex-cxx20.sft.cpp",
@@ -1458,12 +1421,10 @@
       },
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-mutex.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_const.c:866"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.new",
@@ -1489,10 +1450,10 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "partial",
-     "since": "M6.1a",
-     "planned": "M6.7",
-     "note": "Works in C++20 and earlier (hdr-numbers-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.1c",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-numbers-cxx20.sft.cpp",
@@ -1500,12 +1461,10 @@
       },
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-numbers.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_const.c:866"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.numeric",
@@ -1513,10 +1472,10 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "partial",
-     "since": "M6.1a",
-     "planned": "M6.7",
-     "note": "Works in C++20 and earlier (hdr-numeric-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.1c",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-numeric-cxx20.sft.cpp",
@@ -1524,12 +1483,10 @@
       },
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-numeric.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_const.c:866"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.optional",
@@ -1555,19 +1512,22 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "no",
-     "since": null,
-     "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "partial",
+     "since": "M6.1c",
+     "planned": "M6.2",
+     "note": "Works at -O0 (hdr-ostream). At -O2 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-ostream.sft.cpp",
+       "kind": "e2e-run"
+      },
+      {
+       "path": "tests/tests/cir/features/libstdcxx/hdr-ostream-o2-negative.sft.cpp",
        "kind": "negative"
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:1137"
+      "src/ecil_code.c:1338 note_unsupported_builtin"
      ]
     },
     {
@@ -1579,7 +1539,7 @@
      "status": "no",
      "since": null,
      "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7), __builtin_constant_p (M6.2), a [[no_unique_address]] member initialization (M6.7) and an anonymous-union member with a destructor (unscheduled), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "note": "In C++23 it needs __builtin_constant_p (M6.2), a [[no_unique_address]] member initialization (M6.7) and an anonymous-union member with a destructor (unscheduled), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-print.sft.cpp",
@@ -1587,10 +1547,9 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:1137",
-      "src/ecil_code.c:8203",
-      "src/ecil_code.c:1370"
+      "src/ecil_code.c:1338 note_unsupported_builtin",
+      "src/ecil_code.c:9342 meminit_first_operands",
+      "src/ecil_code.c:9584 merge_anon_meminit"
      ]
     },
     {
@@ -1601,8 +1560,8 @@
      "macro_value": null,
      "status": "no",
      "since": null,
-     "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "planned": "M6.2",
+     "note": "In C++23 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-queue.sft.cpp",
@@ -1610,8 +1569,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:1137"
+      "src/ecil_code.c:1338 note_unsupported_builtin"
      ]
     },
     {
@@ -1622,8 +1580,8 @@
      "macro_value": null,
      "status": "no",
      "since": null,
-     "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "planned": "M6.2",
+     "note": "In C++23 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-random.sft.cpp",
@@ -1631,8 +1589,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:1137"
+      "src/ecil_code.c:1338 note_unsupported_builtin"
      ]
     },
     {
@@ -1644,7 +1601,7 @@
      "status": "no",
      "since": null,
      "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and a [[no_unique_address]] member initialization (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "note": "In C++23 it needs a [[no_unique_address]] member initialization (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-ranges.sft.cpp",
@@ -1652,8 +1609,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:8203"
+      "src/ecil_code.c:9342 meminit_first_operands"
      ]
     },
     {
@@ -1683,7 +1639,7 @@
      "status": "no",
      "since": null,
      "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7), __builtin_constant_p (M6.2), the __atomic builtins (M6.3), a class conditional that does not initialize a variable (unscheduled) and an assignment to a class with reusable tail padding (unscheduled), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "note": "In C++23 it needs __builtin_constant_p (M6.2), the __atomic builtins (M6.3), a class conditional that does not initialize a variable (unscheduled) and an assignment to a class with reusable tail padding (unscheduled), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-regex.sft.cpp",
@@ -1691,10 +1647,9 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:1137",
-      "src/ecil_code.c:7066",
-      "src/ecil_code.c:5269"
+      "src/ecil_code.c:1338 note_unsupported_builtin",
+      "src/ecil_code.c:7329 do_expr",
+      "src/ecil_code.c:4829 do_operation"
      ]
     },
     {
@@ -1703,10 +1658,10 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "partial",
-     "since": "M6.1a",
-     "planned": "M6.7",
-     "note": "Works in C++20 and earlier (hdr-scoped_allocator-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.1c",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-scoped_allocator-cxx20.sft.cpp",
@@ -1714,12 +1669,10 @@
       },
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-scoped_allocator.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_const.c:866"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.semaphore",
@@ -1729,8 +1682,8 @@
      "macro_value": null,
      "status": "no",
      "since": null,
-     "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7), the __atomic builtins (M6.3) and __builtin_ia32_pause (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "planned": "M6.3",
+     "note": "In C++23 it needs the __atomic builtins (M6.3) and __builtin_ia32_pause (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-semaphore.sft.cpp",
@@ -1738,8 +1691,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:1137"
+      "src/ecil_code.c:1338 note_unsupported_builtin"
      ]
     },
     {
@@ -1751,7 +1703,7 @@
      "status": "no",
      "since": null,
      "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and a class conditional that does not initialize a variable (unscheduled), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "note": "In C++23 it needs a class conditional that does not initialize a variable (unscheduled), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-set.sft.cpp",
@@ -1759,8 +1711,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:7066"
+      "src/ecil_code.c:7329 do_expr"
      ]
     },
     {
@@ -1769,10 +1720,10 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "partial",
-     "since": "M6.1a",
-     "planned": "M6.7",
-     "note": "Works in C++20 and earlier (hdr-shared_mutex-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.1c",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-shared_mutex-cxx20.sft.cpp",
@@ -1780,12 +1731,10 @@
       },
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-shared_mutex.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_const.c:866"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.source_location",
@@ -1804,7 +1753,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:971"
+      "src/ecil_const.c:1120 ecil_address_constant_gid"
      ]
     },
     {
@@ -1816,7 +1765,7 @@
      "status": "no",
      "since": null,
      "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and a [[no_unique_address]] member initialization (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "note": "In C++23 it needs a [[no_unique_address]] member initialization (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-span.sft.cpp",
@@ -1824,8 +1773,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:8203"
+      "src/ecil_code.c:9342 meminit_first_operands"
      ]
     },
     {
@@ -1837,7 +1785,7 @@
      "status": "no",
      "since": null,
      "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and a [[no_unique_address]] member initialization (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "note": "In C++23 it needs a [[no_unique_address]] member initialization (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-spanstream.sft.cpp",
@@ -1845,8 +1793,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:8203"
+      "src/ecil_code.c:9342 meminit_first_operands"
      ]
     },
     {
@@ -1855,19 +1802,22 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "no",
-     "since": null,
-     "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "partial",
+     "since": "M6.1c",
+     "planned": "M6.2",
+     "note": "Works at -O0 (hdr-sstream). At -O2 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-sstream.sft.cpp",
+       "kind": "e2e-run"
+      },
+      {
+       "path": "tests/tests/cir/features/libstdcxx/hdr-sstream-o2-negative.sft.cpp",
        "kind": "negative"
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:1137"
+      "src/ecil_code.c:1338 note_unsupported_builtin"
      ]
     },
     {
@@ -1878,8 +1828,8 @@
      "macro_value": null,
      "status": "no",
      "since": null,
-     "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "planned": "M6.2",
+     "note": "In C++23 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-stack.sft.cpp",
@@ -1887,8 +1837,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:1137"
+      "src/ecil_code.c:1338 note_unsupported_builtin"
      ]
     },
     {
@@ -1897,19 +1846,17 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "no",
-     "since": null,
-     "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.1c",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-stacktrace.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_const.c:866"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.stdatomic_h",
@@ -1928,7 +1875,7 @@
       }
      ],
      "refs": [
-      "src/ecil_code.c:1137"
+      "src/ecil_code.c:1338 note_unsupported_builtin"
      ]
     },
     {
@@ -1973,10 +1920,10 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "partial",
-     "since": "M6.1a",
-     "planned": "M6.7",
-     "note": "Works in C++20 and earlier (hdr-stdexcept-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.1c",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-stdexcept-cxx20.sft.cpp",
@@ -1984,12 +1931,10 @@
       },
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-stdexcept.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_const.c:866"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.stdfloat",
@@ -2000,19 +1945,27 @@
      "status": "partial",
      "since": "M6.1a",
      "planned": "M6.7",
-     "note": "std::float32_t and std::float64_t work. A std::float128_t constant (and the half-precision types) is diagnosed and the function is dropped.",
+     "note": "std::float16_t, std::float32_t, std::float64_t, std::float128_t and std::bfloat16_t constants and arithmetic work. A hexadecimal std::float32_t or std::bfloat16_t literal is wrong in the front end (P-9: it is stored as 0): the CIR back end diagnoses such a constant that reaches it and drops the function, but a use that the front end folds first, such as (float)0x1.8p0bf16, is silently 0.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-stdfloat.sft.cpp",
        "kind": "e2e-run"
       },
       {
-       "path": "tests/tests/cir/features/libstdcxx/hdr-stdfloat-float16-negative.sft.cpp",
+       "path": "tests/tests/cir/features/libstdcxx/hdr-stdfloat-float128.sft.cpp",
+       "kind": "e2e-run"
+      },
+      {
+       "path": "tests/tests/cir/features/libstdcxx/hdr-stdfloat-bfloat16.sft.cpp",
+       "kind": "e2e-run"
+      },
+      {
+       "path": "tests/tests/cir/features/libstdcxx/hdr-stdfloat-hex-literal-negative.sft.cpp",
        "kind": "negative"
       }
      ],
      "refs": [
-      "src/ecil_const.c:866"
+      "src/ecil_const.c:896 arg_float_value"
      ]
     },
     {
@@ -2041,8 +1994,8 @@
      "macro_value": null,
      "status": "no",
      "since": null,
-     "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7), the __atomic builtins (M6.3) and __builtin_ia32_pause (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "planned": "M6.3",
+     "note": "In C++23 it needs the __atomic builtins (M6.3) and __builtin_ia32_pause (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-stop_token.sft.cpp",
@@ -2050,8 +2003,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:1137"
+      "src/ecil_code.c:1338 note_unsupported_builtin"
      ]
     },
     {
@@ -2060,10 +2012,10 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "partial",
-     "since": "M6.1a",
-     "planned": "M6.7",
-     "note": "Works in C++20 and earlier (hdr-streambuf-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.1c",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-streambuf-cxx20.sft.cpp",
@@ -2071,12 +2023,10 @@
       },
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-streambuf.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_const.c:866"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.string",
@@ -2086,8 +2036,8 @@
      "macro_value": null,
      "status": "no",
      "since": null,
-     "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "planned": "M6.2",
+     "note": "In C++23 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-string.sft.cpp",
@@ -2095,8 +2045,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:1137"
+      "src/ecil_code.c:1338 note_unsupported_builtin"
      ]
     },
     {
@@ -2105,10 +2054,10 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "partial",
-     "since": "M6.1a",
-     "planned": "M6.7",
-     "note": "Works in C++20 and earlier (hdr-string_view-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.1c",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-string_view-cxx20.sft.cpp",
@@ -2116,12 +2065,10 @@
       },
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-string_view.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_const.c:866"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.syncstream",
@@ -2131,8 +2078,8 @@
      "macro_value": null,
      "status": "no",
      "since": null,
-     "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "planned": "M6.2",
+     "note": "In C++23 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-syncstream.sft.cpp",
@@ -2140,8 +2087,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:1137"
+      "src/ecil_code.c:1338 note_unsupported_builtin"
      ]
     },
     {
@@ -2152,8 +2098,8 @@
      "macro_value": null,
      "status": "no",
      "since": null,
-     "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "planned": "M6.2",
+     "note": "In C++23 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-system_error.sft.cpp",
@@ -2161,8 +2107,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:1137"
+      "src/ecil_code.c:1338 note_unsupported_builtin"
      ]
     },
     {
@@ -2173,8 +2118,8 @@
      "macro_value": null,
      "status": "no",
      "since": null,
-     "planned": "M6.7",
-     "note": "In C++26 it needs the half and quad floating constants of <numbers> (M6.7) and __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "planned": "M6.2",
+     "note": "In C++26 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-text_encoding.sft.cpp",
@@ -2182,8 +2127,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:1137"
+      "src/ecil_code.c:1338 note_unsupported_builtin"
      ]
     },
     {
@@ -2194,8 +2138,8 @@
      "macro_value": null,
      "status": "no",
      "since": null,
-     "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and a _Complex constant (M6.6a), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "planned": "M6.6a",
+     "note": "In C++23 it needs a _Complex constant (M6.6a), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-tgmath_h.sft.cpp",
@@ -2203,8 +2147,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_const.c:1218"
+      "src/ecil_const.c:1317 emit_leaf"
      ]
     },
     {
@@ -2215,8 +2158,8 @@
      "macro_value": null,
      "status": "no",
      "since": null,
-     "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7), the __atomic builtins (M6.3) and __builtin_ia32_pause (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "planned": "M6.3",
+     "note": "In C++23 it needs the __atomic builtins (M6.3) and __builtin_ia32_pause (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-thread.sft.cpp",
@@ -2224,8 +2167,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:1137"
+      "src/ecil_code.c:1338 note_unsupported_builtin"
      ]
     },
     {
@@ -2234,10 +2176,10 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "partial",
-     "since": "M6.1a",
-     "planned": "M6.7",
-     "note": "Works in C++20 and earlier (hdr-tuple-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.1c",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-tuple-cxx20.sft.cpp",
@@ -2245,12 +2187,10 @@
       },
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-tuple.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_const.c:866"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.type_traits",
@@ -2312,10 +2252,10 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "partial",
-     "since": "M6.1a",
-     "planned": "M6.7",
-     "note": "Works in C++20 and earlier (hdr-unordered_map-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.1c",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-unordered_map-cxx20.sft.cpp",
@@ -2323,12 +2263,10 @@
       },
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-unordered_map.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_const.c:866"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.unordered_set",
@@ -2336,10 +2274,10 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "partial",
-     "since": "M6.1a",
-     "planned": "M6.7",
-     "note": "Works in C++20 and earlier (hdr-unordered_set-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.1c",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-unordered_set-cxx20.sft.cpp",
@@ -2347,12 +2285,10 @@
       },
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-unordered_set.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_const.c:866"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.utility",
@@ -2360,10 +2296,10 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "partial",
-     "since": "M6.1a",
-     "planned": "M6.7",
-     "note": "Works in C++20 and earlier (hdr-utility-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.1c",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-utility-cxx20.sft.cpp",
@@ -2371,12 +2307,10 @@
       },
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-utility.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_const.c:866"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.valarray",
@@ -2384,10 +2318,10 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "partial",
-     "since": "M6.1a",
-     "planned": "M6.7",
-     "note": "Works in C++20 and earlier (hdr-valarray-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.1c",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-valarray-cxx20.sft.cpp",
@@ -2395,12 +2329,10 @@
       },
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-valarray.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_const.c:866"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.variant",
@@ -2428,8 +2360,8 @@
      "macro_value": null,
      "status": "no",
      "since": null,
-     "planned": "M6.7",
-     "note": "In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "planned": "M6.2",
+     "note": "In C++23 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-vector.sft.cpp",
@@ -2437,8 +2369,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:866",
-      "src/ecil_code.c:1137"
+      "src/ecil_code.c:1338 note_unsupported_builtin"
      ]
     },
     {

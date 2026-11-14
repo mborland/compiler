@@ -5,6 +5,14 @@
 #
 #   gen_s1_stress.py wide N     one class with N virtual functions
 #   gen_s1_stress.py slots K N  a class with N functions and K derived classes
+#   gen_s1_stress.py ladder K   2K+2 classes in K+1 levels, each class derived
+#                               from both classes of the level below (the
+#                               first as its primary base): 2^K subobjects and
+#                               vtables of the last class (SEC-D2-1)
+#   gen_s1_stress.py plain K    the same ladder of classes without a vptr, K + 1
+#                               levels, and one dynamic class that has the
+#                               last level's first class as its base: the
+#                               layout of that class visits 2^K subobjects
 #   gen_s1_stress.py chain N    N classes, each derived from the previous one
 #                               and overriding its virtual function, the last
 #                               one with a constructor (VPTR_INIT) and every
@@ -118,6 +126,101 @@ def slots(k, n):
     ids.lines.append("  END auto 0")
     return "\n".join(ids.lines) + "\n"
 
+def ladder(levels):
+    """Two classes per level, X(i) : A(i-1) (primary), B(i-1): the complete
+    object of the last class has 2^levels base subobjects of the first and
+    as many of the second, and as many vtables, from 2 * levels + 2 classes.
+    Every class has 1 slot; the roots have the function."""
+    ids = Ids()
+    ids.lines.append("frame DECLS")
+    ids.emit("TY_VPTR 90")
+    size = 16
+    previous = None
+    for level in range(levels + 1):
+        current = []
+        for letter in ("A", "B"):
+            name = "%s%d" % (letter, level)
+            s_name = ids.string(name)
+            s_mangle = ids.string("%d%s" % (len(name), name))
+            g = ids.gid()
+            ids.emit("TY_RECORD_DECL %d 0 %d" % (g, s_name))
+            if previous is None:
+                ids.emit("TY_RECORD_BODY %d %d %d 8 4 2" % (g, size, size))
+                ids.emit("REC_FIELD 90 0 nil nil nil 1")
+                ids.emit("REC_FIELD 1 8 nil nil nil 0")
+            else:
+                ids.emit("TY_RECORD_BODY %d %d %d 8 4 2" % (g, size, size))
+                ids.emit("REC_FIELD %d 0 nil nil nil 16" % previous[0])
+                ids.emit("REC_FIELD %d %d nil nil nil 16"
+                         % (previous[1], size // 2))
+            ids.emit("CLASS_MANGLE %d %d" % (g, s_mangle))
+            ids.emit("CLASS_INFO %d %d 8 %s 1"
+                     % (g, size, "nil" if previous is None else "0"))
+            ids.emit("CLASS_BASES %d %s"
+                     % (g, "[]" if previous is None else "[0, 1, 1, 1]"))
+            if previous is None:
+                ptr, fn_type, fn = ids.gid(), ids.gid(), ids.gid()
+                ids.emit("TY_PTR %d %d" % (ptr, g))
+                ids.emit("TY_FUNC %d 11 0 [%d]" % (fn_type, ptr))
+                ids.emit("DECL_FUNC %d %d 0 0 %d"
+                         % (fn, fn_type,
+                            ids.string(mangled_member(name, "f", "v"))))
+                ids.emit("CLASS_VFUNCS %d [%d, 0, 0, 1]" % (g, fn))
+            else:
+                ids.emit("CLASS_VFUNCS %d []" % g)
+            ids.emit("CLASS_OVERRIDES %d []" % g)
+            current.append(g)
+        previous = current
+        size *= 2
+    ids.lines.append("frame END")
+    ids.lines.append("  END auto 0")
+    return "\n".join(ids.lines) + "\n"
+
+def plain(levels):
+    """Two classes without a vptr per level, X(i) : A(i-1), B(i-1), and a
+    dynamic class D with one virtual function and the last A as its base."""
+    ids = Ids()
+    ids.lines.append("frame DECLS")
+    ids.emit("TY_VPTR 90")
+    size = 4
+    previous = None
+    for level in range(levels + 1):
+        current = []
+        for letter in ("A", "B"):
+            g = ids.gid()
+            ids.emit("TY_RECORD_DECL %d 0 %d" % (g, ids.string(
+                "%s%d" % (letter, level))))
+            ids.emit("TY_RECORD_BODY %d %d %d %d 0 %d"
+                     % (g, size, size, 4, 1 if previous is None else 2))
+            if previous is None:
+                ids.emit("REC_FIELD 1 0 nil nil nil 0")
+            else:
+                ids.emit("REC_FIELD %d 0 nil nil nil 16" % previous[0])
+                ids.emit("REC_FIELD %d %d nil nil nil 16"
+                         % (previous[1], size // 2))
+            current.append(g)
+        previous = current
+        size *= 2
+    top = previous[0]
+    root_size = 8 + size // 2
+    d, ptr, fn_type, fn = ids.gid(), ids.gid(), ids.gid(), ids.gid()
+    ids.emit("TY_RECORD_DECL %d 0 %d" % (d, ids.string("D")))
+    ids.emit("TY_RECORD_BODY %d %d %d 8 4 2" % (d, root_size, root_size))
+    ids.emit("REC_FIELD 90 0 nil nil nil 1")
+    ids.emit("REC_FIELD %d 8 nil nil nil 16" % top)
+    ids.emit("CLASS_MANGLE %d %d" % (d, ids.string("1D")))
+    ids.emit("CLASS_INFO %d %d 8 nil 1" % (d, root_size))
+    ids.emit("CLASS_BASES %d [1, 1]" % d)
+    ids.emit("TY_PTR %d %d" % (ptr, d))
+    ids.emit("TY_FUNC %d 11 0 [%d]" % (fn_type, ptr))
+    ids.emit("DECL_FUNC %d %d 0 0 %d"
+             % (fn, fn_type, ids.string(mangled_member("D", "f", "v"))))
+    ids.emit("CLASS_VFUNCS %d [%d, 0, 0, 1]" % (d, fn))
+    ids.emit("CLASS_OVERRIDES %d []" % d)
+    ids.lines.append("frame END")
+    ids.lines.append("  END auto 0")
+    return "\n".join(ids.lines) + "\n"
+
 def chain(n):
     ids = Ids()
     ids.lines.append("frame DECLS")
@@ -172,6 +275,10 @@ if __name__ == "__main__":
     kind, n = sys.argv[1], int(sys.argv[2])
     if kind == "wide":
         sys.stdout.write(wide(n))
+    elif kind == "plain":
+        sys.stdout.write(plain(n))
+    elif kind == "ladder":
+        sys.stdout.write(ladder(n))
     elif kind == "slots":
         sys.stdout.write(slots(n, int(sys.argv[3])))
     else:

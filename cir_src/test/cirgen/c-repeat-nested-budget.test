@@ -1,0 +1,38 @@
+; SEC-D2-2 (M6.1c): the constant expansion budget counts the elements a
+; constant describes, not the elements each aggregate lists.  An array of N
+; repeats of an array of N repeats of one int is two small aggregates (the
+; inner one is a single shared attribute), but it is N * N ints: from about
+; 300 bytes, N = 2,000,000 passed the budget (charged 2 N) and described
+; 4 * 10^12 elements.  The entries are charged their run times the leaves of
+; their value (ECIL_EXPAND_BASE plus ECIL_EXPAND_PER_BYTE per byte read):
+; N = 2000 (4 * 10^6 ints) is accepted, N = 2100 (4.41 * 10^6) and
+; N = 2,000,000 are format errors, quickly.
+; RUN: cat %S/Inputs/header.txt %s > %t.in
+; RUN: sed 's/@N@/2000/g' %t.in > %t.ok.txt
+; RUN: %ecil-asm %t.ok.txt -o %t.ok.ecil
+; RUN: timeout 120 %edg-cir --emit=cir -o /dev/null %t.ok.ecil
+; RUN: sed 's/@N@/2100/g' %t.in > %t.over.txt
+; RUN: %ecil-asm %t.over.txt -o %t.over.ecil
+; RUN: %not timeout 120 %edg-cir --emit=cir %t.over.ecil 2>&1 | %FileCheck %s --check-prefix=OVER
+; RUN: sed 's/@N@/2000000/g' %t.in > %t.huge.txt
+; RUN: %ecil-asm %t.huge.txt -o %t.huge.ecil
+; RUN: %not timeout 120 %edg-cir --emit=llvm %t.huge.ecil 2>&1 | %FileCheck %s --check-prefix=HUGE
+; RUN: sh -c 'timeout 120 %edg-cir --emit=cir %t.huge.ecil > /dev/null 2>&1; test $? -eq 2'
+; OVER: error [{{[0-9]+}}]: {{.*}}constants need 4410000 more array elements
+; HUGE: error [{{[0-9]+}}]: {{.*}}constants need 4000000000000 more array elements
+
+frame DECLS
+  TY_ARRAY 41 1 @N@ 0
+  TY_ARRAY 42 41 @N@ 0
+  STR 10 "v"
+  DECL_VAR 43 42 0 1 4 10
+  C_AGG_BEGIN 42
+  C_REPEAT 0 @N@
+  C_AGG_BEGIN 41
+  C_REPEAT 0 @N@
+  C_INT 1 7
+  C_AGG_END
+  C_AGG_END
+  VAR_INIT 43
+frame END
+  END auto 0

@@ -1,0 +1,79 @@
+; R2 finding 1 (M6.1c, pre-existing): the lowered form of an array constant
+; (an element holds a pointer to a member function with a this-adjustment) did
+; not list every element when the element also holds a pointer to a data
+; member, as the other form does: the trailing elements came out as zero
+; bytes, where a null pointer to a data member is -1.
+;   struct B1 { int x; int f(int); };  struct B2 { int y; int g(int); };
+;   struct D : B1, B2 { int d; };  typedef int (D::*DM)(int);
+;   struct S { int x; int y; };  struct P { DM pm; int S::*d; };
+;   P a[4] = {{&B2::g, &S::y}};
+; The host checks that a[1] to a[3] have two null members (g++'s own values),
+; at -O0 and -O2.
+; RUN: cat %S/Inputs/header12_cxx.txt %s > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: %edg-cir --emit=obj -o %t.o %t.ecil
+; RUN: g++ -std=c++17 -w %S/Inputs/lowered_null_dm_host.cpp %t.o -o %t.exe
+; RUN: %t.exe | %FileCheck %s
+; RUN: %edg-cir --emit=obj -O2 -o %t2.o %t.ecil
+; RUN: g++ -std=c++17 -w %S/Inputs/lowered_null_dm_host.cpp %t2.o -o %t2.exe
+; RUN: %t2.exe | %FileCheck %s
+; CHECK: lowered null data member ok
+
+frame DECLS
+  STR 100 "B1"
+  STR 101 "B2"
+  STR 102 "D"
+  STR 103 "x"
+  STR 104 "y"
+  STR 105 "d"
+  STR 106 "P"
+  STR 107 "pm"
+  STR 108 "dm"
+  STR 109 "_ZN2B21gEi"
+  STR 110 "a"
+  STR 111 "S"
+  STR 112 "sx"
+  STR 113 "sy"
+  TY_RECORD_DECL 41 0 100
+  TY_RECORD_BODY 41 4 4 4 0 1
+  REC_FIELD 1 0 nil nil 103 0
+  TY_RECORD_DECL 42 0 101
+  TY_RECORD_BODY 42 4 4 4 0 1
+  REC_FIELD 1 0 nil nil 104 0
+  TY_RECORD_DECL 43 0 102
+  TY_RECORD_BODY 43 12 12 4 0 3
+  REC_FIELD 41 0 nil nil nil 16
+  REC_FIELD 42 4 nil nil nil 16
+  REC_FIELD 1 8 nil nil 105 0
+  TY_RECORD_DECL 45 0 111
+  TY_RECORD_BODY 45 8 8 4 0 2
+  REC_FIELD 1 0 nil nil 112 0
+  REC_FIELD 1 4 nil nil 113 0
+  TY_PTR 51 41
+  TY_PTR 52 42
+  TY_PTR 53 43
+  TY_FUNC 61 1 0 [51, 1]
+  TY_FUNC 62 1 0 [52, 1]
+  TY_FUNC 63 1 0 [53, 1]
+  TY_METHOD 71 63 43
+  TY_DATA_MEMBER 91 1 45
+  TY_RECORD_DECL 44 0 106
+  TY_RECORD_BODY 44 24 24 8 0 2
+  REC_FIELD 71 0 nil nil 107 0
+  REC_FIELD 91 16 nil nil 108 0
+  TY_ARRAY 81 44 4 0
+  DECL_FUNC 201 62 0 0 109
+  DECL_VAR 301 81 0 1 8 110
+frame REGION
+  C_AGG_BEGIN 81
+  C_SEL 0
+  C_AGG_BEGIN 44
+  C_SEL 0
+  C_METHOD 71 201 4 0
+  C_SEL 1
+  C_DATA_MEMBER 91 4
+  C_AGG_END
+  C_AGG_END
+  VAR_INIT 301
+frame END
+  END auto 0

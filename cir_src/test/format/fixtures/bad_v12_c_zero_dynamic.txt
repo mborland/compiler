@@ -1,4 +1,4 @@
-; expect: format C_ZERO of a dynamic class
+; expect: format C_ZERO of G-id 10, which is or holds the dynamic class G-id 10
 ecil 1.2 features=0x00000000
 frame HEADER
   STR 1 "x86_64-unknown-linux-gnu"

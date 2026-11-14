@@ -1,9 +1,8 @@
-//type:fn
+//type:rp
 //options:--c++23 --diag_suppress=cir_warning:--c++23 -O2 --diag_suppress=cir_warning
 //use_system_includes: true
 //require:BACK_END_TYPE 3
 // <ios>: ios_base flags, basic_ios state bits, exceptions masks and error codes.
-// Negative test: the CIR back end diagnoses this and drops the definition; it must fail at -O0 and -O2.
 #include <ios>
 #include <system_error>
 #include <streambuf>

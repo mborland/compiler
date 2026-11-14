@@ -1,0 +1,2 @@
+./a.out
+gnu_lang.tls_variable_template ok

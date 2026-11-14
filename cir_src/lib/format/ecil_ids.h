@@ -213,6 +213,13 @@ struct a_class_facts {
                                      the base's nvsize). */
   uint64_t   nvsize = 0;          /* CLASS_INFO; else data_size. */
   uint64_t   nslots = 0;
+  uint64_t   subs_nv = 1;         /* The base subobjects of the non-virtual
+                                     tree: 1 + the subs_nv of every BASE
+                                     field's class (saturating; set when the
+                                     body is complete). */
+  uint64_t   slots_nv = 0;        /* CLASS_BASES, a dynamic class: the slots
+                                     of the vtables of its non-virtual tree
+                                     (spec 13.1, "Vtable group budget"). */
   uint32_t   mangle_sid = 0;
   uint8_t    stage = 0;           /* a_class_stage bits. */
   bool       complete = false;    /* All REC_FIELDs seen. */

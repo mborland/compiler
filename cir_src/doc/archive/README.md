@@ -18,3 +18,14 @@ disagree, `project.md` wins. The binding brief is `cir_src/doc/brief.md`.
 
 Paths and baselines in these files refer to the retired x86-64 box
 `192.168.1.167`, whose home directory was wiped on 2026-10-28.
+
+## Archived defect reports (`reports/`)
+
+Front-end defect reports written for `main` (project.md decision 59) move
+here once the user has upstreamed the fix. They are kept unchanged; the
+register rows in `cir_src/doc/security.md` §5 carry the current state.
+
+| Files | Finding | Fix | Archived |
+| --- | --- | --- | --- |
+| `reports/P-7-structured-binding-pack-by-reference.{md,cpp}` | P-7 | GH #525 (`origin/fix/525`), cherry-picked as `b1c6c60d7c` | 2026-11-13 |
+| `reports/SEC-D1-2-thread-variable-template.{md,cpp}` | SEC-D1-2 | GH #536 (`origin/fix/536`), cherry-picked as `b822310afb` | 2026-11-13 |

@@ -516,6 +516,7 @@ private:
                    std::string &problem);
   bool chain_depth(a_gid_entry &e, std::string &problem) const;
   /* Set e.chain from its element; false past type_chain_max. */
+  bool check_float_operand(const a_record &r, std::string &problem);
   bool charge_slots(uint64_t slots, std::string &problem);
   /* Add slots to the vtable component total; false past the budget. */
   uint64_t slots_total_ = 0;

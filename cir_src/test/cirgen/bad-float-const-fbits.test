@@ -1,0 +1,31 @@
+; F3 (M6.1c): the FBITS operand of CONST_FLOAT (and C_FLOAT: the fixtures
+; bad_float_*) has exactly the significant bytes of its type's format (2 for
+; half and bfloat16, 10 for x87, 16 for quad); the library used to zero-extend
+; a short operand and truncate a long one.  f32 and f64 are the operands of
+; the single and double formats only.  10 bytes on an x87 type is accepted.
+; RUN: cat %S/Inputs/header.txt > %t.in
+; RUN: cat %s >> %t.in
+; RUN: sed 's/@BYTES@/0x3fff8000000000000000/' %t.in > %t.ok.txt
+; RUN: %ecil-asm %t.ok.txt -o %t.ok.ecil
+; RUN: %edg-cir --emit=llvm -o /dev/null %t.ok.ecil
+; RUN: sed 's/@BYTES@/0x3fff80000000000000/; s/fbits:10/fbits:9/' %t.in > %t.short.txt
+; RUN: %ecil-asm %t.short.txt -o %t.short.ecil
+; RUN: %not %edg-cir --emit=llvm %t.short.ecil 2>&1 | %FileCheck %s --check-prefix=SHORT
+; RUN: sed 's/@BYTES@/0x3fff0000000000000000000000000000/; s/fbits:10/fbits:16/' %t.in > %t.long.txt
+; RUN: %ecil-asm %t.long.txt -o %t.long.ecil
+; RUN: %not %edg-cir --emit=llvm %t.long.ecil 2>&1 | %FileCheck %s --check-prefix=LONG
+; SHORT: error [{{[0-9]+}}]: {{.*}}CONST_FLOAT FBITS of 9 bytes, but floating format 4 has 10
+; LONG: error [{{[0-9]+}}]: {{.*}}CONST_FLOAT FBITS of 16 bytes, but floating format 4 has 10
+
+frame DECLS
+  TY_FUNC 30 1 0 []
+  STR 10 "f"
+  DECL_FUNC 100 30 0 1 10
+frame REGION
+  FUNC_BEGIN 100 0
+  CONST_FLOAT 16 fbits:10:@BYTES@
+  CAST 7 1
+  RETURN_STMT true
+  FUNC_END 0
+frame END
+  END auto 0

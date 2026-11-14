@@ -60,7 +60,7 @@
      "note": "The macro is accepted and glibc picks its __*_chk wrappers, but __builtin_object_size is always unknown, so no overflow aborts.",
      "tests": [],
      "refs": [
-      "src/ecil_code.c:3251",
+      "src/ecil_code.c (do_call)",
       "src/builtin_libc.h"
      ]
     },
@@ -81,7 +81,7 @@
       }
      ],
      "refs": [
-      "src/ecil_write.c:2207",
+      "src/ecil_write.c:2228 (ecil_write_header)",
       "util/eccp.sh:2341"
      ]
     },

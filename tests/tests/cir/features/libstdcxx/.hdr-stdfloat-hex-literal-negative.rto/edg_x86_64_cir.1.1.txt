@@ -1,0 +1,4 @@
+fe_only -DTEST_NUMBER=1 --c++23 --diag_suppress=cir_warning Test_name.c
+Error: CIR back end: the definition of 'main' was dropped: it uses a construct the CIR back end cannot express: a hexadecimal floating literal of the type _Float32 (std::float32_t) or bfloat16 (std::bfloat16_t) (the front end keeps a wrong value)
+
+1 error detected in the compilation of "Test_name.c".

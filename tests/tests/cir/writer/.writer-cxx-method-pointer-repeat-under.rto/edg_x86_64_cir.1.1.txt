@@ -1,0 +1,95 @@
+edg-cir-ecil-dump -DTEST_NUMBER=1 --c++17 --gnu_version=150000 --g++ --diag_error=cir_warning Test_name.c
+ecil 1.3 features=0x0000001a
+frame HEADER
+  STR 1 "x86_64-unknown-linux-gnu"
+  STR 2 ""
+  STR 3 "EDG C/C++ front end 7.0 (ECIL writer)"
+  STR 4 "Test_name.c"
+  TY_INT 1 32 true 4 4
+  TY_INT 2 64 false 8 8
+  TY_INT 3 64 true 8 8
+  HDR_TARGET 1 2 nil 64 64 6
+  HDR_LANG 1 201703 14
+  HDR_PRODUCER 3 4
+  HDR_TYPE_ROLE 3 1
+  HDR_TYPE_ROLE 1 2
+  HDR_TYPE_ROLE 2 3
+frame REGION supp
+  TY_VOID 4
+  STR 5 "B"
+  TY_RECORD_DECL 5 0 5
+  TY_PTR 6 5
+  TY_FUNC 7 4 0 [6] supp{15: 2}
+  STR 6 "b"
+  TY_RECORD_BODY 5 4 4 4 0 1
+  REC_FIELD 1 0 nil nil 6 0
+  STR 7 "_ZN1B1gEv"
+  DECL_FUNC 8 7 0 2 7
+  DECL_FUNC 8 7 3 67 7
+  STR 8 "this"
+  FUNC_BEGIN 8 0
+  PARAM 1 6 6 8 1
+  BLOCK_BEGIN
+  RETURN_STMT false
+  BLOCK_END
+  FUNC_END 0
+frame REGION supp
+  TY_FUNC 9 1 0 []
+  STR 9 "_Z3usev"
+  DECL_FUNC 10 9 0 0 9
+  DECL_FUNC 10 9 0 1 9
+  TY_BOOL 11 1 1
+  STR 10 "C"
+  TY_RECORD_DECL 12 0 10
+  TY_PTR 13 12
+  TY_FUNC 14 4 0 [13] supp{15: 2}
+  TY_METHOD 15 14 12
+  STR 11 "A"
+  TY_RECORD_DECL 16 0 11
+  STR 12 "a"
+  TY_RECORD_BODY 16 4 4 4 0 1
+  REC_FIELD 1 0 nil nil 12 0
+  TY_RECORD_BODY 12 8 8 4 0 2
+  REC_FIELD 16 0 nil nil nil 17
+  REC_FIELD 5 4 nil nil nil 17
+  STR 13 "P"
+  TY_RECORD_DECL 17 0 13
+  TY_PTR 18 17
+  STR 14 "p"
+  TY_RECORD_BODY 17 16 16 8 0 1
+  REC_FIELD 15 0 nil nil 14 0
+  TY_ARRAY 19 17 2000000 0
+  STR 15 "arr"
+  DECL_VAR 20 19 0 0 0 15
+  FUNC_BEGIN 10 0
+  BLOCK_BEGIN
+  GREF 20
+  ADDR
+  CAST 12 18
+  CONST_INT 1 0
+  PTR_STRIDE 0
+  DEREF
+  FIELD 17 0
+  LOAD 0
+  CONST_METHOD 15 nil 0 0
+  CMP 5
+  CAST 4 1
+  RETURN_STMT true
+  BLOCK_END
+  FUNC_END 0
+frame GLOBALS
+  DECL_VAR 20 19 0 1 0 15
+  C_AGG_BEGIN 19
+  C_SEL 0
+  C_AGG_BEGIN 17
+  C_SEL 0
+  C_METHOD 15 8 4 0
+  C_AGG_END
+  C_REPEAT 1 1999999
+  C_AGG_BEGIN 17
+  C_AGG_END
+  C_AGG_END
+  VAR_INIT 20
+frame NAMES
+frame END
+  END 5 0

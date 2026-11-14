@@ -121,7 +121,7 @@
          {"path": "tests/tests/cir/cirgen/cxx-s2-comma.sft.cpp", "kind": "e2e-run"},
          {"path": "cir_src/test/cirgen/cxx-cleanups.test", "kind": "lib"},
          {"path": "tests/tests/cir/features/cxx/cxx98-ctor-dtor-order-negative.sft.cpp", "kind": "negative"}],
-       "refs": ["src/ecil_code.c:10777", "src/ecil_code.c:7108", "src/ecil_code.c:6131"]},
+       "refs": ["src/ecil_code.c (do_stmt)", "src/ecil_code.c (do_pm_builtin)", "src/ecil_code.c (emit_zero_new_array_loop)"]},
       {"id": "cxx98.static_init", "feature": "Static storage duration, dynamic initialization, function-local statics",
        "papers": [], "macro": null, "macro_value": null,
        "status": "yes", "since": "M3", "planned": null,
@@ -180,7 +180,7 @@
          {"path": "tests/tests/imported/gnu/cpp/cpp0x/anon-union1.sft.cpp", "kind": "e2e-run"},
          {"path": "tests/tests/cir/writer/writer-cxx-anon-meminit.sft.cpp", "kind": "writer"},
          {"path": "tests/tests/cir/features/cxx/cxx98-anonymous-unions-negative.sft.cpp", "kind": "negative"}],
-       "refs": ["src/ecil_code.c:1370", "src/ecil_code.c:8705", "src/ecil_code.c:8803"]},
+       "refs": ["src/ecil_code.c (classify_routine)", "src/ecil_code.c (agg_emit_partial_cleanup)", "src/ecil_code.c (emit_agg_leaf_constant)"]},
       {"id": "cxx98.array_class_copy", "feature": "Copying an array of class objects (implicit copy of a class with an array member)",
        "papers": [], "macro": null, "macro_value": null,
        "status": "partial", "since": "M6.1b", "planned": "M6.7",
@@ -194,7 +194,7 @@
          {"path": "tests/tests/cir/writer/writer-cxx-array-copy-explicit-negative.sft.cpp", "kind": "negative"},
          {"path": "tests/tests/cir/writer/writer-cxx-array-copy-explicit-copyctor-negative.sft.cpp", "kind": "negative"},
          {"path": "tests/tests/cir/writer/writer-cxx-array-copy-drop.sft.cpp", "kind": "writer"}],
-       "refs": ["src/ecil_code.c:7853", "src/ecil_code.c:8475", "src/ecil_code.c:7664"]},
+       "refs": ["src/ecil_code.c (emit_ctor_loop)", "src/ecil_code.c (do_array_copy)", "src/ecil_code.c (setup_ctor_call)"]},
       {"id": "cxx98.bit_fields", "feature": "Bit-fields in classes",
        "papers": [], "macro": null, "macro_value": null,
        "status": "yes", "since": "M3", "planned": null,
@@ -409,7 +409,7 @@
        "note": "The definition is dropped with a named reason; the _ZTW/_ZTH wrappers are not emitted yet. An extern thread_local is accessed directly, not through its _ZTW wrapper, so the dynamic initialization of a variable defined in a g++ object is skipped (pre-existing; planned with the row).",
        "tests": [
          {"path": "tests/tests/cir/writer/writer-cxx-static-init.sft.cpp", "kind": "negative"}],
-       "refs": ["src/ecil_const.c:1897"]},
+       "refs": ["src/ecil_const.c:2279 (prepare_variable_definition)"]},
       {"id": "cxx11.alias_templates", "feature": "Alias templates",
        "papers": ["N2258"], "macro": "__cpp_alias_templates", "macro_value": "200704L",
        "status": "yes", "since": "M6.1a", "planned": null,
@@ -552,7 +552,7 @@
        "note": "This is the GNU variable length array extension (N3639 did not enter C++14). It is diagnosed and the function is dropped; the negative test is a C program that shares the diagnose site.",
        "tests": [
          {"path": "tests/tests/cir/writer/writer-unsupported-negative.sft.c", "kind": "negative"}],
-       "refs": ["src/ecil_code.c:8946", "src/ecil_type.c:2014"]}
+       "refs": ["src/ecil_type.c:2271 (run_type_stack)", "src/ecil_code.c:9850 (declare_variable)"]}
     ]},
     {"id": "cxx17", "title": "C++17", "rows": [
       {"id": "cxx17.structured_bindings", "feature": "Structured bindings",
@@ -723,7 +723,7 @@
       {"id": "cxx17.hex_float", "feature": "Hexadecimal floating-point literals",
        "papers": ["P0245R1"], "macro": "__cpp_hex_float", "macro_value": "201603L",
        "status": "yes", "since": "M6.1a", "planned": null,
-       "note": "",
+       "note": "float, double and long double literals, and the f16, f64, f128, f32x and f64x suffixes of C++23. A hexadecimal literal with the f32 or bf16 suffix is diagnosed (front end defect P-9); see cxx23.extended_floating_types.",
        "tests": [
          {"path": "tests/tests/cir/features/cxx/cxx17-hex-float.sft.cpp", "kind": "e2e-run"}],
        "refs": []},
@@ -880,7 +880,7 @@
          {"path": "tests/tests/cir/writer/writer-cxx-delete-destroying.sft.cpp", "kind": "writer"},
          {"path": "cir_src/test/cirgen/cxx-s4-destroying-delete.test", "kind": "lib"},
          {"path": "tests/tests/cir/writer/writer-cxx-exc-new-destroying-delete.sft.cpp", "kind": "negative"}],
-       "refs": ["src/ecil_code.c:5711", "src/ecil_code.c:6075", "cir_src/doc/research/il_to_ecil_map_m4.md §13.2"]},
+       "refs": ["src/ecil_code.c (emit_zero_pointee)", "src/ecil_code.c (new_one_byte_elements)", "cir_src/doc/research/il_to_ecil_map_m4.md §13.2"]},
       {"id": "cxx20.generic_lambdas_template", "feature": "Template parameter lists on generic lambdas",
        "papers": ["P0428R2"], "macro": "__cpp_generic_lambdas", "macro_value": "201707L",
        "status": "yes", "since": "M6.1a", "planned": null,
@@ -961,7 +961,7 @@
          {"path": "tests/tests/cir/cirgen/cxx-abi-subcopy.sft.cpp", "kind": "e2e-run"},
          {"path": "tests/tests/cir/writer/writer-cxx-no-unique-address.sft.cpp", "kind": "writer"},
          {"path": "tests/tests/cir/features/cxx/cxx20-no-unique-address-negative.sft.cpp", "kind": "negative"}],
-       "refs": ["src/ecil_code.c:8203", "src/ecil_code.c:8511"]},
+       "refs": ["src/ecil_code.c (warn_volatile_whole)", "src/ecil_code.c (captured_variable_of)"]},
       {"id": "cxx20.likely_unlikely", "feature": "[[likely]] and [[unlikely]]",
        "papers": ["P0479R5"], "macro": null, "macro_value": null,
        "status": "yes", "since": "M6.1a", "planned": null,
@@ -982,14 +982,14 @@
        "note": "The function that uses it is diagnosed as an unsupported builtin operation and dropped.",
        "tests": [
          {"path": "tests/tests/cir/features/cxx/cxx20-bit-cast-negative.sft.cpp", "kind": "negative"}],
-       "refs": ["src/ecil_code.c:7249"]},
+       "refs": ["src/ecil_code.c:7624 (do_expr)"]},
       {"id": "cxx20.source_location", "feature": "std::source_location (__builtin_source_location)",
        "papers": ["P1208R6"], "macro": null, "macro_value": null,
        "status": "no", "since": null, "planned": "M6.7",
        "note": "A call that takes std::source_location::current() as a default argument passes the address of a source_location object: it is diagnosed (\"the address of a non-string constant\") and the calling function is dropped.",
        "tests": [
          {"path": "tests/tests/cir/features/cxx/cxx20-source-location-negative.sft.cpp", "kind": "negative"}],
-       "refs": ["src/ecil_const.c:971"]},
+       "refs": ["src/ecil_const.c:1152 (ecil_address_constant_gid)"]},
       {"id": "cxx20.coroutines", "feature": "Coroutines",
        "papers": ["P0912R5", "LWG3393"], "macro": "__cpp_impl_coroutine", "macro_value": "201902L",
        "status": "no", "since": null, "planned": "after M7",
@@ -1057,15 +1057,20 @@
       {"id": "cxx23.extended_floating_types", "feature": "Extended floating-point types (std::float32_t, float64_t, float16_t, bfloat16_t and others)",
        "papers": ["P1467R9"], "macro": null, "macro_value": null,
        "status": "partial", "since": "≤M5.1", "planned": "M6.7",
-       "note": "_Float16, _Float32 and _Float64 arithmetic on run-time values works (probe; corpus variants 8 and 9). A _Float16 or bfloat16 constant is diagnosed (\"a floating constant of this format\") and the function is dropped; other bfloat16 uses were not probed.",
+       "note": "_Float16, _Float32, _Float64, _Float128 and std::bfloat16_t work: arithmetic, conversions, parameters, returns, members and variadic arguments (ABI probes against g++ and clang, F6), and constants, which are sent with their exact IEEE bits (half and quad as the front end stores them, a bfloat16 as the round-to-nearest-even of the binary32 the front end holds); infinities and NaNs through __builtin_huge_val*, inf*, nan*(\"\") and nans*(\"\") with the f16, f32, f64, f128, f32x, f64x, q and f16b suffixes. Still diagnosed: a hexadecimal std::float32_t or std::bfloat16_t constant that reaches the writer (P-9: the front end stores 0; a use that the front end folds first, such as (float)0x1.8p0bf16, is 0.0f and stays silent), a NaN with a payload (__builtin_nan*(\"1\")), and the suffixed libm builtins (__builtin_sqrtf128, fabsf16, ...: M6.2). Residue, front-end defects reported for main: P-9 (also a hexadecimal half literal at a subnormal tie, 0x1.ffcp-15f16), P-10 (bfloat16 conversions of constants are not rounded, half and bfloat16 folded from a wider constant round twice), P-11 (an infinite or out-of-range constant converted to _Float16 becomes 0), P-12 (a floating constant converted to __int128 loses bits for large values), P-13 (a signaling NaN is quieted by a constant conversion to another floating type). Documented difference from gcc and clang: CIR rounds every _Float16 and bfloat16 operation to its type (FLT_EVAL_METHOD 0, as our front end and g++ advertise; equal to clang -ffloat16-excess-precision=none), while gcc and clang compute in float by default: (int)((_Float16)1100*(_Float16)1100/(_Float16)1100) is 1100 in gcc and clang and INT_MIN in CIR (cir-lib-evalmethod.md).",
        "tests": [
          {"path": "tests/tests/cir/features/cxx/cxx23-extended-floating-types.sft.cpp", "kind": "e2e-run"},
          {"path": "tests/tests/imported/gnu/cpp/cpp23/ext-floating8.sft.cpp", "kind": "e2e-run"},
          {"path": "tests/tests/imported/gnu/cpp/cpp23/ext-floating9.sft.cpp", "kind": "e2e-run"},
-         {"path": "tests/tests/imported/gnu/cpp/cpp23/ext-floating7.sft.cpp", "kind": "failing"},
-         {"path": "tests/tests/imported/gnu/cpp/cpp23/ext-floating10.sft.cpp", "kind": "failing"},
-         {"path": "tests/tests/cir/features/cxx/cxx23-extended-floating-types-negative.sft.cpp", "kind": "negative"}],
-       "refs": ["src/ecil_const.c:866", "src/ecil_code.c:1069"]},
+         {"path": "tests/tests/imported/gnu/cpp/cpp23/ext-floating7.sft.cpp", "kind": "e2e-run"},
+         {"path": "tests/tests/imported/gnu/cpp/cpp23/ext-floating10.sft.cpp", "kind": "e2e-run"},
+         {"path": "tests/tests/cir/writer/writer-cxx-float-bits.sft.cpp", "kind": "e2e-run"},
+         {"path": "tests/tests/cir/writer/writer-cxx-bfloat16-bits.sft.cpp", "kind": "e2e-run"},
+         {"path": "tests/tests/cir/writer/writer-cxx-float-special-bits.sft.cpp", "kind": "e2e-run"},
+         {"path": "tests/tests/cir/features/cxx/cxx23-extended-floating-types-negative.sft.cpp", "kind": "negative"},
+         {"path": "tests/tests/cir/writer/writer-cxx-float-builtin-negative.sft.cpp", "kind": "negative"},
+         {"path": "tests/tests/cir/writer/writer-cxx-float-libm-negative.sft.cpp", "kind": "negative"}],
+       "refs": ["src/ecil_const.c (arg_float_value)", "src/ecil_code.c (emit_convert)"]},
       {"id": "cxx23.assume", "feature": "[[assume]]",
        "papers": ["P1774R8"], "macro": null, "macro_value": null,
        "status": "yes", "since": "M6.1a", "planned": null,
@@ -1173,7 +1178,7 @@
        "tests": [
          {"path": "tests/tests/cir/features/cxx/cxx26-reflection.sft.cpp", "kind": "e2e-run"},
          {"path": "tests/tests/cir/features/cxx/cxx26-reflection-negative.sft.cpp", "kind": "negative"}],
-       "refs": ["src/ecil_const.c:1221"]}
+       "refs": ["src/ecil_const.c (emit_leaf)"]}
     ]}
   ]
 }

@@ -1,0 +1,41 @@
+; R1 fix round (M6.1c): a value with no leaves is still a store.  (The
+; constant initializes a local, so that no definition builds the null
+; constant of the type first and fails with the same message: R2 finding 4.)  The null
+; constant of a zero-length array of pointers to data members described 0
+; leaves, so an array of 2^31 + 1 of them with one C_ZERO entry was charged 0
+; while the emitter still allocated the 2^31 + 1 listed slots (the type has
+; no zero form: every element is listed).  The leaves of a null constant are
+; at least 1, every entry costs at least 1 leaf, and the charge is never
+; below the listed elements: a format error at once.  Overlapping C_REPEATs
+; of such a value are charged each (the SEC-D2-3 rule).
+; RUN: cat %S/Inputs/header12_cxx.txt %s > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: %not timeout 120 %edg-cir --emit=cir %t.ecil 2>&1 | %FileCheck %s
+; CHECK: error [{{[0-9]+}}]: {{.*}}constants need 2147483649 more array elements
+
+frame DECLS
+  STR 100 "S"
+  STR 101 "m"
+  STR 102 "f"
+  TY_RECORD_DECL 201 0 100
+  TY_RECORD_BODY 201 8 8 8 0 1
+  REC_FIELD 1 0 nil nil 101 0
+  TY_DATA_MEMBER 202 1 201
+  TY_ARRAY 203 202 0 0
+  TY_ARRAY 204 203 2147483649 0
+  TY_FUNC 205 1 0 []
+  DECL_FUNC 300 205 0 1 102
+frame REGION
+  FUNC_BEGIN 300 0
+  LOCAL 2 204 nil 8 0
+  LREF 2
+  C_AGG_BEGIN 204
+  C_SEL 0
+  C_ZERO 203
+  C_AGG_END
+  INIT_CONST
+  CONST_INT 1 0
+  RETURN_STMT true
+  FUNC_END 0
+frame END
+  END auto 0

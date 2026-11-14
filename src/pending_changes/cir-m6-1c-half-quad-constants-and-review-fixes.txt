@@ -1,0 +1,40 @@
+//allowed_words: ECIL ecil FBITS libm
+[]
+CIR back end: M6.1c encodes half, bfloat16 and quad floating constants
+
+In the CIR back end (BACK_END_TYPE 3, the ECIL writer), a floating constant
+of the IEEE half (_Float16, std::float16_t), bfloat16 (std::bfloat16_t) or
+quad (_Float128, std::float128_t) format is now sent with its exact bits
+(a bfloat16 constant is rounded to nearest even) instead of being diagnosed
+("a floating constant of this format") with its function dropped; the
+headers of C++23 that include <numbers> no longer fail on the constants of
+that header.  A hexadecimal floating literal of the std::float32_t or
+std::bfloat16_t type is diagnosed, because the front end stores such a
+literal wrongly (P-9).  A data member pointer array type whose element
+count does not fit the constant budget is now noted at every definition,
+not only the first (the writer marked the type as charged before the charge
+was checked).  The infinities and NaNs of the extended floating types
+(__builtin_huge_val*, inf*, nan*(""), nans*("") with the f16, f32, f64,
+f128, f32x, f64x, q and f16b suffixes) are now constants; a NaN with a
+payload and the suffixed libm builtins are still diagnosed by name.  A
+signaling NaN constant of float, double or long double is now sent with the
+bits the front end holds instead of its quiet version.  The writer now
+diagnoses, before the library does, a class hierarchy whose vtable groups
+(base subobjects and virtual function slots) pass half of the library's
+budget, and counts what a constant describes (every repeat of a repeated
+aggregate, the leaves of the null constant of a type with pointers to data
+members, the virtual bases, the vptr and the padding of such a class, and
+every entry of an array of pointers to member functions) against half of the
+constant budget, so some very large initializers now end as diagnoses.  The CIR
+library (cir_src), which only the CIR back end uses, now rejects a stream as
+a format error when its vtable groups (base subobjects and slots) or the
+leaves that its constants describe exceed its budget, and its check of the
+data member pointers at the end of a stream takes linear time.  A pipeline
+that stops after a sticky error no longer goes on to later stages.  The
+length and the format of the FBITS bytes of a floating constant must match
+the type of the constant.  The ABI facts and the demangler know the half,
+bfloat16 and quad names.  An array constant of records that hold an adjusted
+pointer to a member function and a pointer to a data member now gets null
+data member pointers, not zeros, in its elements that the stream does not
+list (P-14: a silently wrong value in every earlier CIR build).  The other
+configurations are not affected.

@@ -41,6 +41,7 @@ paths.
 | `m5_library.md` | M5a | historical (census, prototype and pin study) | `design.md`, `cir-attr-known.txt` |
 | `m5_upstream_drift.md` | M4.1/M5p | live (the latest drift study) | `design.md`, `m5_design.md` |
 | `m6_pin_inventory.md` | M6.1b | live (what the pin has for M6.2 to M6.9; the M6.Pb recommendation) | `project.md` §6 |
+| `m6_depth_curves.md` | M6.1c | live (the nesting-depth time and memory curves before D1 and D2, the baseline for M6.1d; ±50% host noise) | `security.md` §5 SEC-1-5, `project.md` §6 |
 | `m5_writer.md` | M5a | live §6 (region keep) and §7 (the mangler, M5.1); the rest historical | `writer.md`, `m5_design.md`, `test/writer/tools/README.md` |
 | `test_plumbing.md` | R to M3c | live §1–§9 and §11.3 (the `edg-cir-record` procedure); historical §10 | `design.md`, `edg-docker-test`, `edg-cir-rto-diff` |
 | `writer_hooks.md` | R | historical (`writer.md` and `design.md` are current) | `design.md` |

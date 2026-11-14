@@ -14,7 +14,7 @@ The CIR column of every table reads:
 * :sup-no:`No`: fails loudly (diagnosed, rejected, or a build error); never miscompiled
 * :sup-ignored:`Ignored`: accepted and silently ignored, or silently wrong output: a safety gap
 
-426 rows: 268 Yes, 47 Partial, 0 Unverified, 96 No, 15 Ignored.
+427 rows: 293 Yes, 27 Partial, 0 Unverified, 93 No, 14 Ignored.
 
 C++ core language
 -----------------
@@ -515,7 +515,7 @@ C++17
      - P0245R1
      - ``__cpp_hex_float`` (201603L)
      - :sup-yes:`Yes` · M6.1a
-     -
+     - float, double and long double literals, and the f16, f64, f128, f32x and f64x suffixes of C++23. A hexadecimal literal with the f32 or bf16 suffix is diagnosed (front end defect P-9); see cxx23.extended_floating_types.
    * - static_assert without a message
      - N3928
      - ``__cpp_static_assert`` (201411L)
@@ -763,7 +763,7 @@ C++23
      - P1467R9
      -
      - :sup-partial:`Partial` · ≤M5.1
-     - \_Float16, \_Float32 and \_Float64 arithmetic on run-time values works (probe; corpus variants 8 and 9). A \_Float16 or bfloat16 constant is diagnosed ("a floating constant of this format") and the function is dropped; other bfloat16 uses were not probed. Complete in M6.7.
+     - \_Float16, \_Float32, \_Float64, \_Float128 and std::bfloat16_t work: arithmetic, conversions, parameters, returns, members and variadic arguments (ABI probes against g++ and clang, F6), and constants, which are sent with their exact IEEE bits (half and quad as the front end stores them, a bfloat16 as the round-to-nearest-even of the binary32 the front end holds); infinities and NaNs through \_\_builtin_huge_val\*, inf\*, nan\*("") and nans\*("") with the f16, f32, f64, f128, f32x, f64x, q and f16b suffixes. Still diagnosed: a hexadecimal std::float32_t or std::bfloat16_t constant that reaches the writer (P-9: the front end stores 0; a use that the front end folds first, such as (float)0x1.8p0bf16, is 0.0f and stays silent), a NaN with a payload (\_\_builtin_nan\*("1")), and the suffixed libm builtins (\_\_builtin_sqrtf128, fabsf16, ...: M6.2). Residue, front-end defects reported for main: P-9 (also a hexadecimal half literal at a subnormal tie, 0x1.ffcp-15f16), P-10 (bfloat16 conversions of constants are not rounded, half and bfloat16 folded from a wider constant round twice), P-11 (an infinite or out-of-range constant converted to \_Float16 becomes 0), P-12 (a floating constant converted to \_\_int128 loses bits for large values), P-13 (a signaling NaN is quieted by a constant conversion to another floating type). Documented difference from gcc and clang: CIR rounds every \_Float16 and bfloat16 operation to its type (FLT_EVAL_METHOD 0, as our front end and g++ advertise; equal to clang -ffloat16-excess-precision=none), while gcc and clang compute in float by default: (int)((\_Float16)1100\*(\_Float16)1100/(\_Float16)1100) is 1100 in gcc and clang and INT_MIN in CIR (cir-lib-evalmethod.md). Complete in M6.7.
    * - [[assume]]
      - P1774R8
      -
@@ -891,7 +891,7 @@ C89/C90
      -
      -
      - :sup-yes:`Yes` · ≤M5.1
-     - \_Float16, \_Float128 and other float formats are diagnosed (see gnu_lang.float_formats).
+     - \_Float16, \_Float128 and other float formats are diagnosed (see c23.float_types).
    * - volatile accesses
      -
      -
@@ -1196,8 +1196,8 @@ C23
    * - IEEE 754 interchange and extended types (\_Float16, \_Float128, ...)
      - N2601
      -
-     - :sup-partial:`Partial` · ≤M5.1
-     - Arithmetic and conversions of \_Float16, \_Float32, \_Float64, \_Float128, \_Float32x and \_Float64x values work. A floating constant of a format other than float, double and long double is diagnosed and the function or variable that uses it is dropped (including an int constant converted to such a type, as in half \* 4). Complete in M6.7.
+     - :sup-partial:`Partial` · M6.1c
+     - Arithmetic, conversions and floating constants of \_Float16, \_Float32, \_Float64, \_Float128, \_Float32x and \_Float64x work, in function bodies and in static initializers; the constants of the half, bfloat16 and quad formats are sent as FBITS and their bit patterns equal gcc's (they were diagnosed, with the function or variable dropped, before M6.1c). The compiler-rt functions of the pin come from libgcc (\_\_extendhfsf2, \_\_truncsfhf2, \_\_addtf3, ...). Documented differences: CIR rounds every \_Float16 and bfloat16 operation to its type (FLT_EVAL_METHOD and \_\_FLT_EVAL_METHOD\_\_ are 0, as the front end advertises), while gcc and clang compute these types in float by default, so a result differs when an intermediate leaves the range or precision of half or bfloat16 or when an operation's result is converted straight to an integer: (int)((\_\_bf16)100 \* (\_\_bf16)100) is 9984 (clang agrees, gcc gives 10000) and (int)((\_Float16)1100 \* (\_Float16)1100 / (\_Float16)1100) overflows to the integer minimum (gcc and clang 1100). Residue in the front end's own constant conversions, not the back end's: P-9 (hexadecimal literals of float32_t and bfloat16_t), P-10 (a constant converted to bfloat16 is not rounded), P-11 (an infinite constant converted to \_Float16 is 0), P-12 (a float constant of 2^126 converted to \_\_int128) and P-13 (a conversion between two types of one format quiets a signaling NaN), all scheduled M6.7 (security.md section 5). Not yet correct: P-11 (the front end folds an infinite or out-of-range constant converted to \_Float16 to 0, silently for ``_Float16 h = __builtin_inff();``), so C programs that convert such constants to \_Float16 miscompile (the imported torture tests float16-tg, -tg-2 and -tg-3 fail at run time; they also fail in the reference configuration's log, so the support checker cannot list them as failing tests); scheduled M6.7. A hexadecimal floating literal of \_Float32 stays diagnosed (P-9, c23-float-types-negative). Complete in M6.7.
 
 GNU extensions
 --------------
@@ -1245,8 +1245,8 @@ GNU language extensions
    * - \_\_thread on a variable template
      -
      -
-     - :sup-ignored:`Ignored` · M6.4a
-     - Every instance of a \_\_thread variable template gets static storage duration instead of thread storage duration: all threads share one object, with no diagnostic (the thread_local spelling, a \_\_thread static data member of a class template and a block-scope static \_\_thread are correct). It is a front-end defect (templates.c instantiate_template_variable never copies the keyword) that the reference cpfe shares; the user fixes it on main and it arrives by cherry-pick. Registered as SEC-D1-2 (security.md section 5; cir_src/doc/reports/SEC-D1-2-thread-variable-template.md).
+     - :sup-yes:`Yes` · M6.1c
+     - Every instance of a \_\_thread variable template has thread storage duration, as an instance of a thread_local variable template does: two threads see separate objects, each initialized from the template (an explicit specialization that is not \_\_thread stays shared). It was a front-end defect (templates.c instantiate_template_variable never copied the keyword; SEC-D1-2), fixed on main by GH #536 and taken here by cherry-pick (archive/reports/SEC-D1-2-thread-variable-template.md).
    * - #pragma pack and ms_struct layout
      -
      -
@@ -1454,12 +1454,17 @@ Builtin functions
      -
      -
      - :sup-partial:`Partial` · ≤M5.1
-     - fpclassify with a non-constant result operand and classification of a non-arithmetic value are diagnosed.
-   * - \_\_builtin_huge_val, \_\_builtin_inf, \_\_builtin_nan
+     - fpclassify with a non-constant result operand and classification of a non-arithmetic value are diagnosed. The type-generic classification builtins also accept \_Float16, bfloat16 and \_Float128 values (writer-cxx-float-special-bits).
+   * - \_\_builtin_huge_val, \_\_builtin_inf, \_\_builtin_nan and \_\_builtin_nans (all float types and suffixes)
      -
      -
      - :sup-yes:`Yes` · ≤M5.1
+     - The plain, f and l forms are folded by the front end; since M6.1c the suffixed forms (f16, f32, f64, f128, f32x, f64x and the bfloat16 suffix f16b) are sent as constants by the writer, as g++ 15 gives them, also through std::numeric_limits. A NaN with a payload string (\_\_builtin_nan("1"), \_\_builtin_nanf128("1")) stays diagnosed by name (see the negative test). A bfloat16 signaling NaN keeps its bits (0x7fa0) in the stream and at -O2 but prints 0x7fe0 at -O0: the pinned LLVM's x86 -O0 code generation passes a bfloat through float and libgcc's \_\_truncsfbf2, which quiets it (upstream; \_Float16 and \_Float128 signaling NaNs keep their bits). A signaling NaN converted to another floating type by the front end's own constant conversion is quieted before the back end (P-13, front end, scheduled M6.7).
+   * - Suffixed libm builtins of the extended floating types (\_\_builtin_sqrtf128, \_\_builtin_fabsf128, \_\_builtin_sqrtf16, ...)
      -
+     -
+     - :sup-no:`No` · M6.2
+     - The builtins with an f16, f32, f64, f128, f32x, f64x or f16b suffix that compute a value (the libm functions std::sqrt of std::float128_t and the like call them) are diagnosed by name ("the builtin function ...") and the function that uses them is dropped. The glibc of the cir-env image exports the f128, f32, f64, f32x and f64x functions (fabsf128, sqrtf128, nanf128, fabsf32x, ...) but none for \_Float16 or bfloat16, so the f16 and bf16 ones need an operation of their own (M6.2, the first ECIL 1.4 float items). The constant builtins (huge_val, inf, nan, nans) are translated (builtins.huge_val_nan); a payload NaN string stays diagnosed.
    * - \_\_builtin_bswap16, 32, 64, 128
      -
      -
@@ -1811,7 +1816,7 @@ Targets, ABIs and runtimes
      -
      -
      - :sup-partial:`Partial` · M6.1a
-     - libstdc++ 15.3.1 header sweep (120 headers, C++23 at -O0 and -O2, self-checking): 47 yes, 24 partial (C++20 works, C++23 is blocked by the half and quad constants of <numbers>), 48 no (builtin constant_p M6.2, atomics M6.3, \_Complex M6.6a, extended float and no_unique_address M6.7, coroutines after M7), 1 ignored (csetjmp). Per-header rows: libstdcxx.json. Complete in M6.7.
+     - libstdc++ 15.3.1 header sweep (120 headers, C++23 at -O0 and -O2, self-checking): 71 yes, 4 partial (stdfloat: a hexadecimal float32 or bfloat16 literal is diagnosed; iomanip, ostream and sstream work at -O0 and need \_\_builtin_constant_p at -O2), 44 no (\_\_builtin_constant_p M6.2, the \_\_atomic builtins and \_\_builtin_ia32_pause M6.3, \_Complex M6.6a, no_unique_address M6.7, constructs that no milestone covers yet, coroutines after M7), 1 ignored (csetjmp). Per-header rows: libstdcxx.json. Complete in M6.7.
    * - macOS (Mach-O, arm64 and x86-64)
      -
      -
@@ -1836,7 +1841,7 @@ Targets, ABIs and runtimes
 libstdc++ headers
 -----------------
 
-One row per header that the g++ 15.3.1 libstdc++ of the cir-env image ships (the C++ headers, the <c...> wrappers, the deprecated headers and the C-compatibility headers). The header sweep (M6.1a) builds one self-checking usage test per header with C++23 (C++26 for the headers that only exist there) at -O0 and -O2. A header that fails is diagnosed by a negative test; where the header works in C++20 the row is partial and a C++20 test proves it. In C++23 most headers include <numbers> through the ranges support, and the back end cannot yet express its \_Float16, bfloat16 and \_Float128 constants (M6.7).
+One row per header that the g++ 15.3.1 libstdc++ of the cir-env image ships (the C++ headers, the <c...> wrappers, the deprecated headers and the C-compatibility headers). The header sweep (M6.1a) builds one self-checking usage test per header with C++23 (C++26 for the headers that only exist there) at -O0 and -O2. A header that fails is diagnosed by a negative test; where the header works in C++20 the row is partial and a C++20 test proves it. In C++23 most headers include <numbers> through the ranges support; its \_Float16, bfloat16 and \_Float128 constants are encoded since M6.1c. A header that still fails needs \_\_builtin_constant_p (M6.2), the \_\_atomic builtins (M6.3), a \_Complex constant (M6.6a), or one of a few constructs that M6.7 or no milestone covers; iomanip, ostream and sstream work at -O0 and fail only at -O2.
 
 libstdc++ headers
 ~~~~~~~~~~~~~~~~~
@@ -1854,8 +1859,8 @@ libstdc++ headers
    * - <algorithm>
      -
      -
-     - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - :sup-no:`No` · M6.2
+     - In C++23 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <any>
      -
      -
@@ -1874,8 +1879,8 @@ libstdc++ headers
    * - <barrier>
      -
      -
-     - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and the \_\_atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - :sup-no:`No` · M6.3
+     - In C++23 it needs the \_\_atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <bit>
      -
      -
@@ -1884,8 +1889,8 @@ libstdc++ headers
    * - <bitset>
      -
      -
-     - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - :sup-no:`No` · M6.2
+     - In C++23 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <cassert>
      -
      -
@@ -1894,8 +1899,8 @@ libstdc++ headers
    * - <ccomplex>
      -
      -
-     - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and a \_Complex constant (M6.6a), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - :sup-no:`No` · M6.6a
+     - In C++23 it needs a \_Complex constant (M6.6a), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <cctype>
      -
      -
@@ -1925,7 +1930,7 @@ libstdc++ headers
      -
      -
      - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and a delegating constructor without a constructor call (unscheduled), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - In C++23 it needs a delegating constructor without a constructor call (unscheduled), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <cinttypes>
      -
      -
@@ -1954,8 +1959,8 @@ libstdc++ headers
    * - <codecvt>
      -
      -
-     - :sup-partial:`Partial` · M6.1a
-     - Works in C++20 and earlier (hdr-codecvt-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails. Complete in M6.7.
+     - :sup-yes:`Yes` · M6.1c
+     -
    * - <compare>
      -
      -
@@ -1964,23 +1969,23 @@ libstdc++ headers
    * - <complex>
      -
      -
-     - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and a \_Complex constant (M6.6a), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - :sup-no:`No` · M6.6a
+     - In C++23 it needs a \_Complex constant (M6.6a), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <complex.h>
      -
      -
-     - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and a \_Complex constant (M6.6a), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - :sup-no:`No` · M6.6a
+     - In C++23 it needs a \_Complex constant (M6.6a), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <concepts>
      -
      -
-     - :sup-partial:`Partial` · M6.1a
-     - Works in C++20 and earlier (hdr-concepts-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails. Complete in M6.7.
+     - :sup-yes:`Yes` · M6.1c
+     -
    * - <condition_variable>
      -
      -
-     - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and the \_\_atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - :sup-no:`No` · M6.3
+     - In C++23 it needs the \_\_atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <coroutine>
      -
      -
@@ -2039,8 +2044,8 @@ libstdc++ headers
    * - <ctgmath>
      -
      -
-     - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and a \_Complex constant (M6.6a), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - :sup-no:`No` · M6.6a
+     - In C++23 it needs a \_Complex constant (M6.6a), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <ctime>
      -
      -
@@ -2069,8 +2074,8 @@ libstdc++ headers
    * - <deque>
      -
      -
-     - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - :sup-no:`No` · M6.2
+     - In C++23 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <exception>
      -
      -
@@ -2079,8 +2084,8 @@ libstdc++ headers
    * - <execution>
      -
      -
-     - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7), \_\_builtin_constant_p (M6.2) and the \_\_atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - :sup-no:`No` · M6.3
+     - In C++23 it needs \_\_builtin_constant_p (M6.2) and the \_\_atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <expected>
      -
      -
@@ -2094,43 +2099,43 @@ libstdc++ headers
    * - <filesystem>
      -
      -
-     - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and the \_\_atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails. Before M6.1b W4 it also failed to link in C++20 at -O0 (the defaulted copy constructor of std::\_\_shared_ptr was referenced but not emitted); that constructor is now emitted and the two atomic errors are the ones the negative test records.
+     - :sup-no:`No` · M6.3
+     - In C++23 it needs the \_\_atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails. Before M6.1b W4 it also failed to link in C++20 at -O0 (the defaulted copy constructor of std::\_\_shared_ptr was referenced but not emitted); that constructor is now emitted and the two atomic errors are the ones the negative test records.
    * - <flat_map>
      -
      -
-     - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - :sup-no:`No` · M6.2
+     - In C++23 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <flat_set>
      -
      -
-     - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - :sup-no:`No` · M6.2
+     - In C++23 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <format>
      -
      -
      - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7), \_\_builtin_constant_p (M6.2), a [[no_unique_address]] member initialization (M6.7) and an anonymous-union member with a destructor (unscheduled), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - In C++23 it needs \_\_builtin_constant_p (M6.2), a [[no_unique_address]] member initialization (M6.7) and an anonymous-union member with a destructor (unscheduled), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <forward_list>
      -
      -
-     - :sup-partial:`Partial` · M6.1a
-     - Works in C++20 and earlier (hdr-forward_list-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails. Complete in M6.7.
+     - :sup-yes:`Yes` · M6.1c
+     -
    * - <fstream>
      -
      -
-     - :sup-partial:`Partial` · M6.1a
-     - Works in C++20 and earlier (hdr-fstream-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails. Complete in M6.7.
+     - :sup-yes:`Yes` · M6.1c
+     -
    * - <functional>
      -
      -
-     - :sup-partial:`Partial` · M6.1a
-     - Works in C++20 and earlier (hdr-functional-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails. Complete in M6.7.
+     - :sup-yes:`Yes` · M6.1c
+     -
    * - <future>
      -
      -
-     - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7), \_\_builtin_constant_p (M6.2) and the \_\_atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - :sup-no:`No` · M6.3
+     - In C++23 it needs \_\_builtin_constant_p (M6.2) and the \_\_atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <generator>
      -
      -
@@ -2144,13 +2149,13 @@ libstdc++ headers
    * - <iomanip>
      -
      -
-     - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - :sup-partial:`Partial` · M6.1c
+     - Works at -O0 (hdr-iomanip). At -O2 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails. Complete in M6.2.
    * - <ios>
      -
      -
-     - :sup-partial:`Partial` · M6.1a
-     - Works in C++20 and earlier (hdr-ios-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails. Complete in M6.7.
+     - :sup-yes:`Yes` · M6.1c
+     -
    * - <iosfwd>
      -
      -
@@ -2159,18 +2164,18 @@ libstdc++ headers
    * - <iostream>
      -
      -
-     - :sup-partial:`Partial` · M6.1a
-     - Works in C++20 and earlier (hdr-iostream-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails. Complete in M6.7.
+     - :sup-yes:`Yes` · M6.1c
+     -
    * - <istream>
      -
      -
-     - :sup-partial:`Partial` · M6.1a
-     - Works in C++20 and earlier (hdr-istream-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails. Complete in M6.7.
+     - :sup-yes:`Yes` · M6.1c
+     -
    * - <iterator>
      -
      -
-     - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - :sup-no:`No` · M6.2
+     - In C++23 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <latch>
      -
      -
@@ -2184,18 +2189,18 @@ libstdc++ headers
    * - <list>
      -
      -
-     - :sup-partial:`Partial` · M6.1a
-     - Works in C++20 and earlier (hdr-list-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails. Complete in M6.7.
+     - :sup-yes:`Yes` · M6.1c
+     -
    * - <locale>
      -
      -
-     - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7), \_\_builtin_constant_p (M6.2) and the \_\_atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - :sup-no:`No` · M6.3
+     - In C++23 it needs \_\_builtin_constant_p (M6.2) and the \_\_atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <map>
      -
      -
      - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and a class conditional that does not initialize a variable (unscheduled), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - In C++23 it needs a class conditional that does not initialize a variable (unscheduled), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <math.h>
      -
      -
@@ -2204,18 +2209,18 @@ libstdc++ headers
    * - <memory>
      -
      -
-     - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - :sup-no:`No` · M6.2
+     - In C++23 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <memory_resource>
      -
      -
-     - :sup-partial:`Partial` · M6.1a
-     - Works in C++20 and earlier (hdr-memory_resource-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails. Complete in M6.7.
+     - :sup-yes:`Yes` · M6.1c
+     -
    * - <mutex>
      -
      -
-     - :sup-partial:`Partial` · M6.1a
-     - Works in C++20 and earlier (hdr-mutex-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails. Complete in M6.7.
+     - :sup-yes:`Yes` · M6.1c
+     -
    * - <new>
      -
      -
@@ -2224,13 +2229,13 @@ libstdc++ headers
    * - <numbers>
      -
      -
-     - :sup-partial:`Partial` · M6.1a
-     - Works in C++20 and earlier (hdr-numbers-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails. Complete in M6.7.
+     - :sup-yes:`Yes` · M6.1c
+     -
    * - <numeric>
      -
      -
-     - :sup-partial:`Partial` · M6.1a
-     - Works in C++20 and earlier (hdr-numeric-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails. Complete in M6.7.
+     - :sup-yes:`Yes` · M6.1c
+     -
    * - <optional>
      -
      -
@@ -2239,28 +2244,28 @@ libstdc++ headers
    * - <ostream>
      -
      -
-     - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - :sup-partial:`Partial` · M6.1c
+     - Works at -O0 (hdr-ostream). At -O2 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails. Complete in M6.2.
    * - <print>
      -
      -
      - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7), \_\_builtin_constant_p (M6.2), a [[no_unique_address]] member initialization (M6.7) and an anonymous-union member with a destructor (unscheduled), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - In C++23 it needs \_\_builtin_constant_p (M6.2), a [[no_unique_address]] member initialization (M6.7) and an anonymous-union member with a destructor (unscheduled), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <queue>
      -
      -
-     - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - :sup-no:`No` · M6.2
+     - In C++23 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <random>
      -
      -
-     - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - :sup-no:`No` · M6.2
+     - In C++23 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <ranges>
      -
      -
      - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and a [[no_unique_address]] member initialization (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - In C++23 it needs a [[no_unique_address]] member initialization (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <ratio>
      -
      -
@@ -2270,27 +2275,27 @@ libstdc++ headers
      -
      -
      - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7), \_\_builtin_constant_p (M6.2), the \_\_atomic builtins (M6.3), a class conditional that does not initialize a variable (unscheduled) and an assignment to a class with reusable tail padding (unscheduled), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - In C++23 it needs \_\_builtin_constant_p (M6.2), the \_\_atomic builtins (M6.3), a class conditional that does not initialize a variable (unscheduled) and an assignment to a class with reusable tail padding (unscheduled), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <scoped_allocator>
      -
      -
-     - :sup-partial:`Partial` · M6.1a
-     - Works in C++20 and earlier (hdr-scoped_allocator-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails. Complete in M6.7.
+     - :sup-yes:`Yes` · M6.1c
+     -
    * - <semaphore>
      -
      -
-     - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7), the \_\_atomic builtins (M6.3) and \_\_builtin_ia32_pause (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - :sup-no:`No` · M6.3
+     - In C++23 it needs the \_\_atomic builtins (M6.3) and \_\_builtin_ia32_pause (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <set>
      -
      -
      - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and a class conditional that does not initialize a variable (unscheduled), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - In C++23 it needs a class conditional that does not initialize a variable (unscheduled), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <shared_mutex>
      -
      -
-     - :sup-partial:`Partial` · M6.1a
-     - Works in C++20 and earlier (hdr-shared_mutex-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails. Complete in M6.7.
+     - :sup-yes:`Yes` · M6.1c
+     -
    * - <source_location>
      -
      -
@@ -2300,27 +2305,27 @@ libstdc++ headers
      -
      -
      - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and a [[no_unique_address]] member initialization (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - In C++23 it needs a [[no_unique_address]] member initialization (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <spanstream>
      -
      -
      - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and a [[no_unique_address]] member initialization (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - In C++23 it needs a [[no_unique_address]] member initialization (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <sstream>
      -
      -
-     - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - :sup-partial:`Partial` · M6.1c
+     - Works at -O0 (hdr-sstream). At -O2 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails. Complete in M6.2.
    * - <stack>
      -
      -
-     - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - :sup-no:`No` · M6.2
+     - In C++23 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <stacktrace>
      -
      -
-     - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - :sup-yes:`Yes` · M6.1c
+     -
    * - <stdatomic.h>
      -
      -
@@ -2339,13 +2344,13 @@ libstdc++ headers
    * - <stdexcept>
      -
      -
-     - :sup-partial:`Partial` · M6.1a
-     - Works in C++20 and earlier (hdr-stdexcept-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails. Complete in M6.7.
+     - :sup-yes:`Yes` · M6.1c
+     -
    * - <stdfloat>
      -
      -
      - :sup-partial:`Partial` · M6.1a
-     - std::float32_t and std::float64_t work. A std::float128_t constant (and the half-precision types) is diagnosed and the function is dropped. Complete in M6.7.
+     - std::float16_t, std::float32_t, std::float64_t, std::float128_t and std::bfloat16_t constants and arithmetic work. A hexadecimal std::float32_t or std::bfloat16_t literal is wrong in the front end (P-9: it is stored as 0): the CIR back end diagnoses such a constant that reaches it and drops the function, but a use that the front end folds first, such as (float)0x1.8p0bf16, is silently 0. Complete in M6.7.
    * - <stdlib.h>
      -
      -
@@ -2354,53 +2359,53 @@ libstdc++ headers
    * - <stop_token>
      -
      -
-     - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7), the \_\_atomic builtins (M6.3) and \_\_builtin_ia32_pause (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - :sup-no:`No` · M6.3
+     - In C++23 it needs the \_\_atomic builtins (M6.3) and \_\_builtin_ia32_pause (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <streambuf>
      -
      -
-     - :sup-partial:`Partial` · M6.1a
-     - Works in C++20 and earlier (hdr-streambuf-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails. Complete in M6.7.
+     - :sup-yes:`Yes` · M6.1c
+     -
    * - <string>
      -
      -
-     - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - :sup-no:`No` · M6.2
+     - In C++23 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <string_view>
      -
      -
-     - :sup-partial:`Partial` · M6.1a
-     - Works in C++20 and earlier (hdr-string_view-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails. Complete in M6.7.
+     - :sup-yes:`Yes` · M6.1c
+     -
    * - <syncstream>
      -
      -
-     - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - :sup-no:`No` · M6.2
+     - In C++23 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <system_error>
      -
      -
-     - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - :sup-no:`No` · M6.2
+     - In C++23 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <text_encoding>
      -
      -
-     - :sup-no:`No` · M6.7
-     - In C++26 it needs the half and quad floating constants of <numbers> (M6.7) and \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - :sup-no:`No` · M6.2
+     - In C++26 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <tgmath.h>
      -
      -
-     - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and a \_Complex constant (M6.6a), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - :sup-no:`No` · M6.6a
+     - In C++23 it needs a \_Complex constant (M6.6a), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <thread>
      -
      -
-     - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7), the \_\_atomic builtins (M6.3) and \_\_builtin_ia32_pause (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - :sup-no:`No` · M6.3
+     - In C++23 it needs the \_\_atomic builtins (M6.3) and \_\_builtin_ia32_pause (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <tuple>
      -
      -
-     - :sup-partial:`Partial` · M6.1a
-     - Works in C++20 and earlier (hdr-tuple-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails. Complete in M6.7.
+     - :sup-yes:`Yes` · M6.1c
+     -
    * - <type_traits>
      -
      -
@@ -2419,23 +2424,23 @@ libstdc++ headers
    * - <unordered_map>
      -
      -
-     - :sup-partial:`Partial` · M6.1a
-     - Works in C++20 and earlier (hdr-unordered_map-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails. Complete in M6.7.
+     - :sup-yes:`Yes` · M6.1c
+     -
    * - <unordered_set>
      -
      -
-     - :sup-partial:`Partial` · M6.1a
-     - Works in C++20 and earlier (hdr-unordered_set-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails. Complete in M6.7.
+     - :sup-yes:`Yes` · M6.1c
+     -
    * - <utility>
      -
      -
-     - :sup-partial:`Partial` · M6.1a
-     - Works in C++20 and earlier (hdr-utility-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails. Complete in M6.7.
+     - :sup-yes:`Yes` · M6.1c
+     -
    * - <valarray>
      -
      -
-     - :sup-partial:`Partial` · M6.1a
-     - Works in C++20 and earlier (hdr-valarray-cxx20). In C++23 it needs the half and quad floating constants of <numbers> (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails. Complete in M6.7.
+     - :sup-yes:`Yes` · M6.1c
+     -
    * - <variant>
      -
      -
@@ -2444,8 +2449,8 @@ libstdc++ headers
    * - <vector>
      -
      -
-     - :sup-no:`No` · M6.7
-     - In C++23 it needs the half and quad floating constants of <numbers> (M6.7) and \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.
+     - :sup-no:`No` · M6.2
+     - In C++23 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.
    * - <version>
      -
      -

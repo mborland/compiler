@@ -1,9 +1,8 @@
-//type:fn
+//type:rp
 //options:--c++23 --diag_suppress=cir_warning:--c++23 -O2 --diag_suppress=cir_warning
 //use_system_includes: true
 //require:BACK_END_TYPE 3
 // <concepts>: concept checks and constrained templates.
-// Negative test: the CIR back end diagnoses this and drops the definition; it must fail at -O0 and -O2.
 #include <concepts>
 #include <functional>
 extern "C" int printf(const char *, ...);

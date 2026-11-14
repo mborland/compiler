@@ -3,10 +3,9 @@
 //use_system_includes: true
 //require:BACK_END_TYPE 3
 /* IEEE 754 interchange and extended types (_Float16, _Float32, _Float64,
-   _Float128, _Float32x, _Float64x): arithmetic and conversions of values
-   that the program computes work.  A floating constant of the formats that
-   are not float, double or long double is the part that is diagnosed (see
-   c23-float-types-negative.sft.c): every value here comes from an int. */
+   _Float128, _Float32x, _Float64x): arithmetic, comparisons and conversions
+   of values that the program computes (every value here comes from an int;
+   the constants of these types are c23-float-constants.sft.c's). */
 _Float16 add16(_Float16 a, _Float16 b) { return a + b; }
 _Float32 add32(_Float32 a, _Float32 b) { return a + b; }
 _Float64 add64(_Float64 a, _Float64 b) { return a + b; }

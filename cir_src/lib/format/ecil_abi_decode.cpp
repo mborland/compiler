@@ -82,7 +82,16 @@ __int128: the ABI-identical alternatives cannot be told apart), a pointer
     default: base = is_signed ? "__int128" : "unsigned __int128"; break;
     }
   } else if (e->kind == gk_float) {
-    base = e->size == 4 ? "float" : e->size == 8 ? "double" : "long double";
+    /* clang's spelling of the format (the stream keeps it in role). */
+    switch (e->role) {
+    case eff_ieee_half: base = "_Float16"; break;
+    case eff_bfloat16: base = "__bf16"; break;
+    case eff_ieee_single: base = "float"; break;
+    case eff_ieee_double: base = "double"; break;
+    case eff_x87_80: base = "long double"; break;
+    case eff_ieee_quad: base = "__float128"; break;
+    default: base = "__ibm128"; break;
+    }
   } else if (e->kind == gk_record) {
     const a_class_facts *f = ids.class_facts(current);
 

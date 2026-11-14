@@ -1,0 +1,51 @@
+fe_only -DTEST_NUMBER=1 --gnu_version=999999 -tused -e 200 --no_wrap --no_wrap_diagnostics --c++17 Test_name.c
+Warning: CIR back end: the unused definition of '_Z18__gthread_active_pv' was dropped and erased: it uses a construct the CIR back end cannot express: an alias, ifunc or weakref attribute
+
+Warning: CIR back end: the unused definition of '_Z16__gthread_createPmPFPvS0_ES0_' was dropped and erased: it uses a construct the CIR back end cannot express: an alias, ifunc or weakref attribute
+
+Warning: CIR back end: the unused definition of '_Z14__gthread_joinmPPv' was dropped and erased: it uses a construct the CIR back end cannot express: an alias, ifunc or weakref attribute
+
+Warning: CIR back end: the unused definition of '_Z16__gthread_detachm' was dropped and erased: it uses a construct the CIR back end cannot express: an alias, ifunc or weakref attribute
+
+Warning: CIR back end: the unused definition of '_Z15__gthread_equalmm' was dropped and erased: it uses a construct the CIR back end cannot express: an alias, ifunc or weakref attribute
+
+Warning: CIR back end: the unused definition of '_Z14__gthread_selfv' was dropped and erased: it uses a construct the CIR back end cannot express: an alias, ifunc or weakref attribute
+
+Warning: CIR back end: the unused definition of '_Z15__gthread_yieldv' was dropped and erased: it uses a construct the CIR back end cannot express: an alias, ifunc or weakref attribute
+
+Warning: CIR back end: the unused definition of '_Z14__gthread_oncePiPFvvE' was dropped and erased: it uses a construct the CIR back end cannot express: an alias, ifunc or weakref attribute
+
+Warning: CIR back end: the unused definition of '_Z20__gthread_key_createPjPFvPvE' was dropped and erased: it uses a construct the CIR back end cannot express: an alias, ifunc or weakref attribute
+
+Warning: CIR back end: the unused definition of '_Z20__gthread_key_deletej' was dropped and erased: it uses a construct the CIR back end cannot express: an alias, ifunc or weakref attribute
+
+Warning: CIR back end: the unused definition of '_Z21__gthread_getspecificj' was dropped and erased: it uses a construct the CIR back end cannot express: an alias, ifunc or weakref attribute
+
+Warning: CIR back end: the unused definition of '_Z21__gthread_setspecificjPKv' was dropped and erased: it uses a construct the CIR back end cannot express: an alias, ifunc or weakref attribute
+
+Warning: CIR back end: the unused definition of '_Z29__gthread_mutex_init_functionP15pthread_mutex_t' was dropped and erased: it uses a construct the CIR back end cannot express: an alias, ifunc or weakref attribute
+
+Warning: CIR back end: the unused definition of '_Z23__gthread_mutex_destroyP15pthread_mutex_t' was dropped and erased: it uses a construct the CIR back end cannot express: an alias, ifunc or weakref attribute
+
+Warning: CIR back end: the unused definition of '_Z20__gthread_mutex_lockP15pthread_mutex_t' was dropped and erased: it uses a construct the CIR back end cannot express: an alias, ifunc or weakref attribute
+
+Warning: CIR back end: the unused definition of '_Z23__gthread_mutex_trylockP15pthread_mutex_t' was dropped and erased: it uses a construct the CIR back end cannot express: an alias, ifunc or weakref attribute
+
+Warning: CIR back end: the unused definition of '_Z25__gthread_mutex_timedlockP15pthread_mutex_tPK8timespec' was dropped and erased: it uses a construct the CIR back end cannot express: an alias, ifunc or weakref attribute
+
+Warning: CIR back end: the unused definition of '_Z22__gthread_mutex_unlockP15pthread_mutex_t' was dropped and erased: it uses a construct the CIR back end cannot express: an alias, ifunc or weakref attribute
+
+Warning: CIR back end: the unused definition of '_Z24__gthread_cond_broadcastP14pthread_cond_t' was dropped and erased: it uses a construct the CIR back end cannot express: an alias, ifunc or weakref attribute
+
+Warning: CIR back end: the unused definition of '_Z21__gthread_cond_signalP14pthread_cond_t' was dropped and erased: it uses a construct the CIR back end cannot express: an alias, ifunc or weakref attribute
+
+Warning: CIR back end: the unused definition of '_Z19__gthread_cond_waitP14pthread_cond_tP15pthread_mutex_t' was dropped and erased: it uses a construct the CIR back end cannot express: an alias, ifunc or weakref attribute
+
+Warning: CIR back end: the unused definition of '_Z24__gthread_cond_timedwaitP14pthread_cond_tP15pthread_mutex_tPK8timespec' was dropped and erased: it uses a construct the CIR back end cannot express: an alias, ifunc or weakref attribute
+
+Warning: CIR back end: the unused definition of '_Z22__gthread_cond_destroyP14pthread_cond_t' was dropped and erased: it uses a construct the CIR back end cannot express: an alias, ifunc or weakref attribute
+
+Warning: CIR back end: the unused definition of '_ZN9__gnu_cxx18__exchange_and_addEPVii' was dropped and erased: it uses a construct the CIR back end cannot express: the builtin function __atomic_fetch_add_4
+
+Warning: CIR back end: the unused definition of '_ZN9__gnu_cxx12__atomic_addEPVii' was dropped and erased: it uses a construct the CIR back end cannot express: the builtin function __atomic_fetch_add_4
+

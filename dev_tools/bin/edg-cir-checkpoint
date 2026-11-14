@@ -61,8 +61,8 @@ The default steps are:
   cpp-writer-stress crash-sweep ctest
 
 that is the C smoke and corpus (statuses against the recorded expectations),
-the C assembly against the M6.1b baseline (--asm-baseline, default
-~/edg-cir-config/m61b-base-asm: every difference is listed with its class and
+the C assembly against the M6.1c baseline (--asm-baseline, default
+~/edg-cir-config/m61c-base-asm: every difference is listed with its class and
 cause; the frame description directives (.cfi_*) are ignored from S1 on,
 when every function gets unwind tables: --no-asm-normalize-cfi shows them;
 personality, lsda and escape directives stay visible), the ASan
@@ -74,7 +74,7 @@ have are gated, against the allowlist tests/.edgy/filters/
 cir-excused-crashes.txt), and the four cir_src presets from clean build
 directories.  About 25 minutes.  Day, stress, rss, perf, modes, cpp-corpus,
 cpp-modes and cpp-asm-diff (the C++ assembly against --cpp-asm-baseline,
-default ~/edg-cir-config/m61b-base-cpp-asm, made with the corpus filter
+default ~/edg-cir-config/m61c-base-cpp-asm, made with the corpus filter
 that includes eh/ and rtti/) are left for the gates; name them
 with --steps (they exist in the gate tool).
 
@@ -294,11 +294,11 @@ def headroom_gb(text: str) -> int:
 
 # The day suite of the baseline commit (a link to its tests/runs/<ts> in the
 # day-base tree; the same as the gate's default) and the perf baselines: the
-# regression one is the M5 run (--perf-baseline), the S1 targets are against
+# regression one is the M6.1c run (--perf-baseline), the S1 targets are against
 # the M5a run.
 DAY_BASELINE = '~/edg-cir-config/day-base/baseline-64'
 DAY32_BASELINE = '~/edg-cir-config/day-base/baseline-32'
-PERF_BASELINE = '~/edg-cir-config/m6r-base-perf.json'
+PERF_BASELINE = '~/edg-cir-config/m61c-base-perf.json'
 PERF_TARGETS_BASELINE = '~/edg-cir-config/m5a-base-perf.json'
 # The perf step measures the pinned real-world units at -O0 and -O2 whenever
 # it runs: its baseline has those rows, and a run without them would lack
@@ -431,9 +431,9 @@ def main() -> None:
   parser.add_argument('--no-sync', action = 'store_true',
                       help = 'do not rsync (the tree is up to date)')
   parser.add_argument('--asm-baseline', default = '~/edg-cir-config/'
-                      'm61b-base-asm')
+                      'm61c-base-asm')
   parser.add_argument('--cpp-asm-baseline', default = '~/edg-cir-config/'
-                      'm61b-base-cpp-asm')
+                      'm61c-base-cpp-asm')
   parser.add_argument('--asm-normalize-cfi', action = 'store_true',
                       default = True,
                       help = 'asm-diff steps ignore .cfi_* directives '
@@ -442,7 +442,7 @@ def main() -> None:
                       action = 'store_false',
                       help = 'asm-diff steps compare .cfi_* directives too')
   parser.add_argument('--identity-baseline',
-                      default = '~/edg-cir-config/identity-m61b')
+                      default = '~/edg-cir-config/identity-m61c')
   parser.add_argument('--perf-baseline', default = PERF_BASELINE,
                       help = 'the perf regression baseline (the M6.R gate)')
   parser.add_argument('--perf-targets-baseline',

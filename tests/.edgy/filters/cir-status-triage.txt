@@ -20,3 +20,7 @@
 # diagnosed gap: the writer reports __builtin_alloca_with_align above 128
 # bits as unsupported, so the two functions that use it are dropped.
 imported/gnu/c/pr78468.sft.c | -DTEST_NUMBER=1 | edg_x86_64_cir | __builtin_alloca_with_align above 16 bytes is diagnosed and the function dropped (FAIL(COMPILE) at -O0 and -O2), where it was silently aligned to 16 bytes
+# M6.1c: nonnull-3 is a compile-only fp test that calls __builtin_nans with a null pointer (a non-literal argument).  The CIR back end reports
+# the unsupported builtin function __builtin_nans and drops the function; the test is recorded as FAIL.  Pre-existing: not caused by M6.1c
+# (the writer and library are the same at HEAD); the CIR configuration had only inherited the default configuration's expectation.
+imported/gnu/c/nonnull-3.sft.c | -DTEST_NUMBER=1 | edg_x86_64_cir | pre-existing CIR failure, not M6.1c: __builtin_nans(NULL), a null non-literal argument, is the unsupported builtin function __builtin_nans and the function is dropped (compile-only fp test; FAIL recorded)

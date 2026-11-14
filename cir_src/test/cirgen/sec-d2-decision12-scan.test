@@ -1,0 +1,15 @@
+; SEC-D2-4 (M6.1c): the decision-12 check ("a function the stream defines and
+; a live entity references has a body") walked the module once per candidate:
+; N unnamed functions with DEFINED_HERE and no body (8 bytes each) took
+; 1.7 / 7 / 29 / 115 s at N = 2000 / 4000 / 8000 / 16000.  The candidates are
+; chosen by their flags now, and one walk of the module and one liveness
+; pass serve all of them.  The same for the variables of a record type
+; without a body (the scan before it).
+; RUN: cat %S/Inputs/header11_supp.txt > %t.txt
+; RUN: %python %S/gen_sec_d2.py decls 16000 >> %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: timeout 30 %edg-cir --emit=llvm -o /dev/null %t.ecil
+; RUN: cat %S/Inputs/header11_supp.txt > %t2.txt
+; RUN: %python %S/gen_sec_d2.py vars 16000 >> %t2.txt
+; RUN: %ecil-asm %t2.txt -o %t2.ecil
+; RUN: timeout 30 %edg-cir --emit=llvm -o /dev/null %t2.ecil

@@ -19,7 +19,9 @@ metadata, inline-only bodies, unsupported entities).
 #include <unordered_map>
 #include <unordered_set>
 
+#include "llvm/ADT/DenseSet.h"
 #include "mlir/IR/AttrTypeSubElements.h"
+#include "mlir/IR/SymbolTable.h"
 
 #include "emitter.h"
 #include "symbol_uses.h"
@@ -931,10 +933,21 @@ A floating-point constant from an f32, f64 or fbits operand.
         result = cir::FPAttr::get(
             type, llvm::APFloat(sem, llvm::APInt(have, op.u)));
     } else if (op.kind == ecil::an_operand_kind::fbits) {
-      llvm::SmallVector<uint64_t, 2> words(2, 0);
-      std::memcpy(words.data(), op.data, std::min<uint32_t>(op.length, 16));
-      llvm::APInt bits(128, words);
-      result = cir::FPAttr::get(type, llvm::APFloat(sem, bits.trunc(width)));
+      /* Exactly the significant bytes of the format (the validator's rule,
+         spec 13.1, repeated: it is skipped without checking), and never for
+         the single and double formats, which have their own forms. */
+      unsigned bytes = (width + 7) / 8;
+
+      ok = op.length == bytes && &sem != &llvm::APFloat::IEEEsingle() &&
+           &sem != &llvm::APFloat::IEEEdouble();
+      if (ok) {
+        llvm::SmallVector<uint64_t, 2> words(2, 0);
+
+        std::memcpy(words.data(), op.data, bytes);
+        llvm::APInt bits(128, words);
+        result = cir::FPAttr::get(type,
+                                  llvm::APFloat(sem, bits.trunc(width)));
+      }
     } else {
       ok = false;
     }
@@ -1139,9 +1152,30 @@ the record is built from a view of its type with the lowered member types.
     uint64_t listed = 0;
     std::vector<mlir::Attribute> elements;
 
-    for (const auto &entry : agg.entries)
+    uint64_t described = 0;
+    uint64_t zero_leaves = 1;
+
+    for (const auto &entry : agg.entries) {
       listed = std::max(listed, entry.index + entry.count);
-    ok = ok && charge_expansion(listed);
+      /* Every entry costs at least one leaf, whatever its value says: an
+         entry of a zero-leaf value is still a store into the list. */
+      described = sat_add(described, sat_mul(entry.count,
+                                             std::max<uint64_t>(
+                                                 entry.value.leaves, 1)));
+    }
+    /* The constant describes the sum over the entries of their run times
+       the value's leaves, never less than the listed elements (the runs may
+       overlap, and a repeated aggregate is one shared attribute). */
+    /* The unlisted elements of a type with pointers to data members hold
+       the null constant, not zero bytes (a null data member is -1): they
+       are all listed, as in the form below. */
+    if (!zero_initializable(element->cir)) {
+      listed = t->count;
+      zero_leaves = null_leaves(element->cir);
+    }
+    described = std::max({described, listed, sat_mul(listed, zero_leaves)});
+    out.leaves = std::max<uint64_t>(described, 1);
+    ok = ok && charge_expansion(described);
     if (ok)
       elements.assign(listed, null_element);
     for (const auto &entry : agg.entries) {
@@ -1174,6 +1208,8 @@ the record is built from a view of its type with the lowered member types.
 
     while (leaf != nullptr && leaf->kind == a_type_kind::array_type)
       leaf = type_at(leaf->target);
+    uint64_t described = 0;
+
     for (const auto &entry : agg.entries) {
       if (!entry.value.is_zero)
         listed = std::max(listed, entry.index + entry.count);
@@ -1194,15 +1230,34 @@ the record is built from a view of its type with the lowered member types.
     } else {
       mlir::Attribute zero = zero_attribute(element->cir);
 
+      uint64_t zero_leaves = 1;
+
       /* The unlisted elements of a type with pointers to data members hold
          the null constant, not zero bytes: they are all listed. */
-      if (!zero_initializable(element->cir))
+      if (!zero_initializable(element->cir)) {
         listed = count;
+        zero_leaves = null_leaves(element->cir);
+      }
       /* ConstArrayAttr counts its trailing zeros in an int (upstream). */
       if (count - listed > uint64_t(INT32_MAX))
         ok = unsupported("an array constant of more than 2^31 elements that "
                          "is not all zero");
-      ok = ok && charge_expansion(listed);
+      /* What the constant describes (spec 13.1): the runs of the entries
+         inside the listed elements, each times its value's leaves (the
+         fill below visits them), and every listed element at least once. */
+      for (const auto &entry : agg.entries) {
+        uint64_t run = entry.index < listed
+                           ? std::min(entry.count, listed - entry.index) : 0;
+
+        described = sat_add(described, sat_mul(run, std::max<uint64_t>(
+                                                       entry.value.leaves,
+                                                       1)));
+      }
+      /* Never less than the listed elements (assign(listed) allocates them
+         whatever the leaves of the zero element are). */
+      described = std::max({described, listed, sat_mul(listed, zero_leaves)});
+      out.leaves = std::max<uint64_t>(described, 1);
+      ok = ok && charge_expansion(described);
       if (ok) {
         elements.assign(listed, zero);
         for (const auto &entry : agg.entries) {
@@ -1269,6 +1324,7 @@ the record is built from a view of its type with the lowered member types.
         }
         out.attr = cir::ConstRecordAttr::get(record_type,
                                              builder_.getArrayAttr({element}));
+        out.leaves = std::max<uint64_t>(entry.value.leaves, 1);
       }
     } else {
       std::vector<mlir::Attribute> elems(rec.members.size());
@@ -1357,6 +1413,10 @@ the record is built from a view of its type with the lowered member types.
         }
       }
       std::vector<mlir::Attribute> stored;
+      uint64_t record_leaves = 0;
+
+      for (const auto &entry : agg.entries)
+        record_leaves = sat_add(record_leaves, entry.value.leaves);
       for (size_t m = 0; ok && m < rec.members.size(); ++m) {
         mlir::Type member_type = rec.members[m];
         if (!compat::member_owns_bytes(member_type))
@@ -1378,8 +1438,11 @@ the record is built from a view of its type with the lowered member types.
           stored.push_back(elems[m]);
         } else {
           stored.push_back(zero_attribute(storage));
+          if (!zero_initializable(storage))
+            record_leaves = sat_add(record_leaves, null_leaves(storage));
         }
       }
+      out.leaves = std::max<uint64_t>(record_leaves, 1);
       if (vptr_markers_.size() > agg.marker_base)
         out.is_zero = false;
       if (!ok) {
@@ -1539,6 +1602,8 @@ C_AGG_BEGIN records, once their type is known.
   case eop_c_null:
   case eop_c_zero:
     push_const(zero_attribute(t->cir), zero_initializable(t->cir));
+    if (!zero_initializable(t->cir))
+      consts_.back().leaves = null_leaves(t->cir);
     break;
   case eop_c_data_member: {
     mlir::Attribute attr = data_member_constant(*t, r.ops[1], good);
@@ -1599,6 +1664,9 @@ C_AGG_BEGIN records, once their type is known.
     mlir::Attribute attr = string_attribute(r.ops[1].data, r.ops[1].length,
                                             t->cir);
     push_const(attr, mlir::isa<cir::ZeroAttr>(attr));
+    /* A string repeated describes its listed elements each time. */
+    if (string_last != 0)
+      consts_.back().leaves = string_last;
     break;
   }
   case eop_c_addr: {
@@ -2158,6 +2226,27 @@ thunks, D0), then the policy of the entities.
   return ok;
 }  /* a_emitter::finish */
 
+namespace {
+
+llvm::DenseSet<mlir::StringAttr> used_symbols(mlir::ModuleOp module)
+/*
+The names of the symbols the module refers to, from one walk of the module
+(the walk of symbol_uses.h: SymbolTable::getSymbolUses does not see every
+reference): what a symbolKnownUseEmpty call on each symbol would find,
+without a walk per symbol (SEC-D2-4).
+*/
+{
+  llvm::DenseSet<mlir::StringAttr> names;
+
+  for_each_symbol_use(module.getOperation(),
+                      [&](mlir::Operation *, mlir::StringAttr symbol) {
+                        names.insert(symbol);
+                      });
+  return names;
+}  /* used_symbols */
+
+}  /* anonymous namespace */
+
 bool a_emitter::finish_entities()
 /*
 Late names, record layout metadata, inline-only bodies and the unsupported
@@ -2189,6 +2278,9 @@ entity policy (spec 8.11).
   /* A variable of a record type that never got its body (a class the writer
      does not describe, e.g. one with virtual bases) has no layout: it is
      dropped when nothing uses it, an error otherwise. */
+  llvm::DenseSet<mlir::StringAttr> body_less_used;
+  bool have_body_less_used = false;
+
   for (a_entity *entity : entity_order_) {
     a_entity &e = *entity;
 
@@ -2201,7 +2293,13 @@ entity policy (spec 8.11).
     cir::GlobalOp g = mlir::cast<cir::GlobalOp>(e.op);
     if (type_is_complete(g.getSymType()))
       continue;
-    if (mlir::SymbolTable::symbolKnownUseEmpty(g.getSymNameAttr(), module_)) {
+    /* One walk of the module for all such variables, not one each (erasing
+       an unused one removes no use of another: it has no initializer). */
+    if (!have_body_less_used) {
+      body_less_used = used_symbols(module_);
+      have_body_less_used = true;
+    }
+    if (body_less_used.count(g.getSymNameAttr()) == 0) {
       e.op->erase();
       e.op = nullptr;
     } else if (!(e.flags & ECIL_DECL_VAR_DEFINITION)) {
@@ -2290,7 +2388,10 @@ entity policy (spec 8.11).
     std::vector<a_entity *> lost;
     std::unordered_set<const a_entity *> deferred;
 
-    /* (A deferred body is lazy_erase_dropped's: it reports a missed edge.) */
+    /* (A deferred body is lazy_erase_dropped's: it reports a missed edge.)
+       The candidates are chosen by their flags; then one walk of the module
+       tells which of them are referenced, and one liveness pass which of
+       those a live entity needs (a walk each was SEC-D2-4). */
     for (const a_deferred_fn &d : deferred_)
       deferred.insert(d.entity);
     for (a_entity *entity : entity_order_) {
@@ -2300,11 +2401,19 @@ entity policy (spec 8.11).
           !e.retracted && deferred.count(&e) == 0 &&
           (e.flags & ECIL_DECL_FUNC_DEFINED_HERE) != 0 &&
           (e.flags & (ECIL_DECL_FUNC_INLINE_ONLY |
-                      ECIL_DECL_FUNC_UNSUPPORTED)) == 0 &&
-          !mlir::SymbolTable::symbolKnownUseEmpty(
-              mlir::cast<mlir::SymbolOpInterface>(e.op).getNameAttr(),
-              module_))
+                      ECIL_DECL_FUNC_UNSUPPORTED)) == 0)
         lost.push_back(&e);
+    }
+    if (!lost.empty()) {
+      llvm::DenseSet<mlir::StringAttr> used = used_symbols(module_);
+      std::vector<a_entity *> referenced;
+
+      for (a_entity *e : lost) {
+        if (used.count(mlir::cast<mlir::SymbolOpInterface>(e->op)
+                           .getNameAttr()) != 0)
+          referenced.push_back(e);
+      }
+      lost.swap(referenced);
     }
     if (!lost.empty()) {
       std::unordered_set<const a_entity *> live;
@@ -2433,7 +2542,7 @@ entity policy (spec 8.11).
   if (!layouts.empty())
     module_->setAttr(compat::record_layouts_attr_name(),
                      mlir::DictionaryAttr::get(ctx_, layouts));
-  ok = errors.empty() && !lazy_failed;
+  ok = ok && errors.empty() && !lazy_failed;
   if (!errors.empty()) {
     /* fail() reports the first message and sets the status. */
     session_.fail(EDG_CIR_ERROR_UNSUPPORTED, edc_unsupported,

@@ -1,0 +1,31 @@
+; SEC-D2-1 (M6.1c): the vtable group of a class has a vtable for every base
+; subobject that is not a primary base, so two classes per level, each derived
+; from both classes of the level below, describe 2^K subobjects and vtables
+; from 2 * K + 2 classes of a few dozen bytes (K = 18: 3 s and 330 MiB; the
+; auditor's 62 classes: about 2^31 map nodes).  The slot budget only charged
+; each class's slots and its direct bases' slots.  CLASS_BASES of a dynamic
+; class now charges its base subobjects and the slots of the vtables of its
+; group (spec 13.1, "Vtable group budget"), against the same budget:
+; K = 17 (and the plain ladder at 20) is accepted, K = 19 and K = 40 are format errors at once, and so is a
+; ladder of classes without a vptr under one dynamic class.
+; RUN: cat %S/Inputs/header12_cxx_rtti.txt > %t.txt
+; RUN: %python %S/gen_s1_stress.py ladder 17 >> %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: timeout 60 %edg-cir --emit=cir -o /dev/null %t.ecil
+; RUN: cat %S/Inputs/header12_cxx_rtti.txt > %tp20.txt
+; RUN: %python %S/gen_s1_stress.py plain 20 >> %tp20.txt
+; RUN: %ecil-asm %tp20.txt -o %tp20.ecil
+; RUN: timeout 60 %edg-cir --emit=cir -o /dev/null %tp20.ecil
+; RUN: cat %S/Inputs/header12_cxx_rtti.txt > %t19.txt
+; RUN: %python %S/gen_s1_stress.py ladder 19 >> %t19.txt
+; RUN: %ecil-asm %t19.txt -o %t19.ecil
+; RUN: %not timeout 60 %edg-cir --emit=cir %t19.ecil 2>&1 | %FileCheck %s
+; RUN: cat %S/Inputs/header12_cxx_rtti.txt > %t40.txt
+; RUN: %python %S/gen_s1_stress.py ladder 40 >> %t40.txt
+; RUN: %ecil-asm %t40.txt -o %t40.ecil
+; RUN: %not timeout 60 %edg-cir --emit=cir %t40.ecil 2>&1 | %FileCheck %s
+; RUN: cat %S/Inputs/header12_cxx_rtti.txt > %tp.txt
+; RUN: %python %S/gen_s1_stress.py plain 22 >> %tp.txt
+; RUN: %ecil-asm %tp.txt -o %tp.ecil
+; RUN: %not timeout 60 %edg-cir --emit=cir %tp.ecil 2>&1 | %FileCheck %s
+; CHECK: error [{{[0-9]+}}]: CLASS_BASES: the virtual function slots of the classes total {{[0-9]+}}, above the budget of

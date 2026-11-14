@@ -9,8 +9,18 @@
 ; RUN: %not grep -e "^Vtable for" %t.plain
 ; RUN: %ecil-dump --vtable-layouts %t.ecil | %FileCheck %s
 ; RUN: %ecil-dump --help | %FileCheck %s --check-prefix=HELP
+; SEC-D2-1 (M6.1c): the layouts are built from facts that only the validator
+; bounds (the vtable group budget), so an unchecked stream is refused: a
+; ladder of 2^30 subobjects from 62 classes must not be laid out.
+; RUN: cat %S/../cirgen/Inputs/header12_cxx_rtti.txt > %t.big.txt
+; RUN: %python %S/../cirgen/gen_s1_stress.py ladder 30 >> %t.big.txt
+; RUN: %ecil-asm %t.big.txt -o %t.big.ecil
+; RUN: %not %ecil-dump --vtable-layouts %t.big.ecil 2>&1 | %FileCheck %s --check-prefix=BIG
+; RUN: %not %ecil-dump --no-check --vtable-layouts %t.big.ecil 2>&1 | %FileCheck %s --check-prefix=NOCHECK
 
 ; HELP: --vtable-layouts
+; BIG: format error at byte {{[0-9]+}}: CLASS_BASES: the virtual function slots of the classes total
+; NOCHECK: vtable layouts need a checked stream
 
 ; CHECK-LABEL: Vtable for 'Y' (4 entries).
 ; CHECK-NEXT: 0 | offset_to_top (0)

@@ -2166,11 +2166,29 @@ noted why, if the charge would pass it.
 }  /* ecil_charge_expansion */
 
 
+uint64_t ecil_sat_add(uint64_t a, uint64_t b)
+/*
+Return a + b, or UINT64_MAX if that does not fit.
+*/
+{
+  return b > UINT64_MAX - a ? UINT64_MAX : a + b;
+}  /* ecil_sat_add */
+
+
+uint64_t ecil_sat_mul(uint64_t a, uint64_t b)
+/*
+Return a * b, or UINT64_MAX if that does not fit.
+*/
+{
+  return a != 0 && b > UINT64_MAX / a ? UINT64_MAX : a * b;
+}  /* ecil_sat_mul */
+
+
 a_boolean ecil_charge_slots(uint64_t n)
 /*
-Add n virtual function slots to the stream's slot charge, which has a budget of
-its own (the same formula as the constants').  Return FALSE, having noted why,
-if the charge would pass half of it.
+Add n base subobjects and virtual function slots to the stream's vtable group
+charge, which has a budget of its own (the same formula as the constants').
+Return FALSE, having noted why, if the charge would pass half of it.
 */
 {
   an_ecil_stream  *stream = &ecil_stream;
@@ -2181,8 +2199,9 @@ if the charge would pass half of it.
 
   if (n > limit || stream->slot_charge > limit - n) {
     ok = FALSE;
-    ecil_note_unsupported("the CIR back end does not support this many "
-                          "virtual function slots in one translation unit");
+    ecil_note_unsupported("a class hierarchy with too many base class "
+                          "subobjects and virtual function slots in the "
+                          "vtables of its classes");
   } else {
     stream->slot_charge += n;
   }  /* if */

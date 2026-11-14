@@ -1,8 +1,10 @@
 fe_only -DTEST_NUMBER=1 --c++17 --diag_error=cir_warning Test_name.c
+Error: CIR back end: the initializer of "a" uses an array constant with more elements than the CIR back end accepts in one translation unit, which the CIR back end does not support; the definition is dropped
+
 Error: CIR back end: the initializer of "b" uses an array constant with more elements than the CIR back end accepts in one translation unit, which the CIR back end does not support; the definition is dropped
 
 Error: CIR back end: the initializer of "c" uses an array constant with more elements than the CIR back end accepts in one translation unit, which the CIR back end does not support; the definition is dropped
 
 Error: CIR back end: the initializer of "d" uses an array constant with more elements than the CIR back end accepts in one translation unit, which the CIR back end does not support; the definition is dropped
 
-3 errors detected in the compilation of "Test_name.c".
+4 errors detected in the compilation of "Test_name.c".

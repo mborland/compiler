@@ -39,6 +39,14 @@ True with the id if op is a present (non-nil, non-zero) id.
   return operand_u64(op, value) && value != 0;
 }  /* operand_id */
 
+uint64_t saturating_add(uint64_t a, uint64_t b)
+/*
+a + b, or UINT64_MAX.
+*/
+{
+  return b > UINT64_MAX - a ? UINT64_MAX : a + b;
+}  /* saturating_add */
+
 const uint8_t all_class_stages = cs_mangle | cs_info | cs_bases | cs_vfuncs |
                                  cs_overrides;
 const uint8_t layout_stages = cs_mangle | cs_info | cs_bases;
@@ -56,6 +64,7 @@ against.
   a_class_facts *f = ids_.class_facts(cur_record_);
 
   f->complete = true;
+  f->subs_nv = 1;
   for (const a_class_field &field : f->fields) {
     const a_gid_entry *te = ids_.find_gid(field.type);
 
@@ -69,6 +78,8 @@ against.
       f->has_base_fields = true;
       if (b != nullptr && b->dynamic)
         f->dynamic = true;
+      if (b != nullptr)
+        f->subs_nv = saturating_add(f->subs_nv, b->subs_nv);
     }
   }
   /* clang's isEmpty: no data member, no vptr, no virtual base, and every
@@ -289,10 +300,10 @@ bool a_ref_checker::charge_slots(uint64_t slots, std::string &problem)
 The classes' vtable components are one per slot, and a derived class with a
 primary base has the slots of the base without a function entry of its own:
 a few dozen bytes of stream can make 65535 components.  The contract (spec
-13.1): CLASS_INFO charges the class's nslots, CLASS_BASES the nslots of each
-direct base except the primary one, against a counter of their own
-(slots_total_) with the budget slot_base + slot_per_byte * the stream
-offset.
+13.1): CLASS_INFO charges the class's nslots, CLASS_BASES of a dynamic
+class the base subobjects and the slots of the vtables of its group, against
+a counter of their own (slots_total_) with the budget slot_base +
+slot_per_byte * the stream offset.
 */
 {
   bool ok = true;
@@ -346,6 +357,7 @@ CLASS_BASES(t, [(field_idx, flags)...]).
     size_t base_fields = 0;
     uint64_t idx = 0;
     uint64_t flags = 0;
+    uint64_t group_slots = f->nslots;
 
     for (const a_class_field &field : f->fields) {
       if (field.flags & ECIL_FIELD_BASE)
@@ -370,15 +382,18 @@ CLASS_BASES(t, [(field_idx, flags)...]).
         const a_class_facts *b = ids_.class_facts(field.type);
 
         used[idx] = true;
-        /* The vtable group of the class has a vtable of its own for every
-           direct base but the primary one (whose vtable the class shares,
-           and whose slots its own nslots already count): the slots of those
-           bases count against the budget too. */
-        if (b != nullptr && !replaying &&
-            static_cast<int64_t>(idx) != f->primary_idx &&
-            !charge_slots(b->nslots, problem)) {
-          ok = false;
-          break;
+        /* The slots of the vtables of the non-virtual tree (spec 13.1,
+           "Vtable group budget"): the class's own, those of every
+           non-virtual base that is not the primary one, and the extras of
+           the primary base (its group without its own slots, which the
+           class's nslots already counts). */
+        if (b != nullptr && (field.flags & ECIL_FIELD_BASE)) {
+          if (static_cast<int64_t>(idx) == f->primary_idx)
+            group_slots = saturating_add(group_slots,
+                                         b->slots_nv - std::min(b->slots_nv,
+                                                                b->nslots));
+          else
+            group_slots = saturating_add(group_slots, b->slots_nv);
         }
         direct.push_back(field.type);
         entries.push_back({static_cast<uint32_t>(idx),
@@ -428,9 +443,28 @@ CLASS_BASES(t, [(field_idx, flags)...]).
       }
     }
     if (ok) {
+      f->slots_nv = group_slots;
       f->direct_bases = direct;
       f->base_entries = entries;
       f->stage |= cs_bases;
+    }
+    if (ok && !replaying && f->dynamic) {
+      /* The vtable group of the class: its non-virtual tree and each
+         virtual base once.  The class's own nslots were charged at
+         CLASS_INFO; this charges the base subobjects (one each) and the
+         slots of the vtables of the bases. */
+      uint64_t nodes = f->subs_nv;
+      uint64_t slots = f->slots_nv;
+
+      for (uint32_t v : f->vbases) {
+        const a_class_facts *vf = ids_.class_facts(v);
+
+        if (vf != nullptr) {
+          nodes = saturating_add(nodes, vf->subs_nv);
+          slots = saturating_add(slots, vf->slots_nv);
+        }
+      }
+      ok = charge_slots(saturating_add(nodes, slots - f->nslots), problem);
     }
   }
   return ok;

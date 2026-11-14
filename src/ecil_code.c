@@ -40,6 +40,7 @@ here (an_ecil_cast_kind) from the canonical ECIL types.
 
 /* Additional header files. */
 #include "ecil_write.h"
+#include "folding.h"
 #include "overload.h"
 #if BACK_END_TYPE == BACK_END_TYPE_CIR
 #include "lower_name.h"
@@ -1276,7 +1277,7 @@ as defined from then on.
 static a_boolean value_is_opaque_scalar(an_ecil_frame *frame,
                                         an_expr_node_ptr node)
 /*
-Return TRUE if the node's type is an opaque scalar (_Float16, _BitInt, ...):
+Return TRUE if the node's type is an opaque scalar (_BitInt, ...):
 ECIL has no operations on such values, so every value-level use of one is
 unsupported (spec 8.11).  Records with opaque members are copied whole and
 are not scalars.
@@ -1345,6 +1346,147 @@ Note an unsupported builtin function, naming it in the reason.
                  name != NULL ? name : "?");
   ecil_note_unsupported(reason);
 }  /* note_unsupported_builtin */
+
+
+static unsigned int float_constant_builtin(const char *name)
+/*
+Return 1 if name is a builtin that gives an infinity (__builtin_huge_val* and
+__builtin_inf*), 2 for a quiet NaN (__builtin_nan*) and 3 for a signaling NaN
+(__builtin_nans*), with a suffix of a floating type; else 0.  The front end
+folds the plain, f and l forms itself; the others are calls.
+*/
+{
+  static const char *const suffixes[] = { "", "f", "l", "q", "f16", "f32",
+                                          "f64", "f128", "f32x", "f64x",
+                                          "f16b" };
+  unsigned int  family = 0;
+  const char    *p = name;
+  size_t        i;
+
+  if (strncmp(p, "__builtin_", 10) == 0) {
+    p += 10;
+    if (strncmp(p, "huge_val", 8) == 0) {
+      family = 1;
+      p += 8;
+    } else if (strncmp(p, "inf", 3) == 0) {
+      family = 1;
+      p += 3;
+    } else if (strncmp(p, "nans", 4) == 0) {
+      family = 3;
+      p += 4;
+    } else if (strncmp(p, "nan", 3) == 0) {
+      family = 2;
+      p += 3;
+    }  /* if */
+    if (family != 0) {
+      a_boolean  found = FALSE;
+
+      for (i = 0; i < sizeof(suffixes) / sizeof(suffixes[0]); i++) {
+        if (strcmp(p, suffixes[i]) == 0) found = TRUE;
+      }  /* for */
+      if (!found) family = 0;
+    }  /* if */
+  }  /* if */
+  return family;
+}  /* float_constant_builtin */
+
+
+static a_boolean float_constant_builtin_args_ok(unsigned int    family,
+                                                an_expr_node_ptr args)
+/*
+Return TRUE if the arguments of a float_constant_builtin of that family are
+the ones that make it a constant: none for an infinity, and "" for a NaN
+(another string gives the NaN a payload).
+*/
+{
+  a_boolean       ok = TRUE;
+  a_constant_ptr  scon = NULL;
+
+  if (family == 1) {
+    ok = args == NULL;
+  } else {
+    ok = args != NULL && args->next == NULL &&
+         expr_is_pointer_to_string_literal(args, &scon) && scon != NULL &&
+         scon->kind == (a_constant_repr_kind)ck_string &&
+         scon->variant.string.length == 1 &&
+         scon->variant.string.value[0] == '\0';
+  }  /* if */
+  return ok;
+}  /* float_constant_builtin_args_ok */
+
+
+static a_boolean emit_float_constant_builtin(an_ecil_frame *frame,
+                                             a_type_ptr    type,
+                                             unsigned int  family)
+/*
+CONST_FLOAT of the infinity (family 1), quiet NaN (2) or signaling NaN (3) of
+the floating type, as the front end's own constants have it: positive, a NaN
+with a zero payload.  Return FALSE, having noted why, for a format ECIL has
+no float of.
+*/
+{
+  uint32_t          t = ecil_type_id(frame, type);
+  unsigned int      format = t != 0 ? ecil_gid_info(t)->float_format : 0xFFFF;
+  unsigned char     b[16];
+  unsigned int      nbytes = 0;
+  a_boolean         ok = TRUE;
+  uint64_t          bits = 0;
+
+  memset(b, 0, sizeof(b));
+  switch (format) {
+    case (unsigned int)eff_ieee_half:
+      bits = 0x7C00u | (family == 2 ? 0x0200u : family == 3 ? 0x0100u : 0u);
+      b[0] = (unsigned char)(bits & 0xFF);
+      b[1] = (unsigned char)(bits >> 8);
+      nbytes = 2;
+      break;
+    case (unsigned int)eff_bfloat16:
+      bits = 0x7F80u | (family == 2 ? 0x0040u : family == 3 ? 0x0020u : 0u);
+      b[0] = (unsigned char)(bits & 0xFF);
+      b[1] = (unsigned char)(bits >> 8);
+      nbytes = 2;
+      break;
+    case (unsigned int)eff_ieee_single:
+      bits = 0x7F800000u | (family == 2 ? 0x00400000u :
+                            family == 3 ? 0x00200000u : 0u);
+      break;
+    case (unsigned int)eff_ieee_double:
+      bits = 0x7FF0000000000000ull |
+             (family == 2 ? 0x0008000000000000ull :
+              family == 3 ? 0x0004000000000000ull : 0ull);
+      break;
+    case (unsigned int)eff_x87_80:
+      b[7] = (unsigned char)(0x80u | (family == 2 ? 0x40u :
+                                      family == 3 ? 0x20u : 0u));
+      b[8] = 0xFF;
+      b[9] = 0x7F;
+      nbytes = 10;
+      break;
+    case (unsigned int)eff_ieee_quad:
+      b[13] = (unsigned char)(family == 2 ? 0x80u : family == 3 ? 0x40u : 0u);
+      b[14] = 0xFF;
+      b[15] = 0x7F;
+      nbytes = 16;
+      break;
+    default:
+      ok = FALSE;
+      ecil_note_unsupported("a floating constant of this format");
+      break;
+  }  /* switch */
+  if (ok) {
+    ecil_rec_begin(frame, eop_const_float);
+    ecil_arg_uint(frame, t);
+    if (format == (unsigned int)eff_ieee_single) {
+      ecil_arg_f32_bits(frame, (uint32_t)bits);
+    } else if (format == (unsigned int)eff_ieee_double) {
+      ecil_arg_f64_bits(frame, bits);
+    } else {
+      ecil_arg_fbits(frame, b, nbytes);
+    }  /* if */
+    ecil_rec_end(frame);
+  }  /* if */
+  return ok;
+}  /* emit_float_constant_builtin */
 
 
 static a_boolean classify_routine(a_routine_ptr       rout,
@@ -3484,6 +3626,19 @@ as their first argument: its address (for x.f) is the object pointer.
          expression. */
       it->entry = callee->next;
       it->phase = 0;
+      done = TRUE;
+    } else if (direct != NULL && direct->source_corresp.name != NULL &&
+               float_constant_builtin(direct->source_corresp.name) != 0 &&
+               float_constant_builtin_args_ok(
+                       float_constant_builtin(direct->source_corresp.name),
+                       callee->next) &&
+               is_floating_type(node->type)) {
+      /* An infinity or a NaN without a payload: a constant. */
+      if (emit_float_constant_builtin(frame, node->type,
+                  float_constant_builtin(direct->source_corresp.name))) {
+        finish_value(frame, it->flags);
+      }  /* if */
+      code_stack_size--;
       done = TRUE;
     } else if (direct != NULL && direct->source_corresp.name != NULL &&
                strcmp(direct->source_corresp.name,

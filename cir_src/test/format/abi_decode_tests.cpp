@@ -17,6 +17,7 @@ streams.  LLVM-free.
 #include <string>
 #include <vector>
 
+#include "abi_demangle.h"
 #include "abi_facts.h"
 #include "ecil_abi_decode.h"
 #include "ecil_reader.h"
@@ -279,6 +280,101 @@ a [[no_unique_address]] member of a class with data does.
 
 }  /* anonymous namespace */
 
+void test_extended_float_names()
+/*
+F2 (M6.1c): a class whose virtual functions return and take the extended
+floating types: the result type is spelled from the stream's float format
+(the validator keeps it), the parameter from the Itanium mangling (DF16_,
+DF16b, DF128_, g, e, f), so the vtable facts name them the way clang does
+instead of "long double" for every size but 4 and 8 (and the mangled symbol
+for a mangling the demangler did not know).
+*/
+{
+  struct a_case {
+    const char *name;     /* The function. */
+    int         type;     /* The result type's G-id. */
+    const char *mangled;  /* The symbol. */
+    const char *expect;   /* The name in the facts. */
+  };
+  static const a_case cases[] = {
+    {"h", 20, "_ZN1E1hEDF16_", "_Float16 E::h(_Float16)"},
+    {"b", 21, "_ZN1E1bEDF16b", "__bf16 E::b(std::bfloat16_t)"},
+    {"q", 22, "_ZN1E1qEDF128_", "__float128 E::q(_Float128)"},
+    {"x", 23, "_ZN1E1xEe", "long double E::x(long double)"},
+    {"f", 24, "_ZN1E1fEf", "float E::f(float)"},
+    {"d", 25, "_ZN1E1dEd", "double E::d(double)"}
+  };
+  std::string text = std::string(header) +
+    "frame DECLS\n"
+    "  TY_VPTR 3\n"
+    "  STR 2 \"1E\"\n"
+    "  TY_FLOAT 20 0 2 2\n"
+    "  TY_FLOAT 21 1 2 2\n"
+    "  TY_FLOAT 22 5 16 16\n"
+    "  TY_FLOAT 23 4 16 16\n"
+    "  TY_FLOAT 24 2 4 4\n"
+    "  TY_FLOAT 25 3 8 8\n"
+    "  TY_RECORD_DECL 32 0 nil\n"
+    "  TY_RECORD_BODY 32 8 8 8 0 1\n"
+    "  REC_FIELD 3 0 nil nil nil 1\n"
+    "  CLASS_MANGLE 32 2\n"
+    "  CLASS_INFO 32 8 8 nil 6\n"
+    "  CLASS_BASES 32 []\n"
+    "  TY_PTR 33 32\n";
+  std::string entries;
+  int next_string = 10;
+  int next_g = 40;
+  int next_type = 50;
+
+  for (size_t k = 0; k < sizeof cases / sizeof *cases; ++k) {
+    text += "  STR " + std::to_string(next_string) + " \"" +
+            cases[k].mangled + "\"\n";
+    text += "  TY_FUNC " + std::to_string(next_type) + " " +
+            std::to_string(cases[k].type) + " 0 [33, " +
+            std::to_string(cases[k].type) + "]\n";
+    text += "  DECL_FUNC " + std::to_string(next_g) + " " +
+            std::to_string(next_type) + " 0 1 " +
+            std::to_string(next_string) + "\n";
+    entries += (k ? ", " : "") + std::to_string(next_g) + ", " +
+               std::to_string(k) + ", 0, " + std::to_string(k + 1);
+    ++next_string;
+    ++next_g;
+    ++next_type;
+  }
+  text += "  CLASS_VFUNCS 32 [" + entries + "]\n"
+          "  CLASS_OVERRIDES 32 []\n"
+          "frame END\n"
+          "  END 2 0\n";
+  edg_abi::a_class_db db;
+  std::string problem;
+  bool ok = decode(text, db, problem);
+
+  check(ok, "extended float names: " + problem);
+  if (ok) {
+    check(db.fns.size() == sizeof cases / sizeof *cases,
+          "extended float names: six functions");
+    for (size_t k = 0; k < db.fns.size() &&
+                       k < sizeof cases / sizeof *cases; ++k)
+      check(db.fns[k].name == cases[k].expect,
+            std::string("extended float names: ") + cases[k].name + ": '" +
+                db.fns[k].name + "', want '" + cases[k].expect + "'");
+  }
+  /* The demangler alone, with the codes a vtable test never reaches. */
+  check(edg_abi::demangle_function("_Z1fDF32_DF64_DF32xDF64x") ==
+            "f(_Float32, _Float64, _Float32x, _Float64x)",
+        "demangler: DF32_ DF64_ DF32x DF64x");
+  check(edg_abi::demangle_function("_Z1fDhg") == "f(half, __float128)",
+        "demangler: Dh and g");
+  check(edg_abi::demangle_function("_Z1fu6__bf16") == "f(__bf16)",
+        "demangler: the vendor type u6__bf16");
+  check(edg_abi::demangle_function("_Z1fDF16b") == "f(std::bfloat16_t)",
+        "demangler: DF16b");
+  check(edg_abi::demangle_function("_Z1fDF_").empty(),
+        "demangler: DF without a width is out of the subset");
+  check(edg_abi::demangle_function("_Z1fDF32b").empty(),
+        "demangler: DF32b is out of the subset");
+}  /* test_extended_float_names */
+
 int main()
 /*
 Run the tests; 0 when all pass.
@@ -287,6 +383,7 @@ Run the tests; 0 when all pass.
   test_plain_class_gets_info_late();
   test_plain_class_never_gets_info();
   test_no_unique_address_member_is_not_data();
+  test_extended_float_names();
   std::printf("abi_decode_tests: %s (%d failures)\n",
               failures == 0 ? "OK" : "FAILED", failures);
   return failures == 0 ? 0 : 1;

@@ -1,0 +1,3 @@
+./a.out
+bfloat16 1
+stdfloat: ok

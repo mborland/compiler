@@ -456,14 +456,47 @@ G-id's), if any.
 }  /* add_drop_reason */
 
 
+uint64_t ecil_null_leaves(uint32_t type)
+/*
+The leaves of the null constant of a type (the library's null_leaves): 1 for a
+type without pointers to data members, else the leaves of its innermost
+element (the sum over the members of a record, the first one of a union)
+times the size of each array level from the inside out, each level at least
+1 (a size-0 level still has a leaf).
+*/
+{
+  uint64_t  counts[ECIL_TYPE_CHAIN_MAX + 1];
+  size_t    levels = 0;
+  uint64_t  leaves = 1;
+  uint32_t  g = type;
+
+  while (g != 0 && ecil_gid_info(g)->kind == egk_array &&
+         levels <= ECIL_TYPE_CHAIN_MAX) {
+    counts[levels++] = ecil_gid_info(g)->count;
+    g = ecil_gid_info(g)->ref;
+  }  /* while */
+  if (g == 0 || (ecil_gid_info(g)->flags & ECIL_GF_HAS_DMP) == 0) {
+    levels = 0;
+  } else if (ecil_gid_info(g)->kind == egk_record &&
+             ecil_gid_info(g)->null_leaves != 0) {
+    leaves = ecil_gid_info(g)->null_leaves;
+  }  /* if */
+  while (levels > 0) {
+    leaves = ecil_sat_mul(counts[--levels], leaves);
+    if (leaves == 0) leaves = 1;
+  }  /* while */
+  return leaves;
+}  /* ecil_null_leaves */
+
+
 void ecil_charge_dmp_array_levels(uint32_t type)
 /*
-The library builds the null of a defined variable of an array type of data
-member pointers (or of records that have them) element by element, charging
-each array level's count to the constant budget (the null of a type is built
-once; charging every definition over-counts).  Charge the levels of this
-type, if its innermost element has a data member pointer now (an array type
-sent while its element record was incomplete did not get the fact).
+The library builds the null of a defined array of data member pointers (or
+of records that have them) element by element, charging each level's leaves
+(its count times those of its element) to the constant budget, once per type.
+Charge the levels of this type if its innermost element has such a pointer;
+a level is marked charged only if the charge fit, so every definition of an
+over-budget type is noted.
 */
 {
   uint32_t  elem = type;
@@ -477,8 +510,11 @@ sent while its element record was incomplete did not get the fact).
       an_ecil_gid_info  *level = ecil_gid_info(elem);
 
       if ((level->flags & ECIL_GF_DMP_CHARGED) == 0) {
+        uint64_t  charge = ecil_sat_mul(level->count,
+                                        ecil_null_leaves(level->ref));
+
+        if (!ecil_charge_expansion(charge != 0 ? charge : 1)) break;
         level->flags |= ECIL_GF_DMP_CHARGED;
-        if (!ecil_charge_expansion(level->count)) break;
       }  /* if */
     }  /* for */
   }  /* if */
@@ -794,8 +830,8 @@ kind of type when it is a vector or complex type.
   unsigned int  flags = gid != 0 ? ecil_gid_info(gid)->flags : 0u;
 
   if (flags & ECIL_GF_SLOTS_OVER) {
-    ecil_note_unsupported("a class in a translation unit with this many "
-                          "virtual function slots");
+    ecil_note_unsupported("a class in a translation unit with too many base "
+                          "class subobjects and virtual function slots");
   } else if (flags & ECIL_GF_VECTOR) {
     ecil_note_unsupported("a vector type (vector types are not supported)");
   } else if (flags & ECIL_GF_COMPLEX) {
@@ -1068,7 +1104,7 @@ spec 12.7).
       info->aux = cls;
       info->size = (uint64_t)t->size;
       info->align = (uint32_t)(t->alignment == 0 ? 1 : t->alignment);
-      if (!is_method) info->flags |= ECIL_GF_HAS_DMP;
+      info->flags |= is_method ? ECIL_GF_HAS_MPTR : ECIL_GF_HAS_DMP;
       ecil_word_register(key, 3, gid);
       saved = ecil_frame_enter_decl(frame);
       ecil_rec_begin(frame, is_method ? eop_ty_method : eop_ty_data_member);
@@ -1116,7 +1152,8 @@ is sent with a nil count.
   } else if (gid == 0 &&
              (ecil_gid_info(elem)->flags & ECIL_GF_HAS_DMP) != 0 &&
              (flags & ECIL_ARRAY_INCOMPLETE) == 0 &&
-             !ecil_charge_expansion(count)) {
+             !ecil_charge_expansion(ecil_sat_mul(count,
+                                                 ecil_null_leaves(elem)))) {
     /* The library builds the null of an array of data member pointers
        element by element, even for a declaration (noted). */
   } else if (gid == 0) {
@@ -1136,7 +1173,7 @@ is sent with a nil count.
       if (info->flags != 0) {
         info->flags = ECIL_GF_ABI_OPAQUE | (info->flags & ECIL_GF_FAILED);
       }  /* if */
-      info->flags |= einfo->flags & ECIL_GF_HAS_DMP;
+      info->flags |= einfo->flags & (ECIL_GF_HAS_DMP | ECIL_GF_HAS_MPTR);
       if ((einfo->flags & ECIL_GF_HAS_DMP) != 0 &&
           (flags & ECIL_ARRAY_INCOMPLETE) == 0) {
         info->flags |= ECIL_GF_DMP_CHARGED;     /* Charged just above. */
@@ -1609,6 +1646,51 @@ CLASS_MANGLE(t, sid) (introduction or re-issue).
 }  /* emit_class_mangle */
 
 
+static a_boolean charge_vtable_group(a_type_ptr t, uint64_t nslots,
+                                     uint64_t *group_slots)
+/*
+Charge the vtable group of the dynamic class t, whose own slots are nslots,
+as the library does (spec 13.1, "Vtable group budget"): its base subobjects
+(itself, its non-virtual bases once per path, its virtual bases once) and the
+slots of the vtables of its non-virtual tree and of each virtual base.  The
+primary base shares the class's own vtable.  Return FALSE, having noted why,
+if that passes half of the budget.  *group_slots is the slots of the tree.
+*/
+{
+  a_class_type_supplement_ptr  ctsp = class_type_supp(t);
+  an_ecil_gid_info             *info = ecil_gid_info(ecil_gid_of(t));
+  a_base_class_ptr             base;
+  uint64_t                     slots = nslots;
+  uint64_t                     nodes = info->subs;
+  uint64_t                     group;
+
+  for (base = record_direct_bases(t); base != NULL; base = base->next_direct) {
+    uint32_t  bg = known_type_id(base->type);
+
+    if (!base->is_virtual && bg != 0) {
+      an_ecil_gid_info  *binfo = ecil_gid_info(bg);
+      uint64_t          bslots = binfo->group_slots;
+
+      if (base == ctsp->primary_base_class) {
+        bslots -= (binfo->nslots < bslots ? binfo->nslots : bslots);
+      }  /* if */
+      slots = ecil_sat_add(slots, bslots);
+    }  /* if */
+  }  /* for */
+  group = slots;
+  for (base = ctsp->base_classes; base != NULL; base = base->next) {
+    uint32_t  vg = known_type_id(base->type);
+
+    if (base->is_virtual && vg != 0) {
+      nodes = ecil_sat_add(nodes, ecil_gid_info(vg)->subs);
+      group = ecil_sat_add(group, ecil_gid_info(vg)->group_slots);
+    }  /* if */
+  }  /* for */
+  *group_slots = slots;
+  return ecil_charge_slots(ecil_sat_add(nodes, group));
+}  /* charge_vtable_group */
+
+
 static void send_layout_facts(an_ecil_frame *frame, a_type_ptr t,
                               uint32_t gid)
 /*
@@ -1628,6 +1710,7 @@ its body; a plain base's are only sent when something needs them.
   a_boolean                    has_primary = ctsp->primary_base_class != NULL;
   uint64_t                     primary_idx = 0;
   uint64_t                     nslots = 0;
+  uint64_t                     group_slots = 0;
   an_ecil_buffer               *saved;
 
   if ((info->flags & ECIL_GF_LAYOUT_FACTS) == 0) {
@@ -1691,18 +1774,8 @@ its body; a plain base's are only sent when something needs them.
                                        VIRTUAL_FUNCTION_NUMBER_NONE) {
       nslots = (uint64_t)ctsp->highest_virtual_function_number + 1u;
     }  /* if */
-    if (ok) {
-      /* The slots of the class, and of each direct base but the primary
-         one (its vtable group repeats the secondary vtables). */
-      uint64_t  charge = nslots;
-
-      for (base = record_direct_bases(t); base != NULL;
-           base = base->next_direct) {
-        if (base != ctsp->primary_base_class) {
-          charge += ecil_gid_info(known_type_id(base->type))->nslots;
-        }  /* if */
-      }  /* for */
-      ok = ecil_charge_slots(charge);
+    if (ok && (info->flags & ECIL_GF_DYNAMIC) != 0) {
+      ok = charge_vtable_group(t, nslots, &group_slots);
       if (!ok) info->flags |= ECIL_GF_SLOTS_OVER;
     }  /* if */
     if (ok) {
@@ -1730,6 +1803,7 @@ its body; a plain base's are only sent when something needs them.
       info->decl_name = sid;
       info->nvsize = (uint32_t)ctsp->size_without_virtual_base_classes;
       info->nslots = (uint32_t)nslots;
+      info->group_slots = group_slots;
     }  /* if */
     free(bases);
   }  /* if */
@@ -1791,6 +1865,81 @@ that base.
   }  /* for */
   return primary;
 }  /* vbase_is_primary_of_a_base */
+
+
+static uint64_t record_padding_leaves(uint64_t fields)
+/*
+An upper bound on the padding members that the library puts in the record of
+a class with the given number of REC_FIELD records (BASE and VIRTUAL_BASE
+included): at most one before each field and one at the end.  Its null
+constant has a leaf for each.
+*/
+{
+  return ecil_sat_add(fields, 1);
+}  /* record_padding_leaves */
+
+
+static void set_record_facts(a_type_ptr t, uint32_t gid)
+/*
+Set the facts that the budgets use of the record t whose body was sent: its
+base subobjects (the library's subs) and the leaves of its null constant,
+which the library builds for the complete object: one leaf for every member
+of the record (a vptr of its own, each base, each data member) and the
+leaves of the null constant of each virtual base, once.
+*/
+{
+  an_ecil_gid_info  *info = ecil_gid_info(gid);
+  a_field_ptr       field;
+  a_base_class_ptr  base;
+  uint64_t          subs = 1;
+  uint64_t          leaves = 0;
+  a_boolean         cpp = !C_mode() && is_immediate_class_type(t) &&
+                          class_type_supp(t) != NULL;
+  a_boolean         dmp = (info->flags & ECIL_GF_HAS_DMP) != 0;
+
+  if (cpp) {
+    for (base = record_direct_bases(t); base != NULL;
+         base = base->next_direct) {
+      if (!base->is_virtual) {
+        uint32_t  bg = known_type_id(base->type);
+        uint64_t  bsubs = bg != 0 ? ecil_gid_info(bg)->subs : 0;
+
+        subs = ecil_sat_add(subs, bsubs != 0 ? bsubs : 1);
+        if (dmp) {
+          leaves = ecil_sat_add(leaves, bg != 0 ? ecil_null_leaves(bg) : 1);
+        }  /* if */
+      }  /* if */
+    }  /* for */
+    if (dmp) {
+      for (base = class_type_supp(t)->base_classes; base != NULL;
+           base = base->next) {
+        if (base->is_virtual) {
+          uint32_t  vg = known_type_id(base->type);
+
+          leaves = ecil_sat_add(leaves, vg != 0 ? ecil_null_leaves(vg) : 1);
+        }  /* if */
+      }  /* for */
+      if (ecil_class_has_own_vptr(t)) {
+        leaves = ecil_sat_add(leaves, 1);
+      }  /* if */
+    }  /* if */
+  }  /* if */
+  if (dmp) {
+    for (field = t->variant.class_struct_union.field_list; field != NULL;
+         field = field->next) {
+      uint32_t  fg = known_type_id(field->type);
+
+      if (field->is_bit_field && field->bit_size == 0) {
+        continue;                 /* Owns no bytes (the library skips it). */
+      }  /* if */
+      leaves = ecil_sat_add(leaves, fg != 0 ? ecil_null_leaves(fg) : 1);
+      if (t->kind == tk_union) break;
+    }  /* for */
+    leaves = ecil_sat_add(leaves, record_padding_leaves(info->count));
+  }  /* if */
+  info->subs = subs;
+  info->null_leaves = leaves != 0 ? leaves : 1;
+}  /* set_record_facts */
 
 
 static void emit_record_fields(an_ecil_frame *frame, a_type_ptr t,
@@ -1914,7 +2063,8 @@ members' indexes count the bases.
     }  /* if */
     if (bg != 0) {
       ecil_gid_info(gid)->flags |= ecil_gid_info(bg)->flags &
-                                   (ECIL_GF_HAS_DMP | ECIL_GF_HAS_VOLATILE);
+                                   (ECIL_GF_HAS_DMP | ECIL_GF_HAS_MPTR |
+                                    ECIL_GF_HAS_VOLATILE);
     }  /* if */
     if (base->is_optimized_empty_base) flags |= ECIL_FIELD_EMPTY_FOR_ABI;
     ecil_rec_begin(frame, eop_rec_field);
@@ -1949,7 +2099,7 @@ members' indexes count the bases.
       if (finfo->flags & (ECIL_GF_OPAQUE | ECIL_GF_ABI_OPAQUE)) {
         info->flags |= ECIL_GF_ABI_OPAQUE;
       }  /* if */
-      info->flags |= finfo->flags & ECIL_GF_HAS_DMP;
+      info->flags |= finfo->flags & (ECIL_GF_HAS_DMP | ECIL_GF_HAS_MPTR);
       if (ecil_type_has_volatile(field->type, FALSE)) {
         info->flags |= ECIL_GF_HAS_VOLATILE;
       }  /* if */
@@ -2007,7 +2157,7 @@ members' indexes count the bases.
         }  /* if */
         if (bg != 0) {
           ecil_gid_info(gid)->flags |= ecil_gid_info(bg)->flags &
-                                       (ECIL_GF_HAS_DMP |
+                                       (ECIL_GF_HAS_DMP | ECIL_GF_HAS_MPTR |
                                         ECIL_GF_HAS_VOLATILE);
         }  /* if */
         if (is_empty_class_type(base->type) ||
@@ -2027,6 +2177,7 @@ members' indexes count the bases.
     }  /* for */
   }  /* if */
   ecil_frame_leave_decl(frame, saved);
+  set_record_facts(t, gid);
   ecil_gid_info(gid)->flags |= ECIL_GF_COMPLETE;
   if (ecil_gid_info(gid)->flags & ECIL_GF_DYNAMIC) {
     /* The layout facts of a dynamic class follow its body directly (the

@@ -67,7 +67,7 @@ state, decisions and process are in `project.md`.
   `cir_src/scripts/box.sh sync`; `EDG_CIR_JOBS=16 cir_src/scripts/box.sh run fz-build bash cir_src/scripts/box_fuzz.sh build`;
   `... run fz-seeds bash cir_src/scripts/box_fuzz.sh seeds` (needs the corpus streams and `build/cir` after a lit run);
   F-format `EDG_CIR_DOCKER_ARGS="--network none" EDG_CIR_JOBS=16 TIMEOUT_MS=2000 cir_src/scripts/box.sh run fz-fmt bash
-  cir_src/scripts/box_fuzz.sh format 16 900` (`box_fuzz.sh` reads `TIMEOUT_MS`, the per-input limit in ms, default 20000; the counted M6.1b run used 2000) (JOBS x SECONDS / 3600 core-hours); also `box_fuzz.sh format 8 300
+  cir_src/scripts/box_fuzz.sh format 16 900` (`box_fuzz.sh` reads `TIMEOUT_MS`, the per-input limit in ms, default 20000; the counted M6.1b run used 2000, M6.1c 20000 because a stream at the vtable-group bound costs about 3.5 s; inputs over 10 s are saved as `slow-*` and are not findings) (JOBS x SECONDS / 3600 core-hours); also `box_fuzz.sh format 8 300
   fuzz_asm_driver`, `box_fuzz.sh libfuzzer 300`, F-full `box_fuzz.sh full 12 600` (`edg-cir` under ASan with
   `EDG_CIR_NO_GUARD`; needs `build/cir-asan`). A finding is a file in `.tmp/fuzz/out` (`crash-`, `hang-`, `slow-` or a
   libFuzzer artifact): make it a `bad_*.txt` fixture or a unit test, fix, rerun. F-format cannot see the emitter's
@@ -105,16 +105,16 @@ state, decisions and process are in `project.md`.
   `lower_name.c` and `macro.c` entries with the move to `identity-m51b`).
 - Baselines (clang4, `~/edg-cir-config`; the tool defaults since M6.R, taken 2026-11-08 from the M6.R gate evidence
   `m6r-int/.tmp/checkpoint-20261107-222821` on the rebased tree; each has `<name>.images.txt` except the raw data):
-  `m61b-base-asm` (`--asm-baseline`) and `m61b-base-cpp-asm` (copies of the M6.1b gate's asm evidence
-  `m6r-int/.tmp/gate-{asm,cpp-asm}/checkpoint-20261112-161507`, 2026-11-12, with `--record-images`; against the M6.1a
-  gate's `m61a-base-*`, kept for reference, they differ only by W1's `pr52769`, the five W3 translations and P-7's
-  `decomp58`),
+  `m61c-base-asm` (`--asm-baseline`) and `m61c-base-cpp-asm` (copies of the M6.1c gate's asm evidence
+  `m6r-int/.tmp/gate-{asm,cpp-asm}/checkpoint-20261113-141426`, 2026-11-13, with `--record-images`; against
+  `m61b-base-*` they differ only by the newly translated floating tests and the signaling-NaN constant bytes),
   `m6r-base-status` (`c_*`, `cpp_*`; `--status-baseline`,
-  `--opt-baseline-status`), `m6r-base-perf.json` (`--perf-baseline`, regression), `m5a-base-perf.json`
+  `--opt-baseline-status`), `m61c-base-perf.json` (`--perf-baseline`, regression; cut from the M6.1c gate, +4 to +12% library instructions over `m6r-base-perf.json` accepted by the user, decision 62; never skip the perf step), `m5a-base-perf.json`
   (`--perf-targets-baseline`, S1 targets, built from the M5a code); raw data `m6r-base-rss.txt`,
-  `m6r-base-chunk-rss.json`, `m6r-base-attr-diff/`; `identity-m61b` (`--identity-baseline`; M6.1b re-cut it from
-  `git archive b1c6c60d7c`, the P-7 cherry-pick, because `il.h` changed; `mk-identity-m61b.sh`; the allow-list
-  empty); `day-base/baseline-64` (`edg_x86_64`, `_cp`; the `day` step) and
+  `m6r-base-chunk-rss.json`, `m6r-base-attr-diff/`; `identity-m61c` (`--identity-baseline`; M6.1c cut it from a
+  clean `git archive b822310afb`, the GH #536 cherry-pick, which changed `decls.h`; `identity-m61b` from
+  `b1c6c60d7c` is superseded; the step compares each front-end TU's `-E -P` output and `--dump_configuration`; the
+  allow-list empty); `day-base/baseline-64` (`edg_x86_64`, `_cp`; the `day` step) and
   `day-base/baseline-32` (`edg_x86_32`, `_32_cp`; the `day32` step, posture `tests/.edgy/postures/day32.json`, by
   hand `edg-docker-test --posture @tests/.edgy/postures/day32.json`), re-taken at the final M6.R tree. The default
   tree is `m6r-int`.

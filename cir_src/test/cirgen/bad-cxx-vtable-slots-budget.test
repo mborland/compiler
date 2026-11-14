@@ -3,9 +3,11 @@
 ; virtual functions and 500 derived classes of a few dozen bytes each ask for 33
 ; million vtable components (the class facts, the layouts and the vtables:
 ; 3 GB of memory at 2.7 MB of stream before the fix).  The validator charges
-; the slots of every class, and of its direct bases, against the stream's
-; budget (ECIL_EXPAND_BASE + ECIL_EXPAND_PER_BYTE per byte read); the emitter
-; charges the vtable components it builds against the same budget.
+; the slots of every class and, at CLASS_BASES, the base subobjects and the
+; slots of the vtables of its group (the primary base's vtable is the class's
+; own: only its extras count) against the stream's budget (ECIL_EXPAND_BASE
+; + ECIL_EXPAND_PER_BYTE per byte read); the emitter has a counter of its own
+; for the vtable components it builds, bounded by eight times that budget.
 ; RUN: cat %S/Inputs/header12_cxx_rtti.txt > %t.txt
 ; RUN: %python %S/gen_s1_stress.py slots 500 65535 >> %t.txt
 ; RUN: %ecil-asm %t.txt -o %t.ecil

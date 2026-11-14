@@ -1,9 +1,8 @@
-//type:fn
-//options:--c++23 -lstdc++exp --diag_suppress=cir_warning:--c++23 -O2 -lstdc++exp --diag_suppress=cir_warning
+//type:rp
+//options:--c++23 -L/usr/lib/gcc/x86_64-redhat-linux/15 --c_to_obj_lib=stdc++exp --diag_suppress=cir_warning:--c++23 -O2 -L/usr/lib/gcc/x86_64-redhat-linux/15 --c_to_obj_lib=stdc++exp --diag_suppress=cir_warning
 //use_system_includes: true
 //require:BACK_END_TYPE 3
 // <stacktrace>: stacktrace::current and its entries (C++23; libstdc++exp).
-// Negative test: the CIR back end diagnoses this and drops the definition; it must fail at -O0 and -O2.
 #include <stacktrace>
 extern "C" int printf(const char *, ...);
 static int fails;

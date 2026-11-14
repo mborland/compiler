@@ -73,7 +73,7 @@
       }
      ],
      "refs": [
-      "src/ecil_code.c:4524"
+      "src/ecil_code.c:4829 (do_operation)"
      ]
     },
     {
@@ -131,8 +131,8 @@
       }
      ],
      "refs": [
-      "src/ecil_write.h:76",
-      "src/ecil_const.c:1653"
+      "src/ecil_write.h (ecil_var_is_thread_local)",
+      "src/ecil_const.c (begin_variable_definition)"
      ]
     },
     {
@@ -141,12 +141,19 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "ignored",
-     "since": null,
-     "planned": "M6.4a",
-     "note": "Every instance of a __thread variable template gets static storage duration instead of thread storage duration: all threads share one object, with no diagnostic (the thread_local spelling, a __thread static data member of a class template and a block-scope static __thread are correct). It is a front-end defect (templates.c instantiate_template_variable never copies the keyword) that the reference cpfe shares; the user fixes it on main and it arrives by cherry-pick. Registered as SEC-D1-2 (security.md section 5; cir_src/doc/reports/SEC-D1-2-thread-variable-template.md).",
-     "tests": [],
-     "refs": []
+     "status": "yes",
+     "since": "M6.1c",
+     "planned": null,
+     "note": "Every instance of a __thread variable template has thread storage duration, as an instance of a thread_local variable template does: two threads see separate objects, each initialized from the template (an explicit specialization that is not __thread stays shared). It was a front-end defect (templates.c instantiate_template_variable never copied the keyword; SEC-D1-2), fixed on main by GH #536 and taken here by cherry-pick (archive/reports/SEC-D1-2-thread-variable-template.md).",
+     "tests": [
+      {
+       "path": "tests/tests/cir/features/gnu/gnu-thread-variable-template.sft.cpp",
+       "kind": "e2e-run"
+      }
+     ],
+     "refs": [
+      "doc/archive/reports/SEC-D1-2-thread-variable-template.md"
+     ]
     },
     {
      "id": "gnu_lang.pragma_pack",
@@ -191,7 +198,7 @@
       }
      ],
      "refs": [
-      "src/ecil_type.c:2900"
+      "src/ecil_type.c (routine_symbol_text)"
      ]
     },
     {
@@ -219,7 +226,7 @@
       }
      ],
      "refs": [
-      "src/ecil_const.c:204"
+      "src/ecil_const.c (stream_next)"
      ]
     },
     {
@@ -243,8 +250,8 @@
       }
      ],
      "refs": [
-      "src/ecil_code.c:7264",
-      "src/ecil_code.c:10229"
+      "src/ecil_code.c:7329 (do_expr)",
+      "src/ecil_code.c:10549 (do_stmt)"
      ]
     },
     {
@@ -268,7 +275,7 @@
       }
      ],
      "refs": [
-      "src/ecil_code.c:10226"
+      "src/ecil_code.c:10549 (do_stmt)"
      ]
     },
     {
@@ -296,7 +303,7 @@
       }
      ],
      "refs": [
-      "src/ecil_code.c:10223"
+      "src/ecil_code.c:10549 (do_stmt)"
      ]
     },
     {
@@ -320,7 +327,7 @@
       }
      ],
      "refs": [
-      "src/ecil_type.c:681"
+      "src/ecil_type.c:815 (ecil_note_unsupported_type)"
      ]
     },
     {
@@ -335,7 +342,7 @@
      "note": "Accepted and dropped: they are hints only, and the generated code is the same as without them. Covers C and C++. M6.4a decides between honoring them (clang lowers them to llvm.loop metadata) and documenting them as ignored by design; either way the row must stop being silent.",
      "tests": [],
      "refs": [
-      "src/il_def.h:6726"
+      "src/il_def.h (pk_gcc_next_statement)"
      ]
     }
    ]
@@ -581,7 +588,7 @@
       }
      ],
      "refs": [
-      "src/ecil_type.c:333"
+      "src/ecil_type.c (ecil_linkage_for)"
      ]
     },
     {
@@ -727,7 +734,7 @@
       }
      ],
      "refs": [
-      "src/ecil_type.c:2426"
+      "src/ecil_type.c (ecil_class_is_nontrivial_abi)"
      ]
     },
     {
@@ -764,7 +771,7 @@
       }
      ],
      "refs": [
-      "src/ecil_type.c:3044"
+      "src/ecil_type.c:3290 (check_routine_attributes)"
      ]
     },
     {
@@ -788,7 +795,7 @@
       }
      ],
      "refs": [
-      "src/ecil_type.c:3069"
+      "src/ecil_type.c:3313 (ecil_check_variable_attributes)"
      ]
     },
     {
@@ -816,8 +823,8 @@
       }
      ],
      "refs": [
-      "src/ecil_type.c:3046",
-      "src/ecil_type.c:3066"
+      "src/ecil_type.c:3290 (check_routine_attributes)",
+      "src/ecil_type.c:3313 (ecil_check_variable_attributes)"
      ]
     },
     {
@@ -841,7 +848,7 @@
       }
      ],
      "refs": [
-      "src/ecil_type.c:3064"
+      "src/ecil_type.c:3313 (ecil_check_variable_attributes)"
      ]
     },
     {
@@ -861,7 +868,7 @@
       }
      ],
      "refs": [
-      "src/ecil_type.c:3048"
+      "src/ecil_type.c:3290 (check_routine_attributes)"
      ]
     }
    ]

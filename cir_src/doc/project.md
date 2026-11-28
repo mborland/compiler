@@ -12,12 +12,13 @@ Tags: `H1`–`H4` cite the archived handoffs (`archive/handoff.md` …
 
 ## 0. State
 
-**Branch** `cir`, local only, never pushed. On 2026-11-12 it is checked
-out in the git worktree
-`/Users/mattborland/Documents/compiler/.tmp/agent-fix252`; the main
-checkout holds other branches (`fix/525` on 2026-11-12), and `main` is 23
-commits past the rebase point `cc408045d4`. That worktree is also used for other branches (it was
-switched away and back during the planning session, which discarded
+**Branch** `cir`. Sessions never push it; the user's fork has `origin/cir`
+at `20c0f60e98` (2026-11-12). On 2026-11-27 it is checked out in the git
+worktree `/Users/mattborland/Documents/compiler/.tmp/agent-fix252`; the
+main checkout holds other branches (`219` on 2026-11-27). `main` is 68
+commits past the rebase point `cc408045d4` (`edgcpp/main` 72) and has
+neither GH #525 nor GH #536. That worktree is also used for other
+branches (on 2026-11-12 it was switched away and back, which discarded
 uncommitted edits): run `git worktree list` first, and do not leave work
 uncommitted or unstaged longer than needed.
 
@@ -34,8 +35,9 @@ uncommitted or unstaged longer than needed.
 | M6.1a | `40c1a4a04a` | The clang4 sandbox for the auditor and its guard; SEC-1 on Mythos and the findings register; the feature probes, negative tests and the libstdc++ header sweep (0 `unverified`); the `support-sweep` gate step; diagnoses for `__builtin_alloca_with_align` above 16 bytes, the array-of-class copy and `--set_flag=coroutines`; fixes for `__thread` TLS, designated bases, the parameter-63 nonnull and `C_STRING` element widths |
 | (M6.1b plan), (P-7) | `8682542199` `b1c6c60d7c` `20c0f60e98` | The M6.1b plan and doc tidy; the cherry-pick of GH #525 (P-7, the user's fix on `fix/525`); its probe and docs |
 | M6.1b | `82c454e70b` | SEC-1 triaged and the Mythos delta review `delta-m61a` (SEC-D1-1 to -4); the ECIL validator hardened inside 1.3 (expansion and slot budgets, layout and type rules, linear bracket walks, `max_depth`; `ecil_format.md` §13.1) with matching writer diagnoses; P-1 loud, P-4 and P-5 fixed (volatile initialization, array-of-class copies), P-8 (weak structors) and W4 (extern-template members) fixed; hooks gated, `-z nodelete`; lit in the gate; the UBSan preset; the fuzz harness (4 clean F-format core-hours); the pin inventory |
-| (M6.1c plan) | (the commit that adds this row) | The M6.1c plan (`plans/`), written on 2026-11-13; the handoff tidy (the finished §6 rows shortened, the M6.1b plan and scratch deleted) |
-| (GH #536), M6.1c | `b822310afb` (the commit that adds this row) | The user's fix for SEC-D1-2, cherry-picked. `_Float16`, `bfloat16` and `_Float128` constants and the suffixed `inf`/`nan`/`huge_val` builtins encoded; the `FBITS` rule; the ABI against g++ and clang (12 mixed-TU cases); 71 of 120 libstdc++ headers `yes`; the Mythos delta review `delta-m61b` and its fixes (SEC-D2-1 to -6: the constant-leaves and vtable-group budgets with writer mirrors); P-14 fixed; front-end defects P-9 to P-13 reported; the depth theme split off to M6.1d |
+| (M6.1c plan) | `494414dfd5` | The M6.1c plan, written on 2026-11-13; the handoff tidy (the finished §6 rows shortened, the M6.1b plan and scratch deleted) |
+| (GH #536), M6.1c | `b822310afb` `27fd29d4c6` | The user's fix for SEC-D1-2, cherry-picked. `_Float16`, `bfloat16` and `_Float128` constants and the suffixed `inf`/`nan`/`huge_val` builtins encoded; the `FBITS` rule; the ABI against g++ and clang (12 mixed-TU cases); 71 of 120 libstdc++ headers `yes`; the Mythos delta review `delta-m61b` and its fixes (SEC-D2-1 to -6: the constant-leaves and vtable-group budgets with writer mirrors); P-14 fixed; front-end defects P-9 to P-13 reported; the depth theme split off to M6.1d |
+| (M6.1d plan) | (the commit that adds this row) | The M6.1d plan (`plans/`), written on 2026-11-27, with the answers of decision 63; the handoff tidy (the M6.1c plan, scratch and review snapshots deleted) |
 
 M6.R rebased every commit above onto `main` and ended each subject with
 ` []` (main's commit policy; user, 2026-11-07), so their hashes changed.
@@ -66,9 +68,8 @@ findings; F-full 1 core-hour, no sanitizer report. Library instructions
 
 **Now:** M6.1c is done (2026-11-13; the table above, §9, and the register
 in `security.md` §5). Next is **M6.1d**, the nesting depth (SEC-1-5) and
-P-15, planned from §6 and from Theme D of
-`plans/M6.1c-extended-floats-nesting-depth.md` (keep that plan until
-M6.1d is planned).
+P-15: run it from `plans/M6.1d-nesting-depth-constant-arrays.md` (planned
+on 2026-11-27; decision 63).
 
 ## 1. Map
 
@@ -89,14 +90,14 @@ M6.1d is planned).
 | Session plans (one per sub-milestone, from M6.1b) | `plans/` |
 | Defect reports written for `main` | `reports/` (once upstreamed: `archive/reports/`) |
 
-The scratch notes of M5.1 and of M6.0 to M6.1b (`.tmp/m51/`, `.tmp/m6/s0`
-to `s3`) and the plans of those sessions were deleted when the next
-session was planned (decision 59; M6.1b's on 2026-11-13). What M6.1c
-needs from them is in `.tmp/m6/s4/inputs/` (the SEC-1 report, the probe
-reproducers, M6.1b's depth measurements). A citation of them anywhere in
-the tree or in the archive
-is historical; what later sessions need is in this file, the cookbook or
-the current plan.
+The scratch notes of M5.1 and of M6.0 to M6.1c (`.tmp/m51/`, `.tmp/m6/s0`
+to `s4`) and the plans of those sessions were deleted when the next
+session was planned (decision 59; M6.1c's on 2026-11-27). What M6.1d
+needs from them is in `.tmp/m6/s5/inputs/` (the SEC-1 and `delta-m61b`
+reports, the probe reproducers, the depth profile and the curve runner,
+the P-15 and perf measurements; the plan lists them). A citation of them
+anywhere in the tree or in the archive is historical; what later sessions
+need is in this file, the cookbook or the current plan.
 
 ## 2. Decisions
 
@@ -397,6 +398,26 @@ decision.
       reduction is an M6.1d item. M6.1b alone was 2.4x to 9x slower on
       those units (its gate skipped perf); M6.1c removed that.
 
+63. The answers of the M6.1d planning session (user, 2026-11-27):
+    - **The depth cap's rule.** The default `max_depth` is the largest
+      power of two at which a 200 KB stream packed with nests at the
+      cap, of every nesting kind, finishes within 300 s (the best of 5
+      pinned runs on clang4). The session asks only if no cap of 4,096
+      or more qualifies. The 200 KB is SEC-1-5's own size; beyond it,
+      time grows with the size of the stream.
+    - **An override now, on the trusted side only.** `cpfe-cir
+      --cir_max_depth=N`, `edg-cir --max-depth=N` and a `max_depth`
+      field in the C API options (C API 3). No stream field carries the
+      limit, because a hostile stream could then lift it. So ECIL 1.3
+      stays frozen, and 1.4 still opens at M6.2.
+    - (Planning, under decisions 53 and 59.) The plan times `edg-cir
+      --emit=obj` at -O0 and at -O2 for the rule; if only -O2 fails it,
+      the session asks the user. M6.1d runs one Mythos review, the
+      closure audit `close-m61d`, on its first code-complete snapshot.
+      If the session grows, the depth theme gates as M6.1d, and P-15's
+      dense fix, the finish-time walks and the follow-ups that did not
+      land become M6.1e.
+
 ### 2.1 Retired
 
 | Was | Now |
@@ -423,7 +444,7 @@ Commands, gate steps, baselines, the lean-gate map and host hygiene are in
 ## 4. Known gaps
 
 Items are one line each with their source; details live in the code and the
-cited notes. "M5.1" marks an item the current milestone fixes (§6).
+cited notes. A milestone id on an item is where §6 schedules it.
 
 ### 4.1 Diagnosed as unsupported (a named reason; the body or variable is dropped)
 
@@ -794,8 +815,10 @@ the meta session M6.0. The scope and order are decision 55.
   - The orchestrator owns it.
   - It opens at M6.2 with a reviewed contract change and stays
     additive.
-  - Options that change meaning travel in the stream header (C API 3 if
-    needed).
+  - Options that change meaning travel in the stream header (with a new
+    C API version if needed). M6.1d's C API 3 is not one of them: the
+    depth limit is a consumer setting, which no stream field may raise
+    (decision 63).
   - It freezes at M6.12.
 - **Rebase first** (decision 56). M6.R rebases `cir` onto `main`
   before any other M6 work. Its re-derived baselines replace
@@ -814,8 +837,9 @@ Done (what each added is the §0 table): M5.1 (2026-11-06), M6.0 (2026-11-07), M
 | M6.R | Rebase onto `main` | Done 2026-11-08 (`70b1a2e326`). The two §4.8 mangler defects are not fixed on `main` (M6.5) | Met |
 | M6.1a | Probes and negative tests; SEC-1 | Done 2026-11-08 (`40c1a4a04a`) | Met |
 | M6.1b | SEC-1 triage, housekeeping, fuzzing | Done 2026-11-12 (`82c454e70b`). Left for later: SEC-1-5's downstream time and R3's follow-ups (M6.1c), the compact volatile aggregate form (M6.2), four array-copy shapes (M6.7), the F-full buckets (M6.10) | Met (4 clean F-format core-hours; the register is triaged) |
-| M6.1c | Extended floating types; delta review | Done 2026-11-13 (gate commit, §0). `_Float16`, `bfloat16` (round-to-nearest-even of the front end's binary32) and `_Float128` constants and the suffixed `inf`/`nan`/`huge_val` builtins encoded; the `FBITS` rule; the ABI against g++ and clang; the header sweep re-recorded (71 of 120 headers `yes`). The Mythos delta review `delta-m61b` and its fixes (SEC-D2-1 to -6, the constant-leaves and vtable-group budgets with writer mirrors); P-14 fixed. Front-end defects P-9 to P-13 for the user (M6.7). Split off: the depth theme (M6.1d) | Met (the sweep no longer fails on a floating constant; the delta review triaged) |
-| M6.1d | Nesting depth (SEC-1-5) | From M6.1c's plan, Theme D: no `cir.scope` for a block without cleanups (a library change), non-recursive module destruction, then a default `max_depth` the user chooses from measured curves (the baseline: `research/m6_depth_curves.md`, ±50% host noise; separate host variance first), diagnosed first by the writer, with the stress ladder resized under it and `--stress-timeout` lowered; the D4 fuzz. Also: P-15 (upstream's O(N^2) translation of constant arrays of aggregates; High); the perf residue of the two finish-time walks (share one liveness pass); the writer's 24 bytes per array entry in order (a running sum suffices); R3's `intern_array` size-0 floor; a source-level test for P-14; the 6 stale `cxx.json` cites; tooling: perf is never skipped, and a cancelled test fails `cir-suite` | SEC-1-5 Fixed: a stream at the cap of every kind finishes in the accepted time; the 100,000-block reproducer is a format error |
+| M6.1c | Extended floating types; delta review | Done 2026-11-13 (`27fd29d4c6`). Left for later: the depth theme (M6.1d), the suffixed libm builtins (M6.2), the front-end defects P-9 to P-13 (the user; M6.7), P-15 (M6.1d) | Met (the sweep no longer fails on a floating constant; the delta review triaged) |
+| M6.1d | Nesting depth (SEC-1-5); constant arrays (P-15) | Planned 2026-11-27: `plans/M6.1d-nesting-depth-constant-arrays.md`. No `cir.scope` for an empty block; non-recursive destruction; a default `max_depth` by the rule of decision 63, with its override (C API 3, `--cir_max_depth`, `edg-cir --max-depth`), diagnosed first by the writer, with the stress ladder resized under it and `--stress-timeout` lowered; the fuzz at the cap; the Mythos closure audit `close-m61d`. P-15 (High): measure per leaf kind, trim the zero tail of lowered arrays, lower dense arrays that upstream translates as a chain in slices. Also: one shared liveness walk at `finish` (the perf residue); the writer follow-ups (R3's `intern_array` size-0 floor, a running sum for array entries in order, a source-level test for P-14, the stale `cxx.json` refs); tooling: perf is never skipped, and a cancelled test fails `cir-suite` | SEC-1-5 Fixed: a 200 KB stream packed with nests at the cap, of every kind, finishes within 300 s; the 100,000-block reproducer is a format error. P-15 Fixed, or split to M6.1e |
+| (M6.1e) | Constant arrays and finish walks | Only if M6.1d splits (its plan's cut line): P-15's dense fix, and whatever of the zero-tail trim, the shared liveness walk, non-recursive destruction and the writer follow-ups did not land | P-15 Fixed: both at-bound tests run within 300 s |
 | (M6.Pb) | Dropped (user, 2026-11-12; decision 60) | No bump: the M6.1b inventory (`research/m6_pin_inventory.md`) found that the pin has what M6.2 to M6.9 need, and stack protectors and debug info are missing upstream too. A milestone whose spike fails against the pinned lowering bumps once first | Gate against the new baselines |
 | M6.2 | Builtins the optimizer evaluates | ECIL 1.4 opens. First the 1.4 float items (M6.1c's F5): the suffixed libm builtins of the extended floating types (`builtins.float_libm_suffixed`), as calls where glibc has the symbol and as operations for `f16`/`f16b`. `__builtin_constant_p` → `llvm.is.constant`. `__builtin_object_size` and `__builtin_dynamic_object_size` → `llvm.objectsize`. FORTIFY probes (`__builtin___*_chk`, `__builtin_va_arg_pack`, `gnu_inline`). The placement-new form Boost container needs. | The sort kernel builds; the FORTIFY probes abort; the real-world unit count rises (6/15) |
 | M6.3 | Atomics | `__atomic_*`, `__sync_*`, C11 `_Atomic`, memory orders. `__builtin_clear_padding`. The x86 add-with-carry builtins. | `<atomic>`, `<memory>` and `<regex>` pass the sweep; Boost format and multiprecision build |
@@ -931,29 +955,28 @@ entries move into pending files in M6.R; their tags stay open (decision
   advisor is called at the points the plan names, with the deciding facts
   stated in the conversation first.
 - From M6, scratch notes go to `.tmp/m6/s<N>/` in the `cir` checkout
-  (M6.1c is `s4`). They are deleted when the next session is planned
+  (M6.1d is `s5`). They are deleted when the next session is planned
   (decision 59): what must survive goes into a tracked doc at the gate.
 - When context runs low: write `.tmp/<milestone>/s<N>/resume.md` (state, running
   jobs, next steps) and an "in progress" line in §0 first.
 
 ## 8. Open questions for the user
 
-None open. M6.1d will ask for the default depth cap, and whether it may
-have no in-process override until ECIL 1.4, once it has re-measured the
-curves after removing empty `cir.scope`s (decisions 60 and 62).
+None open. The rule for the default depth cap and its override were
+answered on 2026-11-27 (decision 63). M6.1d asks again only if no cap of
+4,096 or more meets the rule, or if only -O2 fails it.
 
 ## 9. Latest gate evidence
 
 **M6.1c** (lean gate, clang4, tree `m6r-int`; evidence
-`m6r-int/.tmp/checkpoint-20261113-141426`, notes `.tmp/m6/s4/` until
-M6.1d is planned). `edg-cir-checkpoint --lean
+`m6r-int/.tmp/checkpoint-20261113-141426`). `edg-cir-checkpoint --lean
 writer,library,tests,tests-triage,goldens,tooling,support,linkage,speed,chunk,lazy,shared-src
 --lean-base 82c454e70b --jobs 48` on the index tree `3672fd11`, against
 `identity-m61c` (cut from a clean `b822310afb`, because GH #536 changed
 `decls.h`), `m6r-base-status`, `m61b-base-asm`, `m61b-base-cpp-asm`,
 day-base and `m6r-base-perf.json`. Re-scoped for the split (advisor call
-point 7; `.tmp/m6/s4/gate-preregistration.md`): the stress ladder stays at
-60,001 brackets, and F-full's deep bucket belongs to M6.1d.
+point 7): the stress ladder stays at 60,001 brackets, and F-full's deep
+bucket belongs to M6.1d.
 
 - **First pass, 25 of 31 steps:** identity (720 files identical),
   isolation, cir-suite, modes, stress, writer-stress (343), rss (max 81%),

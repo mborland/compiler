@@ -85,7 +85,7 @@ and the register marks that audit "non-Mythos". SEC-4 must run on Mythos.
 | Audit | When | Scope |
 | --- | --- | --- |
 | SEC-1 Baseline | At the start of M6.1a, on a snapshot of the rebased tree (after M6.R); triaged in M6.1b | The whole surface: the reader and validator; the C API (lifetime, dlclose); crash recovery (decision 15: audit it, do not change it); file I/O and environment hooks; trusted facts; the FE writer on untrusted source (count truncation, recursion); `util/eccp.sh` and `cpfe-cir-2p`; the gate tooling on clang4; the supply chain |
-| SEC-2 Semantics | At the start of M6.4a | The builtins and facts of M6.2 and M6.3 (`llvm.is.constant`, `llvm.objectsize`, memory orders, `__builtin_clear_padding`); the M6.1c reader and validator changes (M6.1b's are reviewed in M6.1c, `delta-m61b`); the fuzzer's findings |
+| SEC-2 Semantics | At the start of M6.4a | The builtins and facts of M6.2 and M6.3 (`llvm.is.constant`, `llvm.objectsize`, memory orders, `__builtin_clear_padding`); the M6.1c reader and validator changes (M6.1b's are reviewed in M6.1c, `delta-m61b`); M6.1d's reader, validator and C API changes made after the snapshot of its closure audit (`close-m61d`, below); the fuzzer's findings |
 | SEC-3 Format | At the start of M6.11 | The reader delta of ECIL 1.4 (builtins, atomics, must-understand facts, the C gaps, debug supp keys); the M6.10 validator; the M6.4b hardening output; DWARF privacy (paths, prefix maps) |
 | SEC-4 Release | M6.12; it blocks the M6 gate | Everything since SEC-1; the security claims in the docs; the supply chain again |
 
@@ -100,6 +100,21 @@ and the register marks that audit "non-Mythos". SEC-4 must run on Mythos.
 A session gets at most one Mythos review. A delta made in the same session
 as a scheduled audit is reviewed at the start of the next session, or
 folded into the next scheduled audit.
+
+**The M6.1d closure audit `close-m61d`** (project.md decision 63). M6.1d
+changes the reader's default (`max_depth`) and the C API (version 3),
+both standing-trigger areas, and closes SEC-1-5. Its one Mythos review is
+a closure audit on the session's first code-complete snapshot, in this
+order:
+
+- the cap on the library, writer and option sides (the two counts must
+  agree, and nothing in a stream may raise the limit);
+- the time a stream of at most 200 KB can take under the cap;
+- the scope and destruction changes;
+- the constant-array changes for P-15, if they are in the snapshot.
+
+Reader, validator or C API changes made after that snapshot are reviewed
+by SEC-2. If the audit is cut, SEC-2's scope gains all of M6.1d's delta.
 
 **Policy.**
 
@@ -140,7 +155,7 @@ cir-review). They are input for SEC-1, not findings.
 
 SEC-1 ran on Mythos (`claude-mythos-5-1`) on 2026-11-08 against the M6.R
 tree (`70b1a2e326`); its line numbers are those of the audited tree. Its
-report is `.tmp/m6/s4/inputs/sec-1.md` in the `cir` checkout (carried
+report is `.tmp/m6/s5/inputs/sec-1.md` in the `cir` checkout (carried
 from session to session), beside the probe reproducers for P-1, P-2 and
 P-4; its proof-of-concept runs (clang4
 `~/cir-sec-scratch/sec1`, runs 1 to 4) became tests in M6.1b, and the
@@ -162,8 +177,9 @@ The M6.1c delta review `delta-m61b` (standing trigger; project.md decision
 61) ran on `claude-mythos-5-2` on 2026-11-13 against M6.1b (`82c454e70b`;
 the delta from `40c1a4a04a` in the library and the writer), statically and
 then with sandbox runs 1 to 10 (clang4 `~/cir-sec-scratch/delta-m61b`,
-pruned after M6.1c). Its findings are the `SEC-D2-k` rows; its line
-numbers are those of `82c454e70b`. The
+pruned after M6.1c); its report is `.tmp/m6/s5/inputs/sec-delta-m61b.md`.
+Its findings are the `SEC-D2-k` rows; its line numbers are those of
+`82c454e70b`. The
 reader and validator changes of M6.1c itself (the `FBITS` length rule,
 the constant-leaves and vtable-group budgets) are reviewed by SEC-2 at
 M6.4a; the default `max_depth` moved to M6.1d. Review R1 of M6.1c noted
@@ -177,7 +193,7 @@ linear, so the vcall offsets of one vtable cost O(n^2) in its slots (up to
 | SEC-1-2 | Critical | CWE-758, CWE-476 | Library, trusted facts | The nonnull mask is shifted by 64 or more for a function with 64 or more parameters, so parameter 63 of a function that returns a reference gets `nonnull`; -O2 deletes its null check; reachable from C++ source (`signature.cpp:189`, `:326`) | Fixed (user, 2026-11-08) | M6.1a | `cir_src/test/cirgen/sec1-nonnull-param64.test`, `tests/tests/cir/cirgen/cxx-sec1-nonnull-param64.sft.cpp` |
 | SEC-1-3 | High | CWE-770 | Library, ECIL bytes | `C_REPEAT` expands to the array count with no bound (`globals.cpp:1123`, `:1174`): a 134-byte stream requests 8 TiB | Fixed (M6.1b, L1): the validator bounds every selector by its array's count; the emitter charges a per-stream expansion budget (`ecil_format.md` §13.1); the writer diagnoses first | M6.1b | `cir_src/test/cirgen/bad-c-repeat-expansion-budget.test`, `bad-c-sel-sparse-budget.test`, `c-repeat-legit-and-sparse.test`, `cir_src/test/format/fixtures/bad_ref_c_sel_no_count.txt` |
 | SEC-1-4 | High | CWE-20 | Validator | Unchecked layout numbers (alignments, bit-field widths, record alignment, locals of function type, zero initializers) reach LLVM assertions; a release `cir_src` build compiles out the header-inlined ones (`llvm::Align`, `APInt`), so there they are undefined behavior (raised from Medium by review R2) | Fixed (M6.1b, L2) for the layout numbers listed: alignment, bit-field, object-type and zero-value rules in the validator, `INIT_ZERO` in the emitter (`ecil_format.md` §13.1). The same class remains open beyond them: M6.1b's F-full fuzzing found five more LLVM/MLIR assertion signatures on validator-accepted streams, scheduled M6.10 (operand types in the validator; project.md §6) | M6.1b | `cir_src/test/format/fixtures/bad_ref_*` (alignment, bit-field, void and function types), `good_ref_layout_edges.txt`, `cir_src/test/cirgen/bad-cxx-init-zero-function.test` |
-| SEC-1-5 | High | CWE-407 | Validator | No bracket-depth limit: a 200 KB stream of 100,000 nested blocks runs for more than 300 s (§2: unbounded resource use from a small input; raised from Medium by review R2) | Partly fixed. M6.1b made the validator linear (its five bracket walks were quadratic: 6 s at 80,000 records) and added the reader option `max_depth`, with no default limit (user, 2026-11-12). Open, High, scheduled M6.1d (M6.1c split its depth theme off; decision 59; the curves before the fix are `research/m6_depth_curves.md`): the time after the validator, which is upstream's (the CIR canonicalizer is about cubic and module destruction quadratic in nested empty `cir.scope`s: 4,000 blocks take 60 s); M6.1d stops emitting a scope for a block without locals or cleanups, erases non-recursively, then sets a default cap from measured end-to-end time (user, 2026-11-12) | M6.1b (validator) | `cir_src/test/format/format_tests.cpp` (the linear-time test); the reproducer for the open part: `cir_src/scripts/gen-deep-blocks.py 100000` (assemble with `ecil-asm`, run `edg-cir --emit=llvm`) |
+| SEC-1-5 | High | CWE-407 | Validator | No bracket-depth limit: a 200 KB stream of 100,000 nested blocks runs for more than 300 s (§2: unbounded resource use from a small input; raised from Medium by review R2) | Partly fixed. M6.1b made the validator linear (its five bracket walks were quadratic: 6 s at 80,000 records) and added the reader option `max_depth`, with no default limit (user, 2026-11-12). Open, High, scheduled M6.1d (M6.1c split its depth theme off; decision 59; the curves before the fix are `research/m6_depth_curves.md`): the time after the validator, which is upstream's (the CIR canonicalizer is about cubic and module destruction quadratic in nested empty `cir.scope`s: 4,000 blocks take 60 s); M6.1d stops emitting a scope for a block without locals or cleanups, erases non-recursively, then sets a default cap from measured end-to-end time (user, 2026-11-12) by the rule of project.md decision 63, with an override on the trusted side only (user, 2026-11-27) | M6.1b (validator) | `cir_src/test/format/format_tests.cpp` (the linear-time test); the reproducer for the open part: `cir_src/scripts/gen-deep-blocks.py 100000` (assemble with `ecil-asm`, run `edg-cir --emit=llvm`) |
 | SEC-1-6 | Medium | CWE-250 | Gate tooling | edgdocker runs the test containers `--privileged` as root with the tree mounted (`edgdocker/__init__.py:451`; main's shared tooling) | Closed, not an issue: it stays as it is (user, 2026-11-12) | | |
 | SEC-1-7 | Low | — | Validator, emitter | A name id 0 is "no name" to the validator but not to the emitter: a misleading internal error | Fixed (M6.1b, L4): a non-nil string id 0 is a format error | M6.1b | `cir_src/test/format/fixtures/bad_ref_sid_zero_local_name.txt`, `bad_ref_sid_zero_field_name.txt` |
 | SEC-1-8 | Low | CWE-829 | Supply chain | `fedora:43` is not pinned in five Dockerfiles under `dev_tools/docker/` (§4) | Open (Low): pinned at the next image rebuild (`llvm-cir/Dockerfile` is ours; the others are main's) |  |  |

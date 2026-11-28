@@ -9,7 +9,8 @@ state, decisions and process are in `project.md`.
 - `ssh -o BatchMode=yes -i ~/.ssh/id_rsa matt@clang4.cpp.al`; rsync `-e 'ssh -o BatchMode=yes -i ~/.ssh/id_rsa'`
 - `kernel.randomize_va_space=0` (no ASLR): stack-alignment-dependent results are stable per environment but move
   with its size (project.md §5, `pr78468`).
-- Ubuntu 26.04, 172 cores, 251 GB RAM, ~430 GB free at planning; matt is in `docker`, no sudo; shared host.
+- Ubuntu 26.04, 172 cores, 251 GB RAM, 149 GB free on 2026-11-27 (about 430 GB on 2026-11-05); matt is in `docker`, no sudo; shared host,
+  often loaded (load average 81 on 2026-11-27): time with pinned cores and the best of several runs, never a single run.
 - Never touch `~/cerastes-m4.5d1` or other people's containers. Old box 192.168.1.167: retired for CIR.
 - Trees `~/edg-cir-{config,writer,lib}`; checkpoint trees `~/edg-cir-config/<tree>`; `~/edg-cir-config/llvm-project` at the pin.
 - Settings: `EDG_CIR_HOST` (default `matt@clang4.cpp.al`), `EDG_CIR_SSH_KEY` (default `~/.ssh/id_rsa`); optional ControlPath socket
@@ -158,6 +159,12 @@ state, decisions and process are in `project.md`.
 
 ### Harnesses and box scripts (each has a usage header)
 - `edg-cir-perf` (cachegrind Ir; `--only cxx`, `--stream KIND:N`, `--targets s1`), `edg-cir-rss` (`--generate-cxx-functions N -o big.cpp`, `--fe-build`), `edg-cir-stress`, `edg-cir-writer-stress[ --cxx]`, `edg-cir-compare-modes [--cxx] [--opt-level N]`, `edg-cir-check-isolation`, `edg-cir-poison-check`.
+- A quick perf A/B of the library on two real-world units (about 5 minutes; from a built tree on clang4, with its own `.tmp/boost-inc`):
+  `edg-exec --img cir-env -- "bash -c 'python3 dev_tools/bin/edg-cir-perf -j 12 --json /edg/workspace/.tmp/DIR/perf.json --units libstdcxx/iostream,boost/circular_buffer --boost-include .tmp/boost-inc --no-clang --only realworld --levels 0'"`.
+  `cir_ir` is the cachegrind total of `edg-cir -O0 --emit=asm` on the stream that the release `cpfe-cir` writes through
+  `util/eccp.sh -S --c++17 -w` (`EDG_USE_SYSTEM_HEADERS=1`, `EDG_CPFE_DEFAULT_OPTIONS=--ecil_output=x.ecil`); to profile, make the
+  stream once that way and run callgrind on `edg-cir`. Reference (million instructions, iostream / circular_buffer): M6.R 466.9 / 486.9,
+  M6.1c 518.5 / 543.8 (the two extra walks of `finish_entities`; M6.1d item L1).
 - `edg-cir-abi-diff batch [--vbases]`, `edg-cir-symbols [--also g++]`, `edg-cir-mixed-tu`, `edg-cir-fe-facts`, `edg-cir-run-diff` (g++ execution differential, `-O<N>`), `edg-cir-attr-diff`, `edg-cir-codequality`, `edg-cir-opt-triage`, `edg-cir-lazy-identity`, `edg-cir-chunk-identity`, `edg-cir-chunk-rss`, `edg-cir-chunk-ir`, `edg-cir-names-check`.
 - cir_src/scripts: `box_stress.sh cxx_locals:2000 ...` (kinds in `ecil-stress-gen.py`), `box_m4_stress.sh`, `box_attrdiff2.sh TAG`, `box_chunk_identity.sh TAG --sets pinned`, `box_chunk_o2.py DIR 2`, `box_diff.sh`/`box_side.sh`/`box_diff_m4.sh` (clang shape diff), `box_realfe.sh`, `box_runall.py`/`box_corpus.py`/`box_ccorpus.py`, `box_reasons.py`, `cir-compare.py [--cxx]`, `cir-op-compare.py`, `cir-diff-classify.py`, `ecil-m4-stress-gen.py`.
 - Writer tools: `stream_sweep.py [--body-hash|--reasons]`, `cg_writer.py`, `gen_perf_tus.py`, `cmp_cxx_box.sh` (`FE_BUILD=gcc-release-cir`), `cmp_cxx_multi_box.sh`, `unit/run_unit.sh`; fixtures `cir_src/test/format/gen_v12_fixtures.py`, `cir_src/test/cirgen/Inputs/gen_eh.py`.

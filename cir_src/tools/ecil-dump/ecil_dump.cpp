@@ -67,8 +67,10 @@ The usage text (stdout for --help: tools look for the option names in it).
              "  --vtable-layouts   append the vtable layouts of the dynamic "
              "classes\n"
              "                     (clang's -fdump-vtable-layouts text)\n"
-             "  --max-depth=N      reject more than N open brackets (default: "
-             "no limit)\n"
+             "  --max-depth=N      reject a counted depth above N (brackets, "
+             "THROWs and active\n"
+             "                     cleanups; default: the library limit; "
+             "0: no limit)\n"
              "  -o out.txt         write to a file\n"
              "  --help             print this text\n", out);
 }  /* print_help */
@@ -83,20 +85,31 @@ Parse options, dump the stream, return 0 ok, 1 stream error, 2 usage/IO.
   const char *output = nullptr;
   ecil::a_dump_options options;
   bool help = false;
+  bool printed = false;
 
   for (int i = 1; i < argc && result == 0; ++i) {
     if (std::strcmp(argv[i], "--help") == 0 ||
         std::strcmp(argv[i], "-h") == 0)
       help = true;
-    else if (std::strcmp(argv[i], "--no-check") == 0)
+    else if (std::strcmp(argv[i], "--print-default-max-depth") == 0) {
+      std::printf("%u\n", static_cast<unsigned>(ECIL_MAX_DEPTH_DEFAULT));
+      help = true;
+      printed = true;
+    } else if (std::strcmp(argv[i], "--no-check") == 0)
       options.check = false;
     else if (std::strcmp(argv[i], "--offsets") == 0)
       options.show_offsets = true;
     else if (std::strcmp(argv[i], "--vtable-layouts") == 0)
       options.vtable_layouts = true;
-    else if (std::strncmp(argv[i], "--max-depth=", 12) == 0)
-      options.max_depth = static_cast<uint32_t>(std::strtoul(argv[i] + 12,
-                                                             nullptr, 10));
+    else if (std::strncmp(argv[i], "--max-depth=", 12) == 0) {
+      char *end = nullptr;
+      unsigned long value = std::strtoul(argv[i] + 12, &end, 10);
+
+      if (end == argv[i] + 12 || *end != '\0' || value > 0xfffffffeul)
+        result = 2;   /* Not a number: never read as "no limit". */
+      else
+        options.max_depth = static_cast<uint32_t>(value);
+    }
     else if (std::strcmp(argv[i], "-o") == 0 && i + 1 < argc)
       output = argv[++i];
     else if (argv[i][0] != '-' || std::strcmp(argv[i], "-") == 0)
@@ -106,7 +119,9 @@ Parse options, dump the stream, return 0 ok, 1 stream error, 2 usage/IO.
   }
   if (result == 0 && input == nullptr && !help)
     result = 2;
-  if (help) {
+  if (printed) {
+    /* --print-default-max-depth: only the number. */
+  } else if (help) {
     print_help(stdout);
   } else if (result == 2) {
     print_help(stderr);

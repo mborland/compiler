@@ -1,0 +1,15 @@
+; SEC-D3-3 (M6.1d): active cleanups count toward the depth limit.  4,096
+; empty cleanups in one block (each is a cir.cleanup.scope nested in the
+; previous one's region, but a bracket only until its CLEANUP_BODY) are at the
+; default limit and compile; one more is a format error that names the limit.
+; With the limit removed the same stream compiles.
+; RUN: python3 %scripts/ecil-stress-gen.py cleanup_min 4096 > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: sh -c 'ulimit -s 256; timeout 60 %edg-cir --stats --emit=obj -o %t.o %t.ecil 2> %t.err'
+; RUN: %FileCheck %s --check-prefix=OK --input-file=%t.err
+; RUN: python3 %scripts/ecil-stress-gen.py cleanup_min 4097 > %t2.txt
+; RUN: %ecil-asm %t2.txt -o %t2.ecil
+; RUN: %not %edg-cir --emit=obj -o %t2.o %t2.ecil 2>&1 | %FileCheck %s --check-prefix=OVER
+; RUN: sh -c 'ulimit -s 256; timeout 60 %edg-cir --max-depth=0 --emit=obj -o %t3.o %t2.ecil'
+; OK: stats: max bracket depth 4096
+; OVER: error [{{[0-9]+}}]: nesting is deeper than the limit of 4096 open brackets, THROWs and active cleanups

@@ -61,6 +61,7 @@ to the whole module: the CIR of a lowered chunk has been erased.
 
 #include "chunk.h"
 #include "cir_module.h"
+#include "erase_tree.h"
 #include "symbol_uses.h"
 
 namespace edg_cir {
@@ -343,7 +344,7 @@ Lower one chunk, erase its CIR and link the result into the merged module.
     if (std::getenv("EDG_CIR_CHUNK_DUMP") != nullptr)
       lowered->print(llvm::errs(), nullptr);
 #endif
-    chunk.erase();
+    erase_op_tree(chunk.getOperation());
     if (!merged_) {
       merged_ = std::move(lowered);
       for (const llvm::GlobalVariable &global : merged_->globals())
@@ -492,9 +493,9 @@ lower and link them in that order, and put the merged module right.
     lower_chunk(chunk);
   }
   for (auto &item : templates_)
-    item.second->erase();
+    erase_op_tree(item.second);
   for (auto &item : inline_bodies_)
-    item.second->erase();
+    erase_op_tree(item.second);
   if (ok_ && merged_) {
     restore();
     result = std::move(merged_);

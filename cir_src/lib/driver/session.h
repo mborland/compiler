@@ -91,6 +91,8 @@ struct a_session_stats {
   uint64_t passes_ns = 0;    /* CIR-to-CIR passes. */
   uint64_t lower_ns = 0;     /* CIR to LLVM IR, GlobalDCE and the optimizer. */
   uint64_t codegen_ns = 0;   /* Target code generation or printing. */
+  uint64_t print_ns = 0;     /* The share of codegen_ns spent printing
+                                CIR or LLVM IR as text. */
   /* Lazy emission (the bodies of discardable functions are kept as their
      records until finish).  deferred = replayed + dropped. */
   uint64_t lazy_deferred = 0;   /* Bodies kept instead of emitted. */
@@ -174,6 +176,7 @@ struct an_edg_cir_session {
   int32_t                               opt_level;
   uint32_t                              flags;
   uint32_t                              chunk_threshold;  /* 0 = default. */
+  uint32_t                              max_depth;  /* API 3 setting. */
 
   /* State. */
   an_edg_cir_status                     status;
@@ -200,6 +203,7 @@ struct an_edg_cir_session {
 
   void print_stats();
   void print_chunk_line();
+  void print_depth_line();
   bool stats_printed = false;
   an_edg_cir_status consume(const void *bytes, size_t length);
   bool consume_guarded(const void *bytes, size_t length);

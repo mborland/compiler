@@ -1593,12 +1593,23 @@ static void add_entry_leaves(an_init_level *level, uint64_t leaves)
 /*
 The entry just emitted at level covers level->cur_count elements, each of the
 given leaves: add them to the leaves the level describes (spec 13.1).  An
-array keeps the entry, which counts only inside the listed elements.
+array keeps the entry, which counts only inside the listed elements; an entry
+that continues the last one kept (the next elements, the same leaves) extends
+it, so an array initialized element by element is a single entry.
 */
 {
+  uint64_t       first = level->cur_entry_end - level->cur_count;
+  an_leaf_entry  *last = level->num_leaf_entries != 0 ?
+                         &level->leaf_entries[level->num_leaf_entries - 1] :
+                         NULL;
+
   level->leaves_sum = ecil_sat_add(level->leaves_sum,
                                    ecil_sat_mul(level->cur_count, leaves));
-  if (level->is_array) {
+  if (level->is_array && last != NULL && last->leaves == leaves &&
+      last->index + last->count == first &&
+      level->cur_count <= UINT64_MAX - last->count) {
+    last->count += level->cur_count;
+  } else if (level->is_array) {
     if (level->num_leaf_entries == level->leaf_entries_capacity) {
       size_t         capacity = level->leaf_entries_capacity == 0 ? 16 :
                                          2 * level->leaf_entries_capacity;
@@ -1615,7 +1626,7 @@ array keeps the entry, which counts only inside the listed elements.
     if (level->num_leaf_entries < level->leaf_entries_capacity) {
       an_leaf_entry  *e = &level->leaf_entries[level->num_leaf_entries++];
 
-      e->index = level->cur_entry_end - level->cur_count;
+      e->index = first;
       e->count = level->cur_count;
       e->leaves = leaves;
     }  /* if */
@@ -1767,10 +1778,15 @@ emitted nothing and noted why, if it cannot be expressed.
   /* Build in a scratch buffer so introductions made on the way do not
      fall inside the C_* sequence.  Building a constant never builds another
      (a static local it refers to is only queued, see
-     ecil_queue_variable_definition), so one buffer serves. */
+     ecil_queue_variable_definition), so one buffer serves.  The scratch
+     buffer starts at the depth of the section it will be spliced into, so the
+     nesting of the constant is counted on top of the brackets that are open
+     there. */
   scratch->size = 0;
   scratch->failed = FALSE;
+  scratch->depth = target->depth;
   frame->current = scratch;
+  ecil_depth_exceeded = FALSE;
   nonzero_leaves = 0;
   if (constant->kind == (a_constant_repr_kind)ck_aggregate) {
     ok = begin_aggregate(frame, constant, sources, num_sources, FALSE);
@@ -1884,7 +1900,10 @@ emitted nothing and noted why, if it cannot be expressed.
     ok = emit_leaf(frame, constant, target_type);
   }  /* if */
   frame->current = target;
-  if (ok && !scratch->failed) {
+  if (ok && ecil_depth_exceeded) {
+    /* Noted by ecil_depth_over: nothing is sent. */
+    ok = FALSE;
+  } else if (ok && !scratch->failed) {
     ecil_buf_put_bytes(target, scratch->data, scratch->size);
   } else if (ok) {
     ok = FALSE;

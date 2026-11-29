@@ -1,0 +1,13 @@
+; Route C canary for SEC-D3-1 shape (a): a unit with no function body (DECLS and
+; GLOBALS only) of six STATIC_INITs, each holding 1,500 nested BLOCKs with one
+; store innermost, so the first listed op of every ctor region is the innermost
+; one.  Without a sentinel first in the module the CIR passes of the pinned CIR
+; climb the nest from that op: cubic (one nest of 2,000 takes 9 s, 24 nests of
+; 4,095 do not finish in 330 s); with it the run takes a second.  The bound makes
+; a regression fail instead of hang.
+; RUN: python3 %scripts/ecil-stress-gen.py gblocks 1500 6 > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: sh -c 'ulimit -s 256; timeout 30 %edg-cir --stats --emit=obj -o %t.o %t.ecil 2> %t.err'
+; RUN: sh -c 'ulimit -s 256; timeout 30 %edg-cir --emit=obj -O2 -o %t2.o %t.ecil'
+; RUN: %FileCheck %s --input-file=%t.err
+; CHECK: stats: max bracket depth 1501

@@ -287,6 +287,7 @@ Copy the options (strings included) and set up the stream reader.
     have_triple_override(options.target_triple_override != nullptr),
     opt_level(options.opt_level), flags(options.flags),
     chunk_threshold(options.chunk_threshold),
+    max_depth(options.max_depth),
     status(EDG_CIR_OK), finished(false), in_worker(false), tee(nullptr),
     crash_held(false), poisoned(false),
     stats_on((options.flags & EDG_CIR_FLAG_PRINT_STATS) != 0),
@@ -307,7 +308,12 @@ Copy the options (strings included) and set up the stream reader.
     tee = std::fopen(tee_path, "wb");
 #endif
   handler.reset(new a_handler(*this));
-  reader.reset(new ecil::a_stream_reader(*handler));
+  {
+    ecil::a_reader_options reader_options;
+
+    reader_options.max_depth = ecil::depth_limit_from_setting(max_depth);
+    reader.reset(new ecil::a_stream_reader(*handler, reader_options));
+  }
   if (stats_on)
     stats.rss_start_kib = edg_cir::stats_peak_kib();
 }  /* an_edg_cir_session::an_edg_cir_session */
@@ -341,9 +347,10 @@ destroyed.
       emitter.reset();
       module.reset();
     } else {
-      /* Destroying nested regions recurses once per nesting level, so it
-         runs on the big-stack worker like everything else that walks the
-         IR.  If even that fails the state is leaked. */
+      /* The module is erased without recursion (erase_op_tree, D2), but the
+         destruction still runs on the big-stack worker like everything else
+         that walks the IR, as a margin.  If even that fails the state is
+         leaked. */
       std::string reason;
       bool completed = edg_cir::run_guarded(
           [this] {
@@ -509,6 +516,25 @@ size.  It is part of every --stats run, also of one that fails early.
   report(EDG_CIR_SEVERITY_NOTE, edc_stats, line);
 }  /* an_edg_cir_session::print_chunk_line */
 
+void an_edg_cir_session::print_depth_line()
+/*
+The nesting note: the most the validator saw counted after any record (the
+quantity the depth limit tests, also of a stream that fails): open brackets,
+open THROWs and active cleanups; the line keeps the name "max bracket depth"
+(tools parse it).  And the time spent printing text output (a share of the
+codegen time).
+*/
+{
+  char line[128];
+
+  std::snprintf(line, sizeof line,
+                "stats: max bracket depth %llu, print %.2f ms (within "
+                "codegen)",
+                static_cast<unsigned long long>(reader->max_bracket_depth()),
+                static_cast<double>(stats.print_ns) / 1e6);
+  report(EDG_CIR_SEVERITY_NOTE, edc_stats, line);
+}  /* an_edg_cir_session::print_depth_line */
+
 void an_edg_cir_session::print_stats()
 /*
 EDG_CIR_FLAG_PRINT_STATS: report the counters, stage times and peak memory as
@@ -556,6 +582,12 @@ notes.
                 static_cast<double>(t.lower_ns) / 1e6,
                 static_cast<double>(t.codegen_ns) / 1e6);
   report(EDG_CIR_SEVERITY_NOTE, edc_stats, line);
+  if (module) {
+    std::snprintf(line, sizeof line, "stats: sliced chains %llu",
+                  static_cast<unsigned long long>(module->chains_sliced));
+    report(EDG_CIR_SEVERITY_NOTE, edc_stats, line);
+  }
+  print_depth_line();
   print_chunk_line();
   if (t.chunk_decided) {
     /* (A separate line: five tools parse the one above.) */
@@ -687,6 +719,7 @@ Finish the stream and run the pipeline.
   }
   if (stats_on && !stats_printed) {
     stats_printed = true;
+    print_depth_line();
     print_chunk_line();
   }
   return status;

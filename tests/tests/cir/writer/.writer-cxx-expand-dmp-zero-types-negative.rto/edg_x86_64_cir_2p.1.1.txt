@@ -1,0 +1,4 @@
+fe_only -DTEST_NUMBER=1 --c++17 --g++ --gnu_version=150000 --diag_error=cir_warning Test_name.c
+Error: CIR back end: the initializer of "z0600" uses an array constant with more elements than the CIR back end accepts in one translation unit, which the CIR back end does not support; the definition is dropped
+
+1 error detected in the compilation of "Test_name.c".

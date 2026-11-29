@@ -30,6 +30,7 @@ format_tests -- tests of lib/format (LLVM-free).
 #include <cstring>
 #include <fstream>
 #include <iostream>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -351,6 +352,7 @@ Deep nesting and large arrays must not use the call stack.
   ecil::an_error stream_error;
   ecil::a_dump_options options;
 
+  options.max_depth = 0;  /* The default limit is far below this depth. */
   for (int k = 0; k < depth; ++k)
     text += "  BLOCK_BEGIN\n";
   for (int k = 0; k < depth; ++k)
@@ -405,6 +407,7 @@ host does not fail it.
     ecil::an_error stream_error;
     ecil::a_dump_options options;
 
+    options.max_depth = 0;  /* The default limit is far below this depth. */
     if (kind == 0) {
       for (int k = 0; k < count; ++k)
         text += "  BLOCK_BEGIN\n";
@@ -496,6 +499,339 @@ is a format error (the default, 0, is no limit).
   }
 }  /* test_max_depth */
 
+
+std::string block_stream(int depth)
+/*
+A stream whose one function holds depth nested empty blocks.
+*/
+{
+  std::string text = "ecil 1.0 features=0x00000000\nframe HEADER\n"
+                     "  STR 1 \"x\"\nframe REGION\n"
+                     "  TY_INT 1 32 true 4 4\n  TY_FUNC 2 1 0 []\n"
+                     "  DECL_FUNC 3 2 0 1 1\n  FUNC_BEGIN 3 0\n";
+
+  for (int k = 0; k < depth; ++k)
+    text += "  BLOCK_BEGIN\n";
+  for (int k = 0; k < depth; ++k)
+    text += "  BLOCK_END\n";
+  text += "  FUNC_END 0\nframe END\n  END 2 0\n";
+  return text;
+}  /* block_stream */
+
+void test_default_depth()
+/*
+The default limit (ECIL_MAX_DEPTH_DEFAULT) is on for every reader: exactly
+that many open brackets pass, one more is a format error whose text names the
+limit and says who may raise it; the API settings map as documented (0 the
+default, UINT32_MAX none).  The number itself is never written here.
+*/
+{
+  const int limit = static_cast<int>(ECIL_MAX_DEPTH_DEFAULT);
+
+  if (ecil::depth_limit_from_setting(0) != ECIL_MAX_DEPTH_DEFAULT ||
+      ecil::depth_limit_from_setting(UINT32_MAX) != 0 ||
+      ecil::depth_limit_from_setting(1) != 1 ||
+      ecil::depth_limit_from_setting(UINT32_MAX - 1) != UINT32_MAX - 1)
+    report("default_depth", "depth_limit_from_setting maps wrongly");
+  if (ecil::a_reader_options().max_depth != ECIL_MAX_DEPTH_DEFAULT ||
+      ecil::a_dump_options().max_depth != ECIL_MAX_DEPTH_DEFAULT)
+    report("default_depth", "an options default is not the library default");
+  for (int depth = limit; depth <= limit + 1; ++depth) {
+    std::vector<uint8_t> bytes;
+    std::string error;
+    std::string dumped;
+    ecil::an_error stream_error;
+    ecil::a_dump_options options;   /* the default */
+
+    if (!ecil::assemble_text(block_stream(depth), bytes, error)) {
+      report("default_depth", "assemble: " + error);
+    } else {
+      bool ok = ecil::dump_stream(bytes.data(), bytes.size(), options, dumped,
+                                  stream_error);
+
+      if (depth == limit && !ok)
+        report("default_depth",
+               "the limit itself rejected: " + stream_error.message);
+      else if (depth == limit + 1 &&
+               (ok || stream_error.message.find("--max-depth") ==
+                          std::string::npos))
+        report("default_depth", "one over the default limit not rejected "
+                                "with the option named");
+      options.max_depth = 0;
+      dumped.clear();
+      if (!ecil::dump_stream(bytes.data(), bytes.size(), options, dumped,
+                             stream_error))
+        report("default_depth", "no limit rejected: " + stream_error.message);
+    }
+  }
+}  /* test_default_depth */
+
+void test_throw_depth()
+/*
+THROW_BEGIN .. THROW_END is not a bracket but counts toward the depth limit
+(K1 lists it): N nested THROWs pass a limit of N and fail N - 1, and the
+count adds to the open brackets (a THROW inside a block is 2).  The stream
+is the one of ecil-stress-gen.py's `throws` kind.
+*/
+{
+  for (int depth = 5; depth <= 6; ++depth) {
+    std::string text = "ecil 1.2 features=0x00000000\nframe HEADER\n"
+                       "  STR 1 \"x86_64-unknown-linux-gnu\"\n"
+                       "  HDR_TARGET 1 nil nil 64 64 6\n"
+                       "  HDR_LANG 1 201703 6\nframe DECLS\n"
+                       "  TY_INT 1 32 true 4 4\n  STR 10 \"f\"\n"
+                       "  STR 122 \"_ZTIi\"\n  TY_FUNC 20 1 0 []\n"
+                       "  DECL_FUNC 30 20 0 1 10\n"
+                       "  DECL_ABI_DATA 123 2 1 0 0 122\n"
+                       "  TYPEINFO_DEF 123 0 0 nil nil\nframe REGION\n"
+                       "  FUNC_BEGIN 30 0\n  LOCAL 2 1 nil 4 0\n"
+                       "  FULLEXPR_BEGIN\n";
+    std::vector<uint8_t> bytes;
+    std::string error;
+    std::string dumped;
+    ecil::an_error stream_error;
+    ecil::a_dump_options options;
+
+    for (int k = 0; k < depth; ++k)
+      text += "  THROW_BEGIN 1\n";
+    for (int k = 0; k < depth; ++k)
+      text += "  CONST_INT 1 5\n  STORE 2 0\n  THROW_END 123 nil\n";
+    text += "  FULLEXPR_END\n  CONST_INT 1 0\n  RETURN_STMT true\n"
+            "  FUNC_END 0\nframe END\n  END 3 0\n";
+    /* depth THROWs and the FULLEXPR: depth + 1 counted */
+    options.max_depth = static_cast<uint32_t>(6);
+    if (!ecil::assemble_text(text, bytes, error)) {
+      report("throw_depth", "assemble: " + error);
+    } else {
+      bool ok = ecil::dump_stream(bytes.data(), bytes.size(), options, dumped,
+                                  stream_error);
+
+      if (depth == 5 && !ok)
+        report("throw_depth", "5 throws + FULLEXPR rejected at 6: " +
+                                  stream_error.message);
+      else if (depth == 6 &&
+               (ok || stream_error.message.find("deeper than the limit of "
+                                                "6") == std::string::npos))
+        report("throw_depth", "6 throws + FULLEXPR not rejected at 6");
+    }
+  }
+}  /* test_throw_depth */
+
+void test_cleanup_depth()
+/*
+SEC-D3-3: an active cleanup counts toward the depth limit from its
+CLEANUP_BODY to the end of its scope region (the emitter nests one
+cir.cleanup.scope per cleanup).  N cleanups in one function body pass a limit
+of N and fail N - 1; CLEANUP_END (the deactivation of a DEACTIVATABLE cleanup)
+does not take one off; a block adds one on top; the count falls when the
+region closes (a cleanup in a block that has ended no longer counts).
+*/
+{
+  struct a_case {
+    const char *name;
+    const char *body;     /* Function body records. */
+    uint32_t    limit;
+    bool        passes;
+  };
+  static const a_case cases[] = {
+    {"3 cleanups at 3", "CLEANUP_BEGIN 3 nil 0\n CLEANUP_BODY\n"
+                        "CLEANUP_BEGIN 3 nil 0\n CLEANUP_BODY\n"
+                        "CLEANUP_BEGIN 3 nil 0\n CLEANUP_BODY\n", 3, true},
+    {"3 cleanups at 2", "CLEANUP_BEGIN 3 nil 0\n CLEANUP_BODY\n"
+                        "CLEANUP_BEGIN 3 nil 0\n CLEANUP_BODY\n"
+                        "CLEANUP_BEGIN 3 nil 0\n CLEANUP_BODY\n", 2, false},
+    {"block + 2 cleanups at 3", "BLOCK_BEGIN\n CLEANUP_BEGIN 3 nil 0\n "
+                        "CLEANUP_BODY\n CLEANUP_BEGIN 3 nil 0\n CLEANUP_BODY\n"
+                        "BLOCK_END\n", 3, true},
+    {"block + 2 cleanups at 2", "BLOCK_BEGIN\n CLEANUP_BEGIN 3 nil 0\n "
+                        "CLEANUP_BODY\n CLEANUP_BEGIN 3 nil 0\n CLEANUP_BODY\n"
+                        "BLOCK_END\n", 2, false},
+    {"closed block frees its cleanups", "BLOCK_BEGIN\n CLEANUP_BEGIN 3 nil 0\n "
+                        "CLEANUP_BODY\n CLEANUP_BEGIN 3 nil 0\n CLEANUP_BODY\n"
+                        "BLOCK_END\n BLOCK_BEGIN\n CLEANUP_BEGIN 3 nil 0\n "
+                        "CLEANUP_BODY\n BLOCK_END\n", 3, true},
+    {"deactivated cleanup still counts", "CLEANUP_BEGIN 3 nil 1\n CLEANUP_BODY\n"
+                        "CLEANUP_END\nCLEANUP_BEGIN 3 nil 0\n CLEANUP_BODY\n",
+                        1, false},
+    {"deactivated cleanup counts 1", "CLEANUP_BEGIN 3 nil 1\n CLEANUP_BODY\n"
+                        "CLEANUP_END\n", 1, true}
+  };
+
+  for (const a_case &c : cases) {
+    std::string text = "ecil 1.2 features=0x00000000\nframe HEADER\n"
+                       "  STR 1 \"x86_64-unknown-linux-gnu\"\n"
+                       "  HDR_TARGET 1 nil nil 64 64 6\n"
+                       "  HDR_LANG 1 201703 6\nframe DECLS\n"
+                       "  TY_INT 1 32 true 4 4\n  STR 10 \"f\"\n"
+                       "  TY_FUNC 20 1 0 []\n  DECL_FUNC 30 20 0 1 10\n"
+                       "frame REGION\n  FUNC_BEGIN 30 0\n";
+    std::vector<uint8_t> bytes;
+    std::string error;
+    std::string dumped;
+    ecil::an_error stream_error;
+    ecil::a_dump_options options;
+
+    text += c.body;
+    text += "  CONST_INT 1 0\n  RETURN_STMT true\n  FUNC_END 0\n"
+            "frame END\n  END 3 0\n";
+    options.max_depth = c.limit;
+    if (!ecil::assemble_text(text, bytes, error)) {
+      report("cleanup_depth", std::string(c.name) + ": assemble: " + error);
+    } else {
+      bool ok = ecil::dump_stream(bytes.data(), bytes.size(), options, dumped,
+                                  stream_error);
+
+      if (c.passes && !ok)
+        report("cleanup_depth", std::string(c.name) + ": rejected: " +
+                                    stream_error.message);
+      else if (!c.passes &&
+               (ok || stream_error.message.find("deeper than the limit of ") ==
+                          std::string::npos))
+        report("cleanup_depth", std::string(c.name) + ": not rejected");
+    }
+  }
+}  /* test_cleanup_depth */
+
+void test_region_table()
+/*
+The validator's region rules are the K1 table ECIL_SCOPE_REGIONS (29 rows):
+every row is in the validator's table, in the order of the macro, an opcode
+once, a row that opens names a region kind and one that does not names none,
+and every region record of the bracket table (a record that opens or closes
+a scope region: BLOCK, FOR, IF, WHILE, DO, SWITCH, FULLEXPR, STATIC_INIT,
+MEMINIT, ARRAY_CTOR, ARRAY_DTOR, TRY, and FUNC) has its rows.
+*/
+{
+  size_t row = 0;
+  std::set<unsigned> seen;
+
+#define ECIL_CHECK_ROW(op_, c_, o_, k_)                                      \
+  do {                                                                       \
+    if (row >= ecil::region_rule_count ||                                    \
+        ecil::region_rules[row].opcode != eop_##op_ ||                       \
+        ecil::region_rules[row].closes != c_ ||                              \
+        ecil::region_rules[row].opens != o_ ||                               \
+        ecil::region_rules[row].open_kind != ecil::rk_##k_)                  \
+      report("region_table", "row " #op_ " is not as the macro says");       \
+    if (!seen.insert(eop_##op_).second)                                      \
+      report("region_table", "opcode " #op_ " twice");                       \
+    if ((o_ != 0) != (ecil::rk_##k_ != ecil::rk_none))                       \
+      report("region_table", "row " #op_ ": opens and kind disagree");       \
+    ++row;                                                                   \
+  } while (0);
+  ECIL_SCOPE_REGIONS(ECIL_CHECK_ROW)
+#undef ECIL_CHECK_ROW
+  if (row != ecil::region_rule_count)
+    report("region_table", "the validator has " +
+           std::to_string(ecil::region_rule_count) + " rows, the macro " +
+           std::to_string(row));
+  /* Every record that opens or closes a bracket and is a region record has
+     both its rows: the begin of each pair below has a row that opens, the
+     end one that closes. */
+  static const unsigned pairs[][2] = {
+    {eop_block_begin, eop_block_end}, {eop_for_begin, eop_for_end},
+    {eop_if_begin, eop_if_end}, {eop_while_body, eop_while_end},
+    {eop_do_begin, eop_do_cond}, {eop_switch_begin, eop_switch_end},
+    {eop_fullexpr_begin, eop_fullexpr_end},
+    {eop_static_init_begin, eop_static_init_end},
+    {eop_meminit_begin, eop_meminit_end},
+    {eop_array_ctor_begin, eop_array_ctor_end},
+    {eop_array_dtor_begin, eop_array_dtor_end},
+    {eop_try_begin, eop_try_end}, {eop_func_begin, eop_func_end}};
+
+  for (const auto &pair : pairs) {
+    if (!seen.count(pair[0]) || !seen.count(pair[1]))
+      report("region_table", "a region pair is missing from the table");
+  }
+}  /* test_region_table */
+
+class a_bracket_recorder : public ecil::a_stream_handler {
+/*
+Records which opcodes the validator treated as opening or closing a bracket.
+*/
+public:
+  std::set<unsigned> opened;
+  std::set<unsigned> closed;
+
+  bool on_preamble(const ecil::a_preamble &) override { return true; }
+  bool on_frame_begin(const ecil::a_frame_info &) override { return true; }
+  bool on_record(const ecil::a_record &record,
+                 const ecil::a_record_context &context) override
+  {
+    if (context.scope.bracket_action == ecil::eba_open)
+      opened.insert(record.opcode);
+    else if (context.scope.bracket_action == ecil::eba_close)
+      closed.insert(record.opcode);
+    return true;
+  }
+  bool on_frame_end(const ecil::a_frame_info &) override { return true; }
+  bool on_extension_frame(const ecil::a_frame_info &) override
+    { return true; }
+};  /* a_bracket_recorder */
+
+void test_bracket_table(const std::string &dir,
+                        const std::vector<std::string> &names)
+/*
+The validator's bracket-pushing and bracket-popping opcodes, as the good
+fixtures show them, are exactly the openers and closers of
+ECIL_BRACKET_OPENERS (K1): the writer's depth counter derives from the same
+table.  Every pair must be seen in at least one fixture.
+*/
+{
+  std::set<unsigned> want_open;
+  std::set<unsigned> want_close;
+  a_bracket_recorder recorder;
+
+#define ECIL_TEST_PAIR(opener, closer)  \
+  want_open.insert(eop_##opener); \
+  want_close.insert(eop_##closer);
+  ECIL_BRACKET_OPENERS(ECIL_TEST_PAIR)
+#undef ECIL_TEST_PAIR
+  /* THROW_BEGIN .. THROW_END counts toward the depth limit but is not a
+     bracket of the matcher (push_bracket): it is in K1, not in the events;
+     test_throw_depth checks that it counts. */
+  want_open.erase(eop_throw_begin);
+  want_close.erase(eop_throw_end);
+  for (const std::string &name : names) {
+    std::string text;
+    std::vector<uint8_t> bytes;
+    std::string error;
+
+    if (name.compare(0, 4, "bad_") == 0 ||
+        !read_file(dir + "/" + name, text) ||
+        !ecil::assemble_text(text, bytes, error))
+      continue;
+    ecil::a_stream_reader reader(recorder);
+    reader.consume(bytes.data(), bytes.size());
+  }
+  for (unsigned op : recorder.opened) {
+    if (want_open.count(op) == 0)
+      report("bracket_table", std::string("the validator opens a bracket "
+                                          "with ") + ecil::find_opcode_info(
+                                  static_cast<uint8_t>(op))->name +
+                                  ", which K1 does not list as an opener");
+  }
+  for (unsigned op : recorder.closed) {
+    if (want_close.count(op) == 0)
+      report("bracket_table", std::string("the validator closes a bracket "
+                                          "with ") + ecil::find_opcode_info(
+                                  static_cast<uint8_t>(op))->name +
+                                  ", which K1 does not list as a closer");
+  }
+  for (unsigned op : want_open) {
+    if (recorder.opened.count(op) == 0)
+      report("bracket_table", std::string("no good fixture shows the "
+                                          "opener ") + ecil::find_opcode_info(
+                                  static_cast<uint8_t>(op))->name);
+  }
+  for (unsigned op : want_close) {
+    if (recorder.closed.count(op) == 0)
+      report("bracket_table", std::string("no good fixture shows the "
+                                          "closer ") + ecil::find_opcode_info(
+                                  static_cast<uint8_t>(op))->name);
+  }
+}  /* test_bracket_table */
+
 }  /* anonymous namespace */
 
 int main(int argc, char **argv)
@@ -533,6 +869,11 @@ Run all format tests; return the number of failures (capped at 1).
     test_stress();
     test_walk_time();
     test_max_depth();
+    test_cleanup_depth();
+    test_region_table();
+    test_default_depth();
+    test_throw_depth();
+    test_bracket_table(dir, names);
     std::printf("format_tests: %d good fixtures, %d bad fixtures, "
                 "%d failures\n", good, bad, failures);
     status = failures == 0 ? 0 : 1;

@@ -2342,6 +2342,17 @@ process_option()
 ###############################################################################
 # Unrecognized flag handling logic for the driver.
 ###############################################################################
+    --cir_max_depth=*)
+#     A front end option of the CIR back end (the nesting limit of the
+#     stream).  Only a base that sets EDG_CIR_FE_OPTIONS (cir-env) passes
+#     it on; for the others it is an invalid keyword option, as any other
+#     --* option that is not listed above.
+      if [ "$EDG_CIR_FE_OPTIONS" = 1 ] ; then
+        feoptions=$feoptions" $arg"
+      else
+        invalid_keyword_option=1
+      fi
+      ;;
     --*)
       # An invalid keyword option -- this is handled by the caller
       invalid_keyword_option=1

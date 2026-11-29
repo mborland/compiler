@@ -52,10 +52,12 @@ in the table; `--steps-for AREAS` only prints the set and exits.  The mapping
   writer     the ECIL writer, the FE side of the stream: cir-suite (the
              writer goldens), corpus, cpp-corpus, asm-diff, cpp-asm-diff,
              modes, cpp-modes, poison, opt-corpus, writer-stress,
-             cpp-writer-stress, symbols, mixed-tu, support-sweep
+             cpp-writer-stress, symbols, mixed-tu, support-sweep, perf
+             (the lean form, below)
   library    cir_src (the library): ctest (with lit), cir-suite (the cirgen
              run tests), corpus, cpp-corpus, asm-diff, cpp-asm-diff,
-             opt-corpus, modes, cpp-modes, support-sweep
+             opt-corpus, modes, cpp-modes, support-sweep, perf (the lean
+             form, below)
   fe-options CIR-gated front end options and macros: release-smoke
   linkage    symbol names, linkage, comdats: symbols, mixed-tu
   eccp       util/eccp.sh and the eccp configuration of the base (how the
@@ -104,10 +106,18 @@ late-name check of the writer on the large units, for S4 checkpoints) and
 `perf` (perf alone: the instruction counts against the baseline).
 
 The cheap, relevant steps belong to the areas; the expensive ones
-(crash-sweep, perf, rss, stress, cpp-stress, m4-stress) run at toolchain and
+(crash-sweep, rss, stress, cpp-stress, m4-stress) run at toolchain and
 milestone gates only, so a writer or library slice that touches nothing a
-crash, a memory or a speed gate would notice does not pay for them: say in
-the slice's report why it cannot affect them.
+crash or a memory gate would notice does not pay for them: say in the
+slice's report why it cannot affect them.
+
+Perf is never skipped: the writer and library areas run it in a lean form
+(the pinned real-world units at -O0 only, one timing run, no big files, no
+corpus, no targets; about 10 minutes, compared with the same rows of the
+baseline), unless a declared area is toolchain, speed or perf, or the
+--perf-* options are given, which run the full step.  `--skip perf` is
+refused with --milestone and needs `--skip-reason perf=REASON` (the reason
+goes into the table).
 
 The areas are checked against the change set, so that a lean gate cannot
 leave out what the change touches: with --lean-base REF (the files of
@@ -191,7 +201,11 @@ Steps (names for --only/--skip):
              stale and fails); cpp-corpus has the same check
   modes      in-process and two-process output identical over the corpus
   stress     edg-cir-stress (deep nesting through the two-process path,
-             each case within --stress-timeout, 3600 s)
+             the ladders sized from their measured bracket depth under the
+             nesting limit, one over it that the writer must refuse and one
+             that passes with the limit raised; each case within
+             --stress-timeout, 180 s: the floor; the slowest case takes 8 s
+             at the limit of 4096 on clang4, and 87 s at 16384)
   abi-diff   (--with-m4 or --only) edg-cir-abi-diff batch --vbases over
              dev_tools/cir-abi-cases/{s1,s2} and the clang vtable-layout and
              thunk tests (copied from --llvm-project): passes iff no block
@@ -240,7 +254,7 @@ Steps (names for --only/--skip):
              mixed-tu cases from its mixed-tu step (else the named cases run
              with g++ and clang).  Then `make_support.py --check --gate
              SUPPORT_GATE` (the constant of this file that every gate sets to
-             its own id; M6.1c) must pass: the rows, the test kinds and the
+             its own id; M6.1d) must pass: the rows, the test kinds and the
              rendered files
   attr-diff  (--with-m4 or --only) edg-cir-attr-diff at -O0 and -O2 (ours
              without the LLVM passes) over the C and C++ smoke lists and the
@@ -456,10 +470,10 @@ AREA_STEPS = {
   'writer': ('cir-suite', 'corpus', 'cpp-corpus', 'asm-diff',
              'cpp-asm-diff', 'modes', 'cpp-modes', 'poison', 'opt-corpus',
              'writer-stress', 'cpp-writer-stress', 'symbols', 'mixed-tu',
-             'support-sweep'),
+             'support-sweep', 'perf'),
   'library': ('ctest', 'cir-suite', 'corpus', 'cpp-corpus', 'asm-diff',
               'cpp-asm-diff', 'opt-corpus', 'modes', 'cpp-modes',
-              'support-sweep'),
+              'support-sweep', 'perf'),
   'fe-options': ('release-smoke',),
   'linkage': ('symbols', 'mixed-tu'),
   'eccp': ('cir-suite', 'corpus', 'cpp-corpus', 'opt-corpus', 'mixed-tu',
@@ -491,6 +505,18 @@ AREA_STEPS = {
   'names': ('names-check',),
   'perf': ('perf',),
 }
+# The areas that run the full perf step; without one of them a lean gate runs
+# the lean form of perf (see perf_is_lean).
+FULL_PERF_AREAS = ('toolchain', 'speed', 'perf')
+
+
+def perf_is_lean(areas: List[str]) -> bool:
+  '''Whether a lean gate for these areas runs the lean form of perf: the
+  areas choose perf, and none of them is one that wants the full step.'''
+  return ('perf' in lean_steps(areas)[0]
+          and not set(areas) & set(FULL_PERF_AREAS))
+
+
 # Why the steps that a new toolchain pin does not need are skipped (used
 # when `toolchain` is the only area of a lean gate).
 TOOLCHAIN_SKIPS = {
@@ -1487,28 +1513,49 @@ def step_smoke(ctx: Context) -> Tuple[bool, str]:
   return ok, ', '.join(parts)
 
 
+# The per-test limit (-T) of the cir suite: a cancelled test fails the step,
+# and the slowest test (writer-cxx-constexpr-ctor-array-under) takes 47 to
+# 56 s unloaded, so the limit leaves more than 5 times that under load.
+CIR_SUITE_TEST_TIMEOUT = 300
+
+
 def step_cir_suite(ctx: Context) -> Tuple[bool, str]:
   '''The cir suite (tests/tests/cir: the writer goldens and the cirgen run
-  tests) in both configs: every case passes and nothing differs from the
-  recorded expectations.'''
+  tests) in both configs: every case passes, no test was cancelled (an "X"
+  line of the log, or a KILLED or TIMEOUT case; a cancelled test is a
+  failure) and nothing differs from the recorded expectations.  The log of
+  each configuration is kept as log-<config>.txt.'''
   parts = []
   ok = True
+  step_dir = ctx.out / 'cir-suite'
+  changes: List[str] = []
+  cancelled: List[str] = []
   for config in ('edg_x86_64_cir', 'edg_x86_64_cir_2p'):
-    run = edgy_run(ctx, 'cir-suite', config, 'cir', '')
+    run = edgy_run(ctx, 'cir-suite', config, 'cir', '',
+                   timeout = CIR_SUITE_TEST_TIMEOUT)
     if run is None:
       return False, f"no run for {config}"
     results, _ = summarize_run(ctx, 'cir-suite', run, config,
                                f"{config}.json")
     failing = [r for r in results if r['bucket'] != 'PASS']
-    log = (ctx.out / 'cir-suite' / 'log.txt').read_text(errors = 'replace')
+    killed = killed_tests(ctx, 'cir-suite', results)
+    log = step_dir / 'log.txt'
+    text = log.read_text(errors = 'replace') if log.exists() else ''
+    if log.exists():
+      log.rename(step_dir / f"log-{config}.txt")
+    changes += [l for l in text.splitlines() if re.match(r'^[+-] \S', l)]
+    cancelled += [f"{config} {name}" for name in sorted(set(killed))]
     parts.append(f"{config} {len(results) - len(failing)}/{len(results)} pass")
-    ok = ok and bool(results) and not failing
-  changes = [l for l in log.splitlines() if re.match(r'^[+-] \S', l)]
-  (ctx.out / 'cir-suite' / 'status-changes.txt').write_text(
+    ok = ok and bool(results) and not failing and not killed
+  (step_dir / 'status-changes.txt').write_text(
     '\n'.join(changes) + ('\n' if changes else ''))
-  return ok and not changes, '; '.join(parts) + (
-    f"; {len(changes)} lines differ from the recorded expectations"
-    if changes else '')
+  detail = '; '.join(parts)
+  if cancelled:
+    detail += (f"; {len(cancelled)} test(s) cancelled or killed "
+               f"({', '.join(cancelled[:3])})")
+  if changes:
+    detail += f"; {len(changes)} lines differ from the recorded expectations"
+  return ok and not changes, detail
 
 
 STATUS_TRIAGE = 'tests/.edgy/filters/cir-status-triage.txt'
@@ -2951,12 +2998,20 @@ def step_perf(ctx: Context) -> Tuple[bool, str]:
   command = (f"python3 dev_tools/bin/edg-cir-perf -j {BUILD_JOBS} "
              f"--big-functions {ctx.args.rss_functions} "
              f"--json {shlex.quote(rel(ctx, new_json))}")
+  lean = bool(getattr(ctx.args, 'perf_lean', False))
   only = ['big', 'corpus']
-  if (ctx.tree / 'cir_src/scripts/ecil-stress-gen.py').exists():
+  if lean:
+    # The lean form (perf_is_lean): the pinned real-world units at -O0, one
+    # timing run (only the instruction counts are compared).
+    only = ['realworld']
+    command += (f" --units pinned --boost-include "
+                f"{shlex.quote(ctx.args.boost_include)} --no-clang "
+                f"--repeat 1")
+  elif (ctx.tree / 'cir_src/scripts/ecil-stress-gen.py').exists():
     # The library on a generated C++ stream (a first look at C++ shapes).
     only.append('streams')
     command += ' --stream cxx_funcs:6000'
-  if ctx.args.perf_realworld:
+  if ctx.args.perf_realworld and not lean:
     # The pinned real-world units (their library instructions are the
     # targets of slice S1); the Boost ones need the Boost headers inside the
     # tree.
@@ -2964,7 +3019,7 @@ def step_perf(ctx: Context) -> Tuple[bool, str]:
     command += (f" --units {shlex.quote(ctx.args.perf_realworld)} "
                 f"--boost-include {shlex.quote(ctx.args.boost_include)} "
                 f"--no-clang")
-  if 'cxx' in ctx.args.perf_only:
+  if 'cxx' in ctx.args.perf_only and not lean:
     # A generated C++ file through the front end (four configurations) and
     # through the default C generating front end and gcc.  The default
     # front end of build/gcc-release must be built first.
@@ -2973,9 +3028,9 @@ def step_perf(ctx: Context) -> Tuple[bool, str]:
                f"edg_prelink -j{BUILD_JOBS}")
     only.append('cxx')
   command += f" --only {','.join(only)}"
-  if ctx.args.perf_levels != '0':
+  if ctx.args.perf_levels != '0' and not lean:
     command += f" --levels {ctx.args.perf_levels}"
-  if ctx.args.perf_sample > 1:
+  if ctx.args.perf_sample > 1 and not lean:
     command += f" --sample {ctx.args.perf_sample}"
   if in_cir_env(ctx, 'perf', command) != 0 or not new_json.exists():
     return False, 'edg-cir-perf failed (see log.txt)'
@@ -2999,9 +3054,11 @@ def step_perf(ctx: Context) -> Tuple[bool, str]:
       return False, f"the perf baseline {baseline} does not exist"
     limit = ctx.args.perf_max_regression
     before = json.loads(Path(baseline).read_text())
-    worst, compared, problems = perf_worst_change(before, after)
+    worst, compared, problems = perf_worst_change(before, after, lean)
     detail = (f"largest instruction count change {worst:+.2f}% over "
               f"{compared} rows (limit {limit}%; table.md)")
+    if lean:
+      detail += ' (lean: the pinned real-world units at -O0)'
     if compared == 0:
       problems.append('no row of the perf run could be compared with the '
                       'baseline')
@@ -3036,12 +3093,14 @@ def step_perf(ctx: Context) -> Tuple[bool, str]:
   return passes, detail
 
 
-def perf_worst_change(before: dict, after: dict
+def perf_worst_change(before: dict, after: dict, lean: bool = False
                       ) -> Tuple[float, int, List[str]]:
   '''The largest increase (percent, negative if every row shrank) of an
   instruction count between two perf.json files, the number of rows that both
   have, and the problems: a row of the baseline (with a count) that the new
-  run lacks or has with a count of zero (which would hide a regression).'''
+  run lacks or has with a count of zero (which would hide a regression).
+  With `lean` (the run of perf_is_lean) only the real-world units at -O0 are
+  compared: the run measured nothing else.'''
   worst = None
   compared = 0
   problems: List[str] = []
@@ -3052,7 +3111,8 @@ def perf_worst_change(before: dict, after: dict
     worst = change if worst is None else max(worst, change)
     compared += 1
 
-  for section in ('big', 'big_cxx', 'streams', 'big_O2', 'big_cxx_O2'):
+  for section in (() if lean else
+                  ('big', 'big_cxx', 'streams', 'big_O2', 'big_cxx_O2')):
     for name, entry in before.get(section, {}).items():
       old = entry.get('ir')
       if not old:
@@ -3062,7 +3122,7 @@ def perf_worst_change(before: dict, after: dict
         note(old, new)
       else:
         problems.append(f"{section}/{name} is missing or 0 in the new run")
-  for key in ('fe_ir', 'cir_ir'):
+  for key in (() if lean else ('fe_ir', 'cir_ir')):
     old = before.get('corpus', {}).get(key)
     if old:
       new = after.get('corpus', {}).get(key)
@@ -3075,7 +3135,7 @@ def perf_worst_change(before: dict, after: dict
   if 'realworld' in after:
     for unit, levels in before.get('realworld', {}).items():
       for level_name, old_entry in levels.items():
-        if 'error' in old_entry:
+        if 'error' in old_entry or (lean and level_name != 'O0'):
           continue
         new_entry = after['realworld'].get(unit, {}).get(level_name, {})
         for key in ('fe_ir', 'cir_ir'):
@@ -4049,7 +4109,7 @@ def check_baselines(args: argparse.Namespace, steps: List[str]
 # The support table's gate (cir_src/doc/support/make_support.py --gate): the
 # gate whose thresholds support-sweep enforces.  Every gate sets it to its
 # own id (it must be one of make_support.py's GATES).
-SUPPORT_GATE = 'M6.1c'
+SUPPORT_GATE = 'M6.1d'
 SUPPORT_DIR = 'cir_src/doc/support'
 SUPPORT_FEATURES = 'tests/tests/cir/features'
 # The configurations that the sweep runs; the second one only runs the
@@ -4390,6 +4450,13 @@ def main() -> None:
                              'perf step (0,2 adds the -O2 rows big_O2 and '
                              'big_cxx_O2; the default is 0, the M4 set, and '
                              '0,2 with --milestone)')
+  parser.add_argument('--perf-lean', action = 'store_true',
+                      help = 'the lean form of step perf: the pinned '
+                             'real-world units at -O0, compared with the '
+                             'same rows of the baseline (a lean gate whose '
+                             'areas are not toolchain, speed or perf sets '
+                             'it itself, unless a --perf-realworld, '
+                             '--perf-levels or --perf-targets is given)')
   parser.add_argument('--perf-measure-only', action = 'store_true',
                       help = 'step perf may run without a baseline (pass '
                              '--perf-baseline "" and this); it then only '
@@ -4448,12 +4515,12 @@ def main() -> None:
                              'step: it is killed, the step\'s containers '
                              'stop and the step fails (STEP_TIMEOUTS has '
                              'shorter limits for some steps)')
-  parser.add_argument('--stress-timeout', type = int, default = 3600,
+  parser.add_argument('--stress-timeout', type = int, default = 180,
                       help = 'per-case limit of edg-cir-stress in the stress '
-                             'step (the 20000-rung else-if ladder takes '
-                             'about 24 minutes on clang4 and 3 minutes on '
-                             'the old box: it is quadratic and latency '
-                             'bound)')
+                             'step (a floor: the slowest case, the 4088-deep '
+                             'init nest, takes 8 s at the nesting limit of '
+                             '4096 on clang4, M6.1d; measure again if the '
+                             'limit or the library changes)')
   parser.add_argument('--step-timeout', action = 'append', default = [],
                       metavar = 'STEP=SECONDS',
                       help = 'a time limit for the commands of one step')
@@ -4578,6 +4645,11 @@ def main() -> None:
     if args.steps_for:
       sys.exit(0)
     args.only = ','.join(lean_set)
+    if (perf_is_lean(lean_areas) and not args.milestone and
+        args.perf_realworld is None and args.perf_levels is None and
+        args.perf_targets is None):
+      args.perf_lean = True
+      print('perf: the lean form (the pinned real-world units at -O0)')
 
   resolve_perf_options(args)
   if args.milestone and args.allow_missing_baselines:
@@ -4594,11 +4666,22 @@ def main() -> None:
   unknown = [s for s in [*only, *skip] if s not in STEPS]
   if unknown:
     parser.error(f"unknown step(s): {', '.join(unknown)}")
+  explicit_reasons: Dict[str, str] = {}
   for item in args.skip_reason:
     step, _, reason = item.partition('=')
     if step not in STEPS or not reason.strip():
       parser.error(f"--skip-reason {item!r}: STEP=REASON with a known step")
     skip_reasons[step] = reason.strip()
+    explicit_reasons[step] = reason.strip()
+  # Perf is never skipped: a skip is a decision that is written down, and a
+  # milestone gate does not allow it.
+  if 'perf' in skip:
+    if args.milestone:
+      parser.error('--skip perf is refused with --milestone (perf is never '
+                   'skipped at a milestone)')
+    if 'perf' not in explicit_reasons:
+      parser.error('--skip perf needs --skip-reason perf=REASON (perf is '
+                   'never skipped without a reason)')
   selected = [s for s in STEPS if s in only and s not in skip]
   # A baseline that is missing or empty is a failure, not a silent skip.
   baselines_ok, baseline_lines = check_baselines(args, selected)

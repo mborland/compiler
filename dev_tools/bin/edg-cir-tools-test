@@ -1168,6 +1168,30 @@ class OptPlumbingTest(unittest.TestCase):
       self.assertEqual(self.map_options('', argument), '')
       self.assertEqual(self.map_options('0', argument), '')
 
+  def pass_through(self, enabled: str) -> str:
+    '''What eccp's `--cir_max_depth=*)` branch of process_option does with
+    --cir_max_depth=7: (feoptions, invalid_keyword_option).'''
+    text = (BIN.parent.parent / 'util' / 'eccp.sh').read_text()
+    start = text.index('    --cir_max_depth=*)')
+    end = text.index('    --*)', start)
+    script = ('feoptions=; invalid_keyword_option=0; '
+              'arg=--cir_max_depth=7\ncase $arg in\n' + text[start:end] +
+              '\nesac\nprintf "%s|%s" "$feoptions" "$invalid_keyword_option"'
+              '\n')
+    proc = subprocess.run(
+      ['sh', '-c', script], text = True, stdout = subprocess.PIPE,
+      env = {**os.environ, 'EDG_CIR_FE_OPTIONS': enabled})
+    return proc.stdout
+
+  def test_eccp_passes_the_nesting_limit_only_for_the_cir_base(self) -> None:
+    self.assertEqual(self.pass_through('1'), ' --cir_max_depth=7|0')
+    # The other bases still treat it as an invalid keyword option, as before.
+    self.assertEqual(self.pass_through(''), '|1')
+    self.assertEqual(self.pass_through('0'), '|1')
+    config = (BIN.parent.parent / 'bases/docker/cir-env/gcc/edg_eccp_config'
+              ).read_text()
+    self.assertIn('\nEDG_CIR_FE_OPTIONS=1\n', config)
+
   def test_two_process_wrapper_forwards_the_level(self) -> None:
     with tempfile.TemporaryDirectory() as tmp:
       root = Path(tmp)
@@ -1202,6 +1226,75 @@ class OptPlumbingTest(unittest.TestCase):
       args = (root / 'fe.args').read_text().split()
       self.assertEqual(args[0:3], ['--ecil_output=' + args[0].split('=', 1)[1],
                                    '--cir_opt_level=1', '-w'])
+
+      # The nesting limit goes to edg-cir as --max-depth=N, only when given;
+      # the last one wins, and 0 (no limit) is forwarded as it is.
+      self.assertNotIn('--max-depth', level('-w'))
+      self.assertIn(' --max-depth=100 ', level('--cir_max_depth=100', '-w'))
+      self.assertIn(' --max-depth=0 ',
+                    level('--cir_max_depth=100', '--cir_max_depth=0'))
+      self.assertIn(' --max-depth=7 ',
+                    level('--cir_max_depth=0', '--cir_max_depth=007'))
+      self.assertIn(' --max-depth=4294967294 ',
+                    level('--cir_max_depth=4294967294'))
+      # It does not disturb the level, and the front end still gets it.
+      text = level('--cir_opt_level=2', '--cir_max_depth=5')
+      self.assertIn(' -O2 ', text)
+      self.assertIn(' --max-depth=5 ', text)
+      args = (root / 'fe.args').read_text().split()
+      self.assertIn('--cir_max_depth=5', args)
+
+      # The space form (--KEY N) is read like the = form, and the front end
+      # gets the two arguments as they were.
+      text = level('--cir_max_depth', '100', '-w')
+      self.assertIn(' --max-depth=100 ', text)
+      args = (root / 'fe.args').read_text().split()
+      at = args.index('--cir_max_depth')
+      self.assertEqual(args[at:at + 3], ['--cir_max_depth', '100', '-w'])
+      self.assertIn(' -O3 ', level('--cir_opt_level', '3'))
+      self.assertIn(' -O1 ', level('--cir_opt_level=3', '--cir_opt_level',
+                                   '1'))
+      # The last one wins across the forms.
+      text = level('--cir_max_depth=5', '--cir_max_depth', '0')
+      self.assertIn(' --max-depth=0 ', text)
+      text = level('--cir_max_depth', '8', '--cir_max_depth=0')
+      self.assertIn(' --max-depth=0 ', text)
+      # A value that is not a number is the front end's to reject (nothing is
+      # forwarded).
+      self.assertNotIn('--max-depth', level('--cir_max_depth', 'x'))
+      # After "--" nothing is an option.
+      self.assertNotIn('--max-depth',
+                       level('--', '--cir_max_depth=7', 'x.c'))
+      # An option that is not an abbreviation of these is untouched.
+      level('--cir_other=1', '--c11')
+      # The options of the front end that start like the two names (eccp
+      # gives --c for a C side file) are passed through, not refused.
+      for option in ('--c', '--c11', '--c++17', '--cfront_2.1', '--cpp',
+                     '--ci_other'):
+        (root / 'fe.args').unlink(missing_ok = True)
+        level(option, '-w')
+        self.assertIn(option, (root / 'fe.args').read_text().split(), option)
+
+      def refused(*options: str) -> subprocess.CompletedProcess:
+        (root / 'fe.args').unlink(missing_ok = True)
+        return subprocess.run([str(BIN / 'cpfe-cir-2p'), *options,
+                               f"--gen_c_file_name={root / 'out.s'}", 'x.c'],
+                              env = env, stdout = subprocess.PIPE,
+                              stderr = subprocess.STDOUT, text = True)
+
+      # The front end takes a unique prefix of a keyword: the wrapper cannot
+      # tell what it would resolve to, so it refuses these, in both forms,
+      # without running anything.
+      for option in ('--cir_max=0', '--cir_m', '--cir_ma=3', '--cir_o=2',
+                     '--cir_opt', '--cir_opt_lev=1', '--cir_max_dep',
+                     '--cir_', '--ci', '--cir', '--cir=1'):
+        proc = refused(option, '5')
+        self.assertEqual(proc.returncode, 2, option + proc.stdout)
+        self.assertIn('spell the option in full', proc.stdout)
+        self.assertFalse((root / 'fe.args').exists(), option)
+      # The full names and other options are not refused.
+      self.assertEqual(refused('--cir_max_depth=4').returncode, 0)
+      self.assertEqual(refused('--cir_max_depth', '4').returncode, 0)
 
 
 class CheckpointTest(unittest.TestCase):
@@ -1544,17 +1637,19 @@ class LeanAreas(unittest.TestCase):
     self.assertEqual(set(gate.AREA_STEPS['library']), {
       'ctest', 'cir-suite', 'corpus', 'cpp-corpus', 'asm-diff',
       'cpp-asm-diff', 'opt-corpus', 'modes', 'cpp-modes',
-      'support-sweep'})
+      'support-sweep', 'perf'})
     self.assertEqual(set(gate.AREA_STEPS['writer']), {
       'cir-suite', 'corpus', 'cpp-corpus', 'asm-diff', 'cpp-asm-diff',
       'modes', 'cpp-modes', 'poison', 'opt-corpus', 'writer-stress',
-      'cpp-writer-stress', 'symbols', 'mixed-tu', 'support-sweep'})
-    expensive = {'crash-sweep', 'perf', 'rss', 'stress', 'cpp-stress',
-                 'm4-stress'}
+      'cpp-writer-stress', 'symbols', 'mixed-tu', 'support-sweep', 'perf'})
+    # (perf is in the writer and library areas, in its lean form)
+    expensive = {'crash-sweep', 'rss', 'stress', 'cpp-stress', 'm4-stress'}
     for area in ('library', 'writer', 'eccp', 'tests', 'linkage',
                  'fe-options', 'pylibs'):
       self.assertFalse(expensive & set(gate.AREA_STEPS[area]), area)
-    self.assertTrue(expensive <= set(gate.AREA_STEPS['toolchain']))
+    for area in ('eccp', 'tests', 'linkage', 'fe-options', 'pylibs'):
+      self.assertNotIn('perf', gate.AREA_STEPS[area], area)
+    self.assertTrue(expensive | {'perf'} <= set(gate.AREA_STEPS['toolchain']))
 
   def test_the_filters_of_the_tests_have_their_own_steps(self):
     self.assertEqual(gate.AREA_STEPS['tests-triage'], ('opt-corpus',))
@@ -1700,6 +1795,334 @@ class LeanAreas(unittest.TestCase):
                            str(listing))
       self.assertEqual(proc.returncode, 2, proc.stdout)
       self.assertIn('area shared-src', proc.stdout)
+
+
+class PerfIsNeverSkipped(unittest.TestCase):
+  '''M6.1d T1: perf joins the writer and library areas in a lean form, and
+  --skip perf needs a reason and is refused with --milestone.'''
+
+  def test_the_lean_form_is_for_the_writer_and_library_areas(self):
+    for areas in (['writer'], ['library'], ['writer', 'library', 'tests']):
+      self.assertTrue(gate.perf_is_lean(areas), areas)
+    # The areas that run the full step, and the areas without perf.
+    for areas in (['toolchain'], ['library', 'speed'], ['writer', 'perf'],
+                  ['library', 'toolchain']):
+      self.assertFalse(gate.perf_is_lean(areas), areas)
+    for areas in (['tooling'], ['linkage'], ['tests']):
+      self.assertFalse(gate.perf_is_lean(areas), areas)
+      self.assertNotIn('perf', gate.lean_steps(areas)[0])
+
+  def lean_pair(self, tail = 0.0):
+    def units(value):
+      return {'boost/mp11': {'O0': {'fe_ir': value, 'cir_ir': value},
+                             'O2': {'fe_ir': value, 'cir_ir': value}}}
+    before = {'big': {'c': {'ir': 1000}}, 'corpus': {'fe_ir': 5, 'cir_ir': 5},
+              'realworld': units(100)}
+    after = {'realworld': {'boost/mp11': {
+      'O0': {'fe_ir': 101, 'cir_ir': 103}}}}
+    return before, after
+
+  def test_the_lean_comparison_has_the_measured_rows_only(self):
+    before, after = self.lean_pair()
+    # The full comparison misses the big file, the corpus and -O2 rows ...
+    problems = gate.perf_worst_change(before, after)[2]
+    self.assertTrue(any('big/c' in p for p in problems), problems)
+    self.assertTrue(any('O2' in p for p in problems), problems)
+    # ... the lean one compares the -O0 rows and nothing else.
+    worst, compared, problems = gate.perf_worst_change(before, after, True)
+    self.assertEqual((compared, problems), (2, []))
+    self.assertAlmostEqual(worst, 3.0)
+    # A unit that stopped compiling still fails the lean comparison.
+    after['realworld']['boost/mp11']['O0'] = {'error': 'x'}
+    problems = gate.perf_worst_change(before, after, True)[2]
+    self.assertTrue(any('mp11/O0' in p for p in problems), problems)
+
+  def run_gate(self, *arguments):
+    return subprocess.run([sys.executable, str(BIN / 'edg-cir-gate-evidence'),
+                           *arguments], text = True, stdout = subprocess.PIPE,
+                          stderr = subprocess.STDOUT)
+
+  def test_skipping_perf_needs_a_reason(self):
+    proc = self.run_gate('--only', 'tools-test,perf', '--skip', 'perf')
+    self.assertEqual(proc.returncode, 2, proc.stdout)
+    self.assertIn('--skip perf needs --skip-reason perf=', proc.stdout)
+    # (a reason for another step is no reason for perf)
+    proc = self.run_gate('--only', 'tools-test,perf', '--skip', 'perf',
+                         '--skip-reason', 'rss=no change')
+    self.assertEqual(proc.returncode, 2, proc.stdout)
+    self.assertIn('needs --skip-reason perf=', proc.stdout)
+
+  def test_a_milestone_never_skips_perf(self):
+    proc = self.run_gate('--milestone', '--skip', 'perf', '--skip-reason',
+                         'perf=not today')
+    self.assertEqual(proc.returncode, 2, proc.stdout)
+    self.assertIn('refused with --milestone', proc.stdout)
+
+  def lean_gate_args(self, *arguments):
+    '''The perf_lean that the step perf sees in a lean gate over a changed
+    file of src/ecil_write.c (the writer area), with --skip-reason of the
+    steps that are not run.'''
+    seen = {}
+
+    def fake_perf(ctx):
+      seen['perf_lean'] = ctx.args.perf_lean
+      seen['perf_realworld'] = ctx.args.perf_realworld
+      return True, 'ran'
+
+    with tempfile.TemporaryDirectory() as tmp:
+      listing = Path(tmp) / 'files.txt'
+      listing.write_text('src/ecil_write.c\n')
+      saved = (sys.argv, gate.image_ids, dict(gate.STEP_FUNCTIONS))
+      sys.argv = ['edg-cir-gate-evidence', '--tree', str(BIN.parent.parent),
+                  '--out', str(Path(tmp) / 'ev'), '--changed-files',
+                  str(listing), '--allow-missing-baselines', *arguments]
+      gate.image_ids = lambda: {}
+      gate.STEP_FUNCTIONS.clear()
+      gate.STEP_FUNCTIONS.update(
+        {step: (lambda ctx: (True, 'ran')) for step in gate.STEPS})
+      gate.STEP_FUNCTIONS['perf'] = fake_perf
+      try:
+        with contextlib.redirect_stdout(io.StringIO()):
+          try:
+            gate.main()
+          except SystemExit:
+            pass
+      finally:
+        sys.argv, gate.image_ids = saved[0], saved[1]
+        gate.STEP_FUNCTIONS.clear()
+        gate.STEP_FUNCTIONS.update(saved[2])
+    return seen
+
+  def test_a_lean_gate_runs_the_lean_form(self):
+    self.assertTrue(self.lean_gate_args('--lean', 'writer')['perf_lean'])
+    self.assertTrue(
+      self.lean_gate_args('--lean', 'writer,library')['perf_lean'])
+
+  def test_a_lean_gate_with_the_full_areas_or_options_runs_the_full_step(self):
+    self.assertFalse(self.lean_gate_args(
+      '--lean', 'writer,speed')['perf_lean'])
+    seen = self.lean_gate_args('--lean', 'writer', '--perf-realworld',
+                               'pinned')
+    self.assertFalse(seen['perf_lean'])
+    self.assertEqual(seen['perf_realworld'], 'pinned')
+
+
+class CirSuiteCancelled(unittest.TestCase):
+  '''M6.1d T2: a test that edgy cancelled (an "X" line) fails cir-suite.'''
+
+  def run_step(self, logs):
+    '''step_cir_suite with a fake edgy: logs[config] is the log text that
+    the run of that configuration appends.'''
+    import types
+    with tempfile.TemporaryDirectory() as tmp:
+      out = Path(tmp)
+      ctx = types.SimpleNamespace(out = out)
+      saved = (gate.edgy_run, gate.summarize_run)
+
+      def fake_run(ctx, step, config, filters, types_, **kwargs):
+        (out / step).mkdir(exist_ok = True)
+        with open(out / step / 'log.txt', 'a') as log:
+          log.write(logs[config])
+        return Path(config)
+
+      def fake_summary(ctx, step, run, config, json_name, extra = None,
+                       text_tag = ''):
+        return [{'path': 'cir/a.cpp', 'bucket': 'PASS'}], ''
+
+      gate.edgy_run, gate.summarize_run = fake_run, fake_summary
+      try:
+        result = gate.step_cir_suite(ctx)
+      finally:
+        gate.edgy_run, gate.summarize_run = saved
+      names = sorted(p.name for p in (out / 'cir-suite').iterdir())
+      return result, names
+
+  def test_the_suite_runs_with_the_per_test_limit_of_300_seconds(self):
+    import types
+    limits = []
+    with tempfile.TemporaryDirectory() as tmp:
+      out = Path(tmp)
+      ctx = types.SimpleNamespace(out = out)
+      saved = (gate.edgy_run, gate.summarize_run)
+
+      def fake_run(ctx, step, config, filters, types_, **kwargs):
+        limits.append((config, filters, kwargs.get('timeout')))
+        (out / step).mkdir(exist_ok = True)
+        return Path(config)
+
+      gate.edgy_run = fake_run
+      gate.summarize_run = lambda *a, **k: ([{'path': 'cir/a.cpp',
+                                              'bucket': 'PASS'}], '')
+      try:
+        gate.step_cir_suite(ctx)
+      finally:
+        gate.edgy_run, gate.summarize_run = saved
+    self.assertEqual(gate.CIR_SUITE_TEST_TIMEOUT, 300)
+    self.assertEqual(limits, [('edg_x86_64_cir', 'cir', 300),
+                              ('edg_x86_64_cir_2p', 'cir', 300)])
+
+  def test_a_clean_run_passes_and_keeps_a_log_per_configuration(self):
+    (ok, detail), names = self.run_step({
+      'edg_x86_64_cir': 'ok\n', 'edg_x86_64_cir_2p': 'ok\n'})
+    self.assertTrue(ok, detail)
+    self.assertIn('log-edg_x86_64_cir.txt', names)
+    self.assertIn('log-edg_x86_64_cir_2p.txt', names)
+    self.assertNotIn('log.txt', names)
+
+  def test_a_cancelled_test_fails_in_either_configuration(self):
+    for config in ('edg_x86_64_cir', 'edg_x86_64_cir_2p'):
+      logs = {'edg_x86_64_cir': 'ok\n', 'edg_x86_64_cir_2p': 'ok\n'}
+      logs[config] = 'X cir/writer/slow.cpp\n'
+      (ok, detail), _ = self.run_step(logs)
+      self.assertFalse(ok, config)
+      self.assertIn('1 test(s) cancelled', detail)
+      self.assertIn(f"{config} cir/writer/slow.cpp", detail)
+
+  def test_a_difference_from_the_recorded_expectations_still_fails(self):
+    (ok, detail), _ = self.run_step({
+      'edg_x86_64_cir': '- cir/a.cpp\n', 'edg_x86_64_cir_2p': 'ok\n'})
+    self.assertFalse(ok)
+    self.assertIn('1 lines differ', detail)
+
+
+class StressLadder(unittest.TestCase):
+  '''M6.1d D3: edg-cir-stress is parameterized on the nesting limit, which it
+  reads from ecil_format.h; the nests are sized from their measured bracket
+  depth (an else-if rung is three brackets), the ladders sit under it, one
+  case is over it and must be refused with a diagnosis, one passes with the
+  limit raised.'''
+
+  def make_root(self, tmp, cap = 120, diagnose = True):
+    '''A fake repository root: the header with the limit, an eccp that
+    writes a stream holding the depth of the source (3 brackets a rung of an
+    else-if ladder plus 1; a block or a struct level is 1 plus 1) and
+    refuses a source over the limit that it was given, naming the option as
+    the writer does, and an edg-cir that records its options and prints the
+    depth like --stats.'''
+    root = Path(tmp)
+    (root / 'cir_src/include/edg_cir').mkdir(parents = True)
+    (root / 'cir_src/include/edg_cir/ecil_format.h').write_text(
+      f"#define ECIL_MAX_DEPTH_DEFAULT {cap}u  /* placeholder */\n")
+    (root / 'build/gcc-cir').mkdir(parents = True)
+    (root / 'build/gcc-cir/environment.sh').write_text(
+      f"export CPFE_CIR=\"/bin/true\"\n"
+      f"export EDG_CIR_TOOL=\"{root / 'edg-cir'}\"\n")
+    (root / 'util').mkdir()
+    eccp = root / 'util/eccp.sh'
+    eccp.write_text(f'''#!/bin/sh
+source=$4
+[ -n "$source" ] || source=$3
+rungs=$(grep -c 'else if' "$source")
+blocks=$(grep -c 'x++' "$source")
+levels=$(grep -c '^struct S' "$source")
+depth=1
+[ "$rungs" -gt 0 ] && depth=$((3 * rungs + 1))
+[ "$blocks" -gt 0 ] && depth=$((blocks + 1))
+[ "$levels" -gt 0 ] && depth=$((levels + 1))
+limit={cap}
+case "$EDG_CPFE_DEFAULT_OPTIONS" in
+  *--cir_max_depth=*) limit=${{EDG_CPFE_DEFAULT_OPTIONS##*--cir_max_depth=}} ;;
+esac
+stream=${{EDG_CPFE_DEFAULT_OPTIONS%% *}}
+stream=${{stream#--ecil_output=}}
+echo "$depth" > "$stream"
+if [ "$limit" -gt 0 ] && [ "$depth" -gt "$limit" ]; then
+  {'echo "error: nesting too deep; see --cir_max_depth"' if diagnose
+   else 'echo "error: something else"'}
+  exit 2
+fi
+exit 0
+''')
+    eccp.chmod(0o755)
+    tool = root / 'edg-cir'
+    tool.write_text('''#!/bin/sh
+echo "$@" >> "$TOOL_LOG"
+for last; do :; done
+echo "stats: max bracket depth $(cat "$last"), print 0 ms"
+while [ $# -gt 0 ]; do
+  if [ "$1" = -o ] && [ "$2" != /dev/null ]; then echo .text > "$2"; fi
+  shift
+done
+exit 0
+''')
+    tool.chmod(0o755)
+    return root
+
+  def run_stress(self, root, *options):
+    env = dict(os.environ, TOOL_LOG = str(root / 'tool.log'))
+    return subprocess.run(
+      [sys.executable, str(BIN / 'edg-cir-stress'), '--root', str(root),
+       '--timeout', '60', *options], env = env, text = True,
+      stdout = subprocess.PIPE, stderr = subprocess.STDOUT)
+
+  def test_the_nests_are_sized_by_their_depth_around_the_limit(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      root = self.make_root(tmp, cap = 120)
+      proc = self.run_stress(root, '--margin', '10',
+                             '--keep', str(root / 'keep'))
+      self.assertEqual(proc.returncode, 0, proc.stdout)
+      # A ladder of n rungs has n - 1 "else if" lines of 3 brackets and 1
+      # more: at most 110 is 37 rungs (109), at least 130 is 44 rungs (130).
+      self.assertIn('ladders 37 rungs (depth at most 110), over 44 rungs '
+                    '(depth at least 130), raised 240', proc.stdout)
+      ladder = lambda name: (root / 'keep' / f"{name}.c").read_text(
+        ).count('else if')
+      self.assertEqual(ladder('elseif'), 36)
+      self.assertEqual(ladder('elseif-over'), 43)
+      self.assertEqual(ladder('elseif-raised'), 43)
+      # The depth is read back from edg-cir --stats and shown.
+      self.assertIn('depth 109)', proc.stdout)
+      self.assertIn('depth 130)', proc.stdout)
+      # The raised case gives both processes the raised limit (twice the
+      # default); the others give edg-cir no limit option (the probes run
+      # without one: --max-depth=0).
+      log = (root / 'tool.log').read_text().splitlines()
+      self.assertEqual(sum('--max-depth=240' in l for l in log), 1, log)
+      self.assertEqual(sum('--max-depth=' in l for l in log), 7, log)
+      self.assertIn('refused', proc.stdout)
+      self.assertIn('RESULT: PASS', proc.stdout)
+
+  def test_a_case_whose_depth_is_not_where_it_should_be_fails(self):
+    # A front end that counts one more bracket per rung than the probes
+    # measured (its writer and library disagree) puts the under case over.
+    with tempfile.TemporaryDirectory() as tmp:
+      root = self.make_root(tmp, cap = 120)
+      tool = root / 'edg-cir'
+      text = tool.read_text().replace(
+        'cat "$last"', 'echo $(( $(cat "$last") + 40 ))')
+      # (only the runs that are not probes: they have no --max-depth=0)
+      tool.write_text(text.replace(
+        'echo "stats: max', 'case "$*" in *--max-depth=0*) d=$(cat "$last");;'
+        ' *) d=$(( $(cat "$last") + 40 ));; esac\n'
+        'echo "stats: max').replace(
+        'bracket depth $(echo $(( $(cat "$last") + 40 )))',
+        'bracket depth $d'))
+      proc = self.run_stress(root, '--margin', '10')
+      self.assertEqual(proc.returncode, 1, proc.stdout)
+      self.assertIn('FAIL: not under 120', proc.stdout)
+
+  def test_the_cap_option_overrides_the_header(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      root = self.make_root(tmp, cap = 120)
+      proc = self.run_stress(root, '--cap', '60', '--margin', '10')
+      # (the fake front end still has the limit of the header, so the over
+      # case is not refused: only the sizes are checked)
+      self.assertIn('limit 60: ladders 17 rungs (depth at most 50)',
+                    proc.stdout)
+
+  def test_the_over_case_fails_without_a_diagnosis(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      root = self.make_root(tmp, cap = 120, diagnose = False)
+      proc = self.run_stress(root, '--margin', '10')
+      self.assertEqual(proc.returncode, 1, proc.stdout)
+      self.assertIn('no diagnosis', proc.stdout)
+      self.assertIn('1 case(s) FAILED', proc.stdout)
+
+  def test_the_stress_script_has_no_limit_literal(self):
+    text = (BIN / 'edg-cir-stress').read_text()
+    self.assertIn('ECIL_MAX_DEPTH_DEFAULT', text)
+    self.assertNotIn('16384', text)
+    self.assertNotIn('20000', text)
 
 
 class CheckpointLean(unittest.TestCase):
@@ -3714,10 +4137,10 @@ class MilestonePreparation(unittest.TestCase):
   def test_the_comments_name_runs_and_not_deleted_scratch_files(self):
     # M6.1b A4: the 77% figure is the M5.1 trial run's (C3a) and the gate
     # measured 79%; the scratch files of M5.1 and M6 are gone (M6.1c A2:
-    # the session 3 scratch was deleted at planning).
+    # the session 3 scratch was deleted at planning; M6.1d T3: session 4's).
     text = (BIN / 'edg-cir-gate-evidence').read_text()
     for deleted in ('m5-base-rss.txt', 'm51-base-rss.txt', '.tmp/m6/s1/',
-                    '.tmp/m6/s3/'):
+                    '.tmp/m6/s3/', '.tmp/m6/s4/'):
       self.assertNotIn(deleted, text)
     flat = ' '.join(l.lstrip('# ') for l in text.splitlines())
     self.assertIn('77% of its ceiling there and at 79% in the M5.1 gate',

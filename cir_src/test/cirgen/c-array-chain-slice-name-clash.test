@@ -1,0 +1,119 @@
+; P2 review fix (M6.1d, audit C3): the helper globals of a sliced chain are
+; found again by name after the translation, so a stream symbol with the name
+; a helper would get ("__edg_slice.n2.0.0": a global of that name or an asm
+; label) must neither be read as the helper nor be erased with the helpers.
+; The slicing claims a different name for its helper.  Forced slicing (the test
+; hook EDG_CIR_TEST_CHAIN_SLICE=1); the LLVM IR is the same as without slicing.
+; REQUIRES: test-hooks
+; RUN: cat %S/Inputs/header.txt %s > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: %edg-cir --emit=llvm --no-llvm-passes -o %t.plain.ll %t.ecil
+; RUN: env EDG_CIR_TEST_CHAIN_SLICE=1 %edg-cir --emit=llvm --no-llvm-passes -o %t.sliced.ll %t.ecil
+; RUN: env EDG_CIR_TEST_CHAIN_SLICE=1 %edg-cir --stats --emit=llvm --no-llvm-passes -o %t.stats.ll %t.ecil 2>&1 | %FileCheck %s --check-prefix=STATS
+; RUN: cmp %t.plain.ll %t.sliced.ll
+; Through chunked lowering too (every chunk is translated and sliced alone).
+; RUN: env EDG_CIR_TEST_CHAIN_SLICE=1 %edg-cir --emit=llvm --no-llvm-passes --chunk-threshold=1 --chunk-functions=1 -o %t.chunk.ll %t.ecil
+; RUN: cmp %t.plain.ll %t.chunk.ll
+; RUN: %FileCheck %s --input-file=%t.sliced.ll
+; CHECK-DAG: @__edg_slice.n2.0.0 = {{.*}}global i32 7
+; CHECK-DAG: @n2 = {{.*}}global [4 x [2 x %struct.anon]]
+; STATS: stats: sliced chains {{[1-9][0-9]*}}
+
+frame DECLS
+  STR 9 "twice"
+  STR 11 "n2"
+  STR 15 "__edg_slice.n2.0.0"
+  TY_FUNC 32 1 0 [1]
+  TY_PTR 33 32
+  TY_RECORD_DECL 41 0 nil
+  TY_RECORD_BODY 41 16 16 8 0 2
+  REC_FIELD 33 0 nil nil nil 0
+  REC_FIELD 1 8 nil nil nil 0
+  TY_ARRAY 42 41 2 0
+  TY_ARRAY 43 42 4 0
+  DECL_FUNC 100 32 0 1 9
+  DECL_VAR 201 43 0 1 0 11
+  DECL_VAR 205 1 0 1 4 15
+frame REGION
+  FUNC_BEGIN 100 0
+  PARAM 1 1 1 nil 0
+  LREF 1
+  LOAD 0
+  RETURN_STMT true
+  FUNC_END 0
+frame GLOBALS
+  C_AGG_BEGIN 43
+  C_SEL 0
+  C_AGG_BEGIN 42
+  C_SEL 0
+  C_AGG_BEGIN 41
+  C_SEL 0
+  C_ADDR 33 100 0
+  C_SEL 1
+  C_INT 1 0
+  C_AGG_END
+  C_SEL 1
+  C_AGG_BEGIN 41
+  C_SEL 0
+  C_ADDR 33 100 0
+  C_SEL 1
+  C_INT 1 1
+  C_AGG_END
+  C_AGG_END
+  C_SEL 1
+  C_AGG_BEGIN 42
+  C_SEL 0
+  C_AGG_BEGIN 41
+  C_SEL 0
+  C_ADDR 33 100 0
+  C_SEL 1
+  C_INT 1 2
+  C_AGG_END
+  C_SEL 1
+  C_AGG_BEGIN 41
+  C_SEL 0
+  C_ADDR 33 100 0
+  C_SEL 1
+  C_INT 1 3
+  C_AGG_END
+  C_AGG_END
+  C_SEL 2
+  C_AGG_BEGIN 42
+  C_SEL 0
+  C_AGG_BEGIN 41
+  C_SEL 0
+  C_ADDR 33 100 0
+  C_SEL 1
+  C_INT 1 4
+  C_AGG_END
+  C_SEL 1
+  C_AGG_BEGIN 41
+  C_SEL 0
+  C_ADDR 33 100 0
+  C_SEL 1
+  C_INT 1 5
+  C_AGG_END
+  C_AGG_END
+  C_SEL 3
+  C_AGG_BEGIN 42
+  C_SEL 0
+  C_AGG_BEGIN 41
+  C_SEL 0
+  C_ADDR 33 100 0
+  C_SEL 1
+  C_INT 1 6
+  C_AGG_END
+  C_SEL 1
+  C_AGG_BEGIN 41
+  C_SEL 0
+  C_ADDR 33 100 0
+  C_SEL 1
+  C_INT 1 7
+  C_AGG_END
+  C_AGG_END
+  C_AGG_END
+  VAR_INIT 201
+  C_INT 1 7
+  VAR_INIT 205
+frame END
+  END auto 0

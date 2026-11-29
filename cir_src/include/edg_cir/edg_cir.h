@@ -58,7 +58,7 @@ Rules for callers and implementers:
 extern "C" {
 #endif /* __cplusplus */
 
-#define EDG_CIR_API_VERSION 2
+#define EDG_CIR_API_VERSION 3
 
 #if defined(_WIN32)
 #if defined(EDG_CIR_BUILDING_LIBRARY)
@@ -183,6 +183,15 @@ typedef struct an_edg_cir_options {
                                     bodies: chunks when the translation unit
                                     has at least that many; 1 = whenever it
                                     has a body, UINT32_MAX = never. */
+  uint32_t      max_depth;       /* API 3: the largest counted depth the
+                                    stream may reach after any record
+                                    (brackets, THROW and registered cleanups;
+                                    ecil_format.h, "Nesting depth limit"); a
+                                    deeper stream is a format error.  0 =
+                                    the library default
+                                    (ECIL_MAX_DEPTH_DEFAULT), UINT32_MAX = no
+                                    limit.  An API 2 caller gets the
+                                    default. */
 } an_edg_cir_options;
 
 /* An opaque session that consumes one ECIL stream. */

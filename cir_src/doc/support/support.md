@@ -10,7 +10,7 @@ What the ClangIR (CIR) back end supports, one table per language standard or fea
 - **No**: fails loudly (diagnosed, rejected, or a build error); never miscompiled
 - **Ignored**: accepted and silently ignored, or silently wrong output: a safety gap
 
-427 rows: 293 Yes, 27 Partial, 0 Unverified, 93 No, 14 Ignored.
+428 rows: 294 Yes, 27 Partial, 0 Unverified, 93 No, 14 Ignored.
 
 ## C++ core language
 
@@ -390,6 +390,7 @@ How the back end generates code and which command-line options reach it. cpfe-ci
 | Output kinds (--emit=cir, cir-lowered, llvm, bc, asm, obj) |  |  | **Yes** · M2 | Assembly is the default and what every test runs; the others are covered by library tests. |
 | Lazy emission of header inline functions |  |  | **Yes** · M5 | On by default; --eager-bodies is the oracle. |
 | Chunked lowering of large units |  |  | **Yes** · M5 | The run test expands to 2000 functions (about 1.67 MB of stream, above the 1,250,000-byte threshold) and calls them across the chunks; edg-cir-chunk-identity and chunk-rss gate real units. |
+| Nesting depth limit (the validator's max_depth: counted depth, 4,096 by default) |  |  | **Yes** · M6.1d | The writer counts the depth (open ECIL brackets, THROWs and objects with destructors alive at once) and diagnoses a function past the limit (--cir_max_depth=N, 0 = none); the library rejects a stream past it (--max-depth=N, the C API option max_depth). The run tests sit exactly at the limit, the negative tests one past it; the lit tests cover the override, empty-block erasure, non-recursive destruction and the constant-array guards behind the limit. |
 | -p and -pg (profiling) |  |  | Ignored · M7 | eccp passes them to the gcc step only: no mcount instrumentation is generated and nothing warns. eccp warns from M6.4a. |
 | -ffast-math and the floating-point flags (-ffp-contract, -fno-math-errno, ...) |  |  | No · after M7 | eccp rejects them as unknown options; no fast-math flags are carried in the stream. |
 | -march, -mtune and -m flags (-msse4.2, -mavx2, ...) |  |  | No · after M7 | eccp rejects them; the target machine is the generic x86-64 CPU. |

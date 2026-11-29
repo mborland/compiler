@@ -10,6 +10,11 @@
 #                            main-thread stack; the ASan preset passes 8192 so
 #                            that ASan's own reporting (leak symbolization at
 #                            exit, deadly-signal handler) cannot overflow it)
+#   EDG_CIR_STRESS_MAX_DEPTH edg-cir --max-depth=N (0: no limit) for every run;
+#                            without it the library default applies, and the
+#                            default cases keep their nesting under it (the
+#                            number comes from `edg-cir --print-default-
+#                            max-depth`, never from this script)
 #   EDG_CIR_STRESS_TIMEOUT   seconds allowed to each edg-cir run and to each
 #                            run of a C++ self-checking program (default 600;
 #                            then SIGTERM, and SIGKILL 10 s later).  A case
@@ -26,13 +31,37 @@ gen=cir_src/scripts/ecil-stress-gen.py
 stack_kb=${EDG_CIR_STRESS_STACK_KB:-256}
 limit=${EDG_CIR_STRESS_TIMEOUT:-600}
 mkdir -p /tmp/stress
+depth_arg=
+[ -n "${EDG_CIR_STRESS_MAX_DEPTH:-}" ] && depth_arg=--max-depth=$EDG_CIR_STRESS_MAX_DEPTH
+# Under the default limit every kind is sized by what edg-cir --stats says about
+# its stream (the counted depth: open brackets, THROWs and active cleanups), so
+# that the counted depth, not N, sits at most 2 below the limit: a kind that
+# nests (blocks, ?: arms, cleanups: temporaries and locals count one each) is
+# cut down, a flat kind (the depth stays small) keeps its N.
+default_depth=0
+[ -z "$depth_arg" ] && default_depth=$($cir --print-default-max-depth)
+counted_depth() {  # kind n: the counted depth of the stream of that kind at n
+  python3 $gen $1 $2 > /tmp/stress/probe.txt 2>/dev/null &&
+    $asm /tmp/stress/probe.txt -o /tmp/stress/probe.ecil 2>/dev/null &&
+    $cir --max-depth=0 --stats --emit=none -o /dev/null /tmp/stress/probe.ecil 2>&1 |
+      sed -n 's/.*max bracket depth \([0-9]*\).*/\1/p'
+}
 cases=${@:-chain_left:50000 chain_right:50000 elseif:20000 nested_blocks:2000 init_deep:5000 agg_init:5000 flat:300000 loops:2000 switch:5000 ternary:5000 land:5000}
 for c in $cases; do
   k=${c%%:*}; n=${c##*:}
+  if [ "$default_depth" -gt 0 ]; then
+    for try in 1 2 3 4; do
+      d=$(counted_depth $k $n)
+      [ -z "$d" ] || [ "$d" -le $((default_depth - 2)) ] && break
+      n=$(( n * (default_depth - 2) / d ))
+      [ $n -lt 1 ] && n=1
+      c=$k:$n
+    done
+  fi
   python3 $gen $k $n > /tmp/stress/$k.txt || { echo "$c GEN-FAIL"; continue; }
   $asm /tmp/stress/$k.txt -o /tmp/stress/$k.ecil || { echo "$c ASM-FAIL"; continue; }
   s=$(date +%s%N)
-  ( ulimit -s $stack_kb; /usr/bin/env time -f "%M KB" timeout -k 10 $limit $cir --emit=obj -o /tmp/stress/$k.o /tmp/stress/$k.ecil ) > /tmp/stress/$k.out 2> /tmp/stress/$k.err
+  ( ulimit -s $stack_kb; /usr/bin/env time -f "%M KB" timeout -k 10 $limit $cir $depth_arg --emit=obj -o /tmp/stress/$k.o /tmp/stress/$k.ecil ) > /tmp/stress/$k.out 2> /tmp/stress/$k.err
   rc=$?
   e=$(date +%s%N)
   run=""

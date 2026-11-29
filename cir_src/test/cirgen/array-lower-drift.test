@@ -1,0 +1,8 @@
+; The library's lowering of cir.array.ctor and cir.array.dtor (array_lower.cpp:
+; the body of the operation moves into the loop) against upstream's
+; (LoweringPrepare, run when EDG_CIR_TEST_NO_ARRAY_LOWER=1): lowered CIR, LLVM
+; IR and assembly byte identical on every stream of the cirgen tests, which
+; hold constructors, destructors, partial destructors and dynamic counts.  A
+; pin bump that changes upstream's function fails this test.
+; REQUIRES: test-hooks
+; RUN: %python %scripts/array_lower_drift_tests.py %S %ecil-asm %edg-cir %t.d

@@ -14,6 +14,7 @@ metadata, inline-only bodies, unsupported entities).
 */
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 #include <iterator>
 #include <unordered_map>
@@ -24,11 +25,48 @@ metadata, inline-only bodies, unsupported entities).
 #include "mlir/IR/SymbolTable.h"
 
 #include "emitter.h"
+#include "erase_tree.h"
 #include "symbol_uses.h"
 
 namespace edg_cir {
 
 namespace {
+
+/* The zero tail of an array in the lowered form is left out of the listed
+   elements when it is longer than this (P1, M6.1d). */
+const uint64_t k_zero_tail_min_default = 4096;
+
+uint64_t zero_tail_min()
+/*
+The shortest zero tail P1 leaves out of the listed elements.  The test hook
+EDG_CIR_TEST_ZERO_TAIL_MIN=N (a build with the test hooks only) changes it:
+a huge N is P1 off, the reference of the corpus comparison.
+*/
+{
+  uint64_t result = k_zero_tail_min_default;
+
+#if EDG_CIR_TEST_HOOKS
+  if (const char *text = std::getenv("EDG_CIR_TEST_ZERO_TAIL_MIN"))
+    result = std::strtoull(text, nullptr, 10);
+#endif
+  return result;
+}  /* zero_tail_min */
+
+bool overalign_enabled()
+/* The alignment of over-aligned types is written (R3 item 1, P-16, P-19); the
+   test hook EDG_CIR_TEST_NO_OVERALIGN=1 turns it off (the reference of the
+   corpus comparison). */
+{
+  bool result = true;
+
+#if EDG_CIR_TEST_HOOKS
+  if (std::getenv("EDG_CIR_TEST_NO_OVERALIGN") != nullptr)
+    result = false;
+#endif
+  return result;
+}  /* overalign_enabled */
+
+
 
 std::string reason_suffix(const a_entity &e)
 /*
@@ -457,6 +495,35 @@ and fix earlier get_globals.  The initializer is reset; a VAR_INIT follows.
     g.setInitialValueAttr(zero_attribute(new_type));
 }  /* a_emitter::retype_variable */
 
+void a_emitter::set_declared_alignment(cir::GlobalOp g, mlir::Type type)
+/*
+A definition with no alignment of its own (DECL_VAR align 0: "the type's own")
+gets the alignment of its declared type when that is more than the back end
+gives a global of the CIR type on its own: classic codegen always writes the
+alignment of the declared type (alignas on a record or on a member: R3 item 1;
+P-16: a packed constant with a zero tail; P-19: the lowered form of a record).
+What the x86 back end gives on its own is the DataLayout alignment of the
+members, 8 at least for an aggregate (the default preferred alignment of
+aggregates) and 16 at least for an array of more than 16 bytes (above 128
+bits); an explicit
+alignment replaces that, so a smaller one would lower it (a 32-byte array
+with an alignment of 8 went from 16 to 8: movaps became movups): only a
+declared alignment above it is written, and every other global keeps its form
+and its assembly.
+*/
+{
+  uint64_t declared = type_align(type);
+  uint64_t natural = type_align(type, true);
+  bool is_array = mlir::isa<cir::ArrayType>(type);
+  bool aggregate = is_array || mlir::isa<cir::RecordType>(type);
+  uint64_t preferred = aggregate ? std::max<uint64_t>(natural, 8) : natural;
+
+  if (is_array && layout_.getTypeSize(type).getFixedValue() > 16)
+    preferred = std::max<uint64_t>(preferred, 16);
+  if (overalign_enabled() && declared > preferred)
+    g.setAlignmentAttr(alignment_attr(declared));
+}  /* a_emitter::set_declared_alignment */
+
 /* DECL_FUNC / DECL_VAR / VAR_INIT / NAME_BIND / STRUCTOR. */
 
 bool a_emitter::structor_record(const ecil::a_record &r)
@@ -688,6 +755,8 @@ Create or update a variable entity (a cir.global).
     }
     if (align != 0)
       g.setAlignmentAttr(alignment_attr(align));
+    else if (is_definition)
+      set_declared_alignment(g, t->cir);
     if (flags & ECIL_DECL_VAR_TLS)
       g.setTlsModel(cir::TLSModel::GeneralDynamic);
     mlir::SymbolTable::setSymbolVisibility(
@@ -716,6 +785,8 @@ Create or update a variable entity (a cir.global).
       if (align != 0) {
         e.align = static_cast<uint32_t>(align);
         g.setAlignmentAttr(alignment_attr(align));
+      } else if (is_definition && !g.getAlignment()) {
+        set_declared_alignment(g, t->cir);
       }
       if (r.ops[5].kind != ecil::an_operand_kind::nil &&
           (!e.named || e.want != name)) {
@@ -768,7 +839,10 @@ VAR_INIT: the constant on top of the constant stack initializes the variable.
     consts_.pop_back();
     if (c.lowered_type) {
       /* Pointers to member functions with a this-adjustment: the variable
-         is emitted in the lowered form (G2); its uses are cast back. */
+         is emitted in the lowered form (G2); its uses are cast back.  (Its
+         alignment, if the declared type is over-aligned, was written at
+         DECL_VAR from that type: the lowered view of a record has the
+         alignment of its members.) */
       if (c.lowered_type != g.getSymType())
         retype_variable(*e, c.lowered_type);
       e->lowered_form = true;
@@ -1154,24 +1228,44 @@ the record is built from a view of its type with the lowered member types.
 
     uint64_t described = 0;
     uint64_t zero_leaves = 1;
+    bool zero_form = zero_initializable(element->cir);
+
+    /* The listed elements end with the last entry that is not zero (P1,
+       M6.1d: the zero tail is left to the trailing zeros of the constant,
+       as in the form below; a zero entry costs a run of elements at the
+       conversion otherwise).  The unlisted elements of a type with pointers
+       to data members hold the null constant, not zero bytes (a null data
+       member is -1): they are all listed. */
+    uint64_t listed_all = 0;
 
     for (const auto &entry : agg.entries) {
-      listed = std::max(listed, entry.index + entry.count);
-      /* Every entry costs at least one leaf, whatever its value says: an
-         entry of a zero-leaf value is still a store into the list. */
-      described = sat_add(described, sat_mul(entry.count,
-                                             std::max<uint64_t>(
-                                                 entry.value.leaves, 1)));
+      listed_all = std::max(listed_all, entry.index + entry.count);
+      if (!zero_form || !entry.value.is_zero)
+        listed = std::max(listed, entry.index + entry.count);
     }
-    /* The constant describes the sum over the entries of their run times
-       the value's leaves, never less than the listed elements (the runs may
-       overlap, and a repeated aggregate is one shared attribute). */
-    /* The unlisted elements of a type with pointers to data members hold
-       the null constant, not zero bytes (a null data member is -1): they
-       are all listed, as in the form below. */
-    if (!zero_initializable(element->cir)) {
+    /* A constant with trailing zeros is a packed record of the listed
+       elements and the zero array: its type has the alignment of 1, so
+       only a tail that costs something to list (more than the chain
+       threshold of the conversion) is left out; a short one is listed as
+       before, which keeps the type and the alignment of the global. */
+    if (t->count - listed <= zero_tail_min())
+      listed = listed_all;
+    if (!zero_form) {
       listed = t->count;
       zero_leaves = null_leaves(element->cir);
+    }
+    /* The constant describes the sum over the entries of their run (inside
+       the listed elements) times the value's leaves, never less than the
+       listed elements (the runs may overlap, and a repeated aggregate is
+       one shared attribute).  Every entry costs at least one leaf, whatever
+       its value says: an entry of a zero-leaf value is still a store into
+       the list. */
+    for (const auto &entry : agg.entries) {
+      uint64_t run = entry.index < listed
+                         ? std::min(entry.count, listed - entry.index) : 0;
+
+      described = sat_add(described, sat_mul(run, std::max<uint64_t>(
+                                                     entry.value.leaves, 1)));
     }
     described = std::max({described, listed, sat_mul(listed, zero_leaves)});
     out.leaves = std::max<uint64_t>(described, 1);
@@ -1194,7 +1288,9 @@ the record is built from a view of its type with the lowered member types.
     if (ok && t->count - listed > uint64_t(INT32_MAX))
       ok = unsupported("an array constant of more than 2^31 elements that "
                        "is not all zero");
-    if (ok)
+    if (ok && listed == 0)
+      out.attr = cir::ZeroAttr::get(out.lowered_type);
+    else if (ok)
       out.attr = cir::ConstArrayAttr::get(
           mlir::cast<cir::ArrayType>(out.lowered_type),
           builder_.getArrayAttr(elements));
@@ -1883,7 +1979,7 @@ variant.
 */
 {
   for (a_entity *c : redirected_) {
-    c->op->erase();
+    erase_op_tree(c->op);
     c->op = nullptr;
   }
   redirected_.clear();
@@ -2300,7 +2396,7 @@ entity policy (spec 8.11).
       have_body_less_used = true;
     }
     if (body_less_used.count(g.getSymNameAttr()) == 0) {
-      e.op->erase();
+      erase_op_tree(e.op);
       e.op = nullptr;
     } else if (!(e.flags & ECIL_DECL_VAR_DEFINITION)) {
       /* An external declaration of an incomplete type whose address is used
@@ -2344,8 +2440,7 @@ entity policy (spec 8.11).
         (e.flags & ECIL_DECL_FUNC_INLINE_ONLY)) {
       cir::FuncOp fn = mlir::cast<cir::FuncOp>(e.op);
       /* Uses may outlive their definitions across blocks: drop them first. */
-      fn.getBody().dropAllReferences();
-      fn.getBody().getBlocks().clear();
+      erase_region_contents(fn.getBody());
       fn.setLinkageAttr(
           linkage_attr(cir::GlobalLinkageKind::ExternalLinkage));
       mlir::SymbolTable::setSymbolVisibility(
@@ -2519,7 +2614,7 @@ entity policy (spec 8.11).
                         "cannot express" + reason_suffix(*entity));
       }
       for (a_entity *entity : erase_set) {
-        entity->op->erase();
+        erase_op_tree(entity->op);
         entity->op = nullptr;
       }
     }

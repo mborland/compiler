@@ -12,57 +12,39 @@ dead-local rule now, the cleanup ranges of C++ later).  Heap stacks only.
 */
 
 #include <algorithm>
+#include <array>
 #include <limits>
 
 #include "ecil_reader.h"
 
 namespace ecil {
 
+const a_region_rule region_rules[] = {
+#define ECIL_REGION_ROW(opcode, closes, opens, kind) \
+  {eop_##opcode, closes, opens, rk_##kind},
+  ECIL_SCOPE_REGIONS(ECIL_REGION_ROW)
+#undef ECIL_REGION_ROW
+};
+
+const size_t region_rule_count = sizeof region_rules / sizeof region_rules[0];
+
 namespace {
 
-/* Which record opens and closes which scope region.  A region is what a LOCAL
-   or MATERIALIZE_TEMP belongs to (spec 8.3); an `if` arm, a loop body, a
-   switch body, a block, the for-init scope and the function body are the
-   scope regions, a bracket that is not listed here (a condition, a ternary,
-   an initializer) is not one. */
-struct a_region_rule {
-  uint8_t  opcode;
-  uint8_t  closes;     /* Regions closed (innermost first). */
-  uint8_t  opens;      /* Regions opened (after the closes). */
-  uint8_t  open_kind;  /* a_region_kind of the opened region. */
-};  /* a_region_rule */
+const a_region_rule *find_region_rule(uint8_t opcode)
+/* The rule of a record, or null: a table indexed by opcode, built once from
+   region_rules (a linear scan of the 29 rows per record cost 2% of the
+   library's instructions on a large unit). */
+{
+  static const std::array<const a_region_rule *, 256> index = [] {
+    std::array<const a_region_rule *, 256> table = {};
 
-const a_region_rule region_rules[] = {
-  {eop_func_begin,   0, 1, rk_function},
-  {eop_func_end,     1, 0, rk_none},
-  {eop_block_begin,  0, 1, rk_block},
-  {eop_block_end,    1, 0, rk_none},
-  {eop_for_begin,    0, 1, rk_for_init},
-  {eop_for_body,     0, 1, rk_loop_body},
-  {eop_for_end,      2, 0, rk_none},       /* The body, then the init scope. */
-  {eop_if_begin,     0, 1, rk_if_arm},
-  {eop_if_else,      1, 1, rk_if_arm},
-  {eop_if_end,       1, 0, rk_none},
-  {eop_while_body,   0, 1, rk_loop_body},
-  {eop_while_end,    1, 0, rk_none},
-  {eop_do_begin,     0, 1, rk_loop_body},
-  {eop_do_cond,      1, 0, rk_none},
-  {eop_switch_begin, 0, 1, rk_switch_body},
-  {eop_switch_end,   1, 0, rk_none},
-  {eop_fullexpr_begin,    0, 1, rk_fullexpr},
-  {eop_fullexpr_end,      1, 0, rk_none},
-  {eop_static_init_begin, 0, 1, rk_static_init},
-  {eop_static_init_end,   1, 0, rk_none},
-  {eop_meminit_begin,     0, 1, rk_meminit},
-  {eop_meminit_end,       1, 0, rk_none},
-  {eop_array_ctor_begin,  0, 1, rk_array_body},
-  {eop_array_ctor_end,    1, 0, rk_none},
-  {eop_array_dtor_begin,  0, 1, rk_array_body},
-  {eop_array_dtor_end,    1, 0, rk_none},
-  {eop_try_begin,         0, 1, rk_try_body},
-  {eop_catch_begin,       1, 1, rk_catch},
-  {eop_try_end,           1, 0, rk_none}
-};
+    for (size_t k = 0; k < region_rule_count; ++k)
+      table[region_rules[k].opcode] = &region_rules[k];
+    return table;
+  }();
+
+  return index[opcode];
+}  /* find_region_rule */
 
 }  /* anonymous namespace */
 
@@ -140,15 +122,16 @@ Open and close the scope regions of a record that has a rule.
 {
   bool ok = true;
 
-  for (const a_region_rule &rule : region_rules) {
-    if (rule.opcode != opcode)
-      continue;
-    if (regions_.size() < rule.closes) {
+  if (const a_region_rule *found = find_region_rule(opcode)) {
+    const a_region_rule &rule = *found;
+
+    bool underflow = regions_.size() < rule.closes;
+
+    if (underflow) {
       problem = "scope region stack underflow";
       ok = false;
-      break;
     }
-    for (uint8_t k = 0; k < rule.closes; ++k) {
+    for (uint8_t k = 0; !underflow && k < rule.closes; ++k) {
       event.closed_kind[event.closed++] = regions_.back().kind;
       while (!cleanups_.empty() &&
              cleanups_.back().region == regions_.back().id) {
@@ -169,7 +152,7 @@ Open and close the scope regions of a record that has a rule.
         kill_from_ = regions_.back().first;
       regions_.pop_back();
     }
-    if (rule.opens != 0) {
+    if (!underflow && rule.opens != 0) {
       /* The regions this record closed give up their locals at commit(), so
          a region opened by the same record (IF_ELSE) starts where they
          started, not at the current end of the list. */
@@ -179,7 +162,6 @@ Open and close the scope regions of a record that has a rule.
       regions_.push_back(region);
       ++event.opened;
     }
-    break;
   }
   return ok;
 }  /* a_bracket_tracker::apply_regions */
@@ -1026,9 +1008,21 @@ stacks, and reject mismatches.
       action = eba_advance;
       kind = top_kind;
     }
-    if (max_depth_ != 0 && brackets_.size() > max_depth_) {
+    /* The counted depth: the open brackets, the open THROW_BEGINs (a THROW
+       is not a bracket, but a nest of them is as costly as one) and the
+       active cleanups (SEC-D3-3: the emitter nests one cir.cleanup.scope per
+       cleanup, to the end of its scope region; CLEANUP_END deactivates one
+       but its scope stays open, so it still counts). */
+    size_t counted = brackets_.size() + throws_.size() + cleanups_.size();
+
+    if (counted > max_depth_seen_)
+      max_depth_seen_ = counted;
+    if (max_depth_ != 0 && counted > max_depth_) {
       problem_text = "nesting is deeper than the limit of " +
-                     std::to_string(max_depth_) + " open brackets";
+                     std::to_string(max_depth_) + " open brackets, THROWs "
+                     "and active cleanups (the "
+                     "caller may raise it: edg-cir --max-depth=N, the C API "
+                     "option max_depth, cpfe-cir --cir_max_depth=N)";
       result = false;
     }
     event.bracket_action = action;

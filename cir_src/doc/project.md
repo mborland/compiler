@@ -38,6 +38,7 @@ uncommitted or unstaged longer than needed.
 | (M6.1c plan) | `494414dfd5` | The M6.1c plan, written on 2026-11-13; the handoff tidy (the finished §6 rows shortened, the M6.1b plan and scratch deleted) |
 | (GH #536), M6.1c | `b822310afb` `27fd29d4c6` | The user's fix for SEC-D1-2, cherry-picked. `_Float16`, `bfloat16` and `_Float128` constants and the suffixed `inf`/`nan`/`huge_val` builtins encoded; the `FBITS` rule; the ABI against g++ and clang (12 mixed-TU cases); 71 of 120 libstdc++ headers `yes`; the Mythos delta review `delta-m61b` and its fixes (SEC-D2-1 to -6: the constant-leaves and vtable-group budgets with writer mirrors); P-14 fixed; front-end defects P-9 to P-13 reported; the depth theme split off to M6.1d |
 | (M6.1d plan) | (the commit that adds this row) | The M6.1d plan (`plans/`), written on 2026-11-27, with the answers of decision 63; the handoff tidy (the M6.1c plan, scratch and review snapshots deleted) |
+| M6.1d | (the commit that adds this row) | The nesting limit: a default of 4,096 on the counted depth (brackets, THROW, registered cleanups) by decisions 63 and 64, with its override (`--cir_max_depth`, `edg-cir --max-depth`, C API 3), exact in the writer; no scope for an empty block, sentinel ops, the library's array lowering, non-recursive destruction, a CIRSimplify guard; P-15 (chain slicing, zero-tail trim) and the over-aligned globals (P-16, P-19, P-20) fixed; W1 to W5; T1 to T3; the Mythos closure audit `close-m61d` (SEC-D3-1, -3, -4, -5 fixed; SEC-D3-2 to M6.1e) |
 
 M6.R rebased every commit above onto `main` and ended each subject with
 ` []` (main's commit policy; user, 2026-11-07), so their hashes changed.
@@ -47,8 +48,9 @@ and the archive cite its hashes, and `git range-diff
 tip is gated: the intermediate rebased commits were not rebuilt, and their
 messages describe evidence taken before the rebase.
 
-**Format and toolchain.** ECIL **1.3** (frozen at M5). C API **2**
-(`EDG_CIR_API_VERSION`). llvm-project pin
+**Format and toolchain.** ECIL **1.3** (frozen at M5; M6.1d tightened its
+validation inside the freeze: the nesting limit, `ecil_format.md` §13.1).
+C API **3** (`EDG_CIR_API_VERSION`; M6.1d added `max_depth`). llvm-project pin
 `2d6f180e7dbad81db52f5163a34502c1b8058012` (`cir_src/LLVM_REVISION`), no
 local patches.
 
@@ -57,19 +59,19 @@ The old box `192.168.1.167` is retired: its home directory was wiped on
 2026-10-28, with the M5 trees, gate evidence and every baseline. M5.1
 session 1 rebuilt the images and baselines on clang4.
 
-**Numbers at M6.1c** (clang4, lean gate, §9): C corpus 1701/2561
-(M6.1b: 1663); C++ corpus 1481/1823 (M6.1b: 1475); cir-suite 887/887 in
-both configurations; support table 427 rows (293 yes, 27 partial, 93 no, 14
-ignored, 0 unverified); mixed-tu 118/118 per host; identity identical to
-`identity-m61c`; day and day32 identical to day-base. Fuzzing on the final
-`lib/format`: 4.0 F-format core-hours, 43.4 million executions, 0
-findings; F-full 1 core-hour, no sanitizer report. Library instructions
-+4 to +12% over M6.R on real-world units (accepted; M6.1d reduces it).
+**Numbers at M6.1d** (clang4, §9): C corpus 1701/2561; C++ corpus
+1481/1823 unchanged in status; cir-suite 984/984 in both configurations;
+support table 428 rows (`make_support.py --check --gate M6.1d`, 0 errors);
+identity identical to `identity-m61c`; day and day32 identical to day-base.
+Library instructions at or below M6.1c on the real-world units (-0.97% to
++0.54%); the writer within +0.31%. Fuzzing on the final `lib/format`: 5.0
+F-format core-hours, 0 findings; F-full 1 core-hour, no sanitizer report.
 
-**Now:** M6.1c is done (2026-11-13; the table above, §9, and the register
-in `security.md` §5). Next is **M6.1d**, the nesting depth (SEC-1-5) and
-P-15: run it from `plans/M6.1d-nesting-depth-constant-arrays.md` (planned
-on 2026-11-27; decision 63).
+**Now:** M6.1d is done (2026-11-29; the table above, §9, and the register
+in `security.md` §5). Next is **M6.1e** (§6): SEC-D3-2 (exits through
+cleanup scopes; the user chooses between a library lowering and a budget
+at its planning, §8), the conditional-scope reuse, L1 and P-21. The next
+plan states its test budget up front (§7.4).
 
 ## 1. Map
 
@@ -418,6 +420,14 @@ decision.
       dense fix, the finish-time walks and the follow-ups that did not
       land become M6.1e.
 
+64. The answers of M6.1d (user, 2026-11-28):
+    - **-O2 does not gate the depth cap.** At -O2 LLVM's own passes are
+      superlinear in nesting (nested real loops: 46.5 s at 500 deep in
+      edg-cir, 50.5 s in the pinned clang -O2); the cap is set by -O0 and
+      by the -O2 costs of CIR's own passes. LLVM's optimizer time on
+      hostile deep nests is a documented limit shared with clang
+      (`security.md` P-18).
+
 ### 2.1 Retired
 
 | Was | Now |
@@ -448,6 +458,11 @@ cited notes. A milestone id on an item is where §6 schedules it.
 
 ### 4.1 Diagnosed as unsupported (a named reason; the body or variable is dropped)
 
+- **The nesting limit** (M6.1d, SEC-1-5): a function or variable whose
+  counted depth (nested brackets, THROWs and objects with destructors alive
+  at once; `ecil_format.md` §13.1) passes the limit, 4,096 by default,
+  raised or removed with `--cir_max_depth=N` (0 = none). The writer's
+  diagnosis names the option; the corpus reaches 80 at most.
 - The C list: VLAs; `_Complex`, vector types, `_Atomic`, `_BitInt`
   bit-fields; inline asm, statement expressions, computed goto; the alias,
   ifunc, weakref, cleanup, constructor, destructor and init_priority
@@ -625,9 +640,13 @@ checked rows (decision 31), each with its reason:
 - Entry-block allocas lose slot reuse and scoped lifetime markers; `agg.tmp`
   plus one `__retval` costs a copy per aggregate call or return (waits on
   upstream CallConvLowering NRVO) (H1 §5).
-- The quadratic MLIR verifier at nesting depth (20k nested ifs about 49 s
-  in H1; the M6.1c curves per nesting kind are
-  `research/m6_depth_curves.md`): M6.1d (SEC-1-5) (H1 §5).
+- Nesting depth (M6.1d): bounded by the default limit of 4,096; under it a
+  200 KB stream of any measured kind compiles within 300 s at -O0 (worst
+  about 220 s), the curves and the cap table are
+  `research/m6_depth_curves.md`. Left: LLVM's own -O2 passes on deep nests
+  (P-18, accepted, decision 64), exits through many cleanup scopes
+  (SEC-D3-2) and N sequential conditionals with temporaries in one full
+  expression (one cleanup scope each; 217 s at 4,096): M6.1e.
 
 ### 4.7 Documented differences from g++ (clang-consistent)
 
@@ -678,6 +697,13 @@ that need -O0 folding fail on the reference too (H2 §4, H3 §5).
   stream defines but whose body never arrives (decision 12).
 
 ## 5. Needs re-look
+
+- **On every LLVM pin bump (M6.1d):** rerun `scripts/depth-curves.py` and
+  the cap table; the sentinel canaries (`c-bottom-op`, `c-throws-nest`,
+  `c-global-init-*`, `c-simplify-first-switch`) and the PIN BUMP note in
+  `pipeline.cpp` (which passes hand op lists to the greedy driver);
+  `array-lower-drift` against `lowerArrayDtorCtorIntoLoop`; the P2 oracle
+  (`EDG_CIR_TEST_CHAIN_SLICE=1`) and `lowering-drift.test`.
 
 **On every LLVM bump**
 - Regenerate the library data and diff the NOTHROW set (H4 §5).
@@ -838,8 +864,8 @@ Done (what each added is the §0 table): M5.1 (2026-11-06), M6.0 (2026-11-07), M
 | M6.1a | Probes and negative tests; SEC-1 | Done 2026-11-08 (`40c1a4a04a`) | Met |
 | M6.1b | SEC-1 triage, housekeeping, fuzzing | Done 2026-11-12 (`82c454e70b`). Left for later: SEC-1-5's downstream time and R3's follow-ups (M6.1c), the compact volatile aggregate form (M6.2), four array-copy shapes (M6.7), the F-full buckets (M6.10) | Met (4 clean F-format core-hours; the register is triaged) |
 | M6.1c | Extended floating types; delta review | Done 2026-11-13 (`27fd29d4c6`). Left for later: the depth theme (M6.1d), the suffixed libm builtins (M6.2), the front-end defects P-9 to P-13 (the user; M6.7), P-15 (M6.1d) | Met (the sweep no longer fails on a floating constant; the delta review triaged) |
-| M6.1d | Nesting depth (SEC-1-5); constant arrays (P-15) | Planned 2026-11-27: `plans/M6.1d-nesting-depth-constant-arrays.md`. No `cir.scope` for an empty block; non-recursive destruction; a default `max_depth` by the rule of decision 63, with its override (C API 3, `--cir_max_depth`, `edg-cir --max-depth`), diagnosed first by the writer, with the stress ladder resized under it and `--stress-timeout` lowered; the fuzz at the cap; the Mythos closure audit `close-m61d`. P-15 (High): measure per leaf kind, trim the zero tail of lowered arrays, lower dense arrays that upstream translates as a chain in slices. Also: one shared liveness walk at `finish` (the perf residue); the writer follow-ups (R3's `intern_array` size-0 floor, a running sum for array entries in order, a source-level test for P-14, the stale `cxx.json` refs); tooling: perf is never skipped, and a cancelled test fails `cir-suite` | SEC-1-5 Fixed: a 200 KB stream packed with nests at the cap, of every kind, finishes within 300 s; the 100,000-block reproducer is a format error. P-15 Fixed, or split to M6.1e |
-| (M6.1e) | Constant arrays and finish walks | Only if M6.1d splits (its plan's cut line): P-15's dense fix, and whatever of the zero-tail trim, the shared liveness walk, non-recursive destruction and the writer follow-ups did not land | P-15 Fixed: both at-bound tests run within 300 s |
+| M6.1d | Nesting depth (SEC-1-5); constant arrays (P-15) | Done 2026-11-29 (gate below). A default limit of 4,096 on the counted depth (brackets, THROW, registered cleanups) by decisions 63 and 64, enforced by the library on every path and diagnosed first by the writer at the same depth, raised only from the trusted side (`--cir_max_depth`, `edg-cir --max-depth`, C API 3); no `cir.scope` for an empty block; dead sentinel ops first in the module; the library lowers nested array construction; non-recursive destruction; a CIRSimplify guard. P-15 fixed (chain slicing, zero-tail trim); P-16, P-19, P-20 (over-aligned globals) fixed; the writer follow-ups W1 to W5; tooling T1 to T3. The closure audit `close-m61d`: SEC-D3-1, -3, -4, -5 fixed, SEC-D3-2 scheduled M6.1e. Left for later: SEC-D3-2, the conditional-scope reuse, L1 and P-21 (M6.1e); P-17 (the user, `main`); P-18 (accepted) | Met: a 200 KB stream packed at the limit, of every measured kind, compiles within 300 s at -O0 (worst about 220 s); the 100,000-block reproducer is a format error in 45 ms; P-15 fixed |
+| M6.1e | Exits through cleanup scopes; constant arrays and finish walks (split from M6.1d) | SEC-D3-2 (High): exits that leave cleanup scopes are about (N x E)^2 in upstream `CIRFlattenCFG` cleanup-scope flattening (also the site of the registered-cleanup cost): a library lowering of those exits, or a budget on exits x scopes left with a writer mirror (rejects valid code: the user decides at planning); the reuse of one conditional cleanup scope per full expression (`research/m6_cond_seq_design.md`: 217 s at 4,096 today); L1 (one shared liveness walk at `finish`, the M6.1c perf residue); the writer's exact zero-tail mirror (it over-charges trimmed tails); the fuzz bucket "function defined by the stream, no body emitted" goes to M6.10 | SEC-D3-2 Fixed or a user-accepted budget; cxx_cond_seq at 4,096 under 60 s; perf within 1% of M6.R |
 | (M6.Pb) | Dropped (user, 2026-11-12; decision 60) | No bump: the M6.1b inventory (`research/m6_pin_inventory.md`) found that the pin has what M6.2 to M6.9 need, and stack protectors and debug info are missing upstream too. A milestone whose spike fails against the pinned lowering bumps once first | Gate against the new baselines |
 | M6.2 | Builtins the optimizer evaluates | ECIL 1.4 opens. First the 1.4 float items (M6.1c's F5): the suffixed libm builtins of the extended floating types (`builtins.float_libm_suffixed`), as calls where glibc has the symbol and as operations for `f16`/`f16b`. `__builtin_constant_p` → `llvm.is.constant`. `__builtin_object_size` and `__builtin_dynamic_object_size` → `llvm.objectsize`. FORTIFY probes (`__builtin___*_chk`, `__builtin_va_arg_pack`, `gnu_inline`). The placement-new form Boost container needs. | The sort kernel builds; the FORTIFY probes abort; the real-world unit count rises (6/15) |
 | M6.3 | Atomics | `__atomic_*`, `__sync_*`, C11 `_Atomic`, memory orders. `__builtin_clear_padding`. The x86 add-with-carry builtins. | `<atomic>`, `<memory>` and `<regex>` pass the sweep; Boost format and multiprecision build |
@@ -959,58 +985,56 @@ entries move into pending files in M6.R; their tags stay open (decision
   (decision 59): what must survive goes into a tracked doc at the gate.
 - When context runs low: write `.tmp/<milestone>/s<N>/resume.md` (state, running
   jobs, next steps) and an "in progress" line in §0 first.
+- Test budget (user, 2026-11-29: "we are doing wasteful amounts of testing"):
+  each plan states its test budget up front. One corpus identity run per
+  batch of fixes, not per fix; single runs unless a decision sits near a
+  bar; the lean perf step for non-milestone gates; no day/day32 when
+  identity proves every FE change CIR-gated; at most the planned reviews.
+- Background waits always have a timeout, and an agent that stays
+  "waiting on background work" for more than an hour gets checked on the
+  host (M6.1d lost 16 h to a job that never started).
 
 ## 8. Open questions for the user
 
-None open. The rule for the default depth cap and its override were
-answered on 2026-11-27 (decision 63). M6.1d asks again only if no cap of
-4,096 or more meets the rule, or if only -O2 fails it.
+For the M6.1e planning session: SEC-D3-2 (exits through cleanup scopes,
+about (N x E)^2 in upstream's flattening). Either the library lowers such
+exits itself, or a budget on exits times scopes left rejects some valid
+code (the user's choice; `security.md` §5).
 
 ## 9. Latest gate evidence
 
-**M6.1c** (lean gate, clang4, tree `m6r-int`; evidence
-`m6r-int/.tmp/checkpoint-20261113-141426`). `edg-cir-checkpoint --lean
-writer,library,tests,tests-triage,goldens,tooling,support,linkage,speed,chunk,lazy,shared-src
---lean-base 82c454e70b --jobs 48` on the index tree `3672fd11`, against
-`identity-m61c` (cut from a clean `b822310afb`, because GH #536 changed
-`decls.h`), `m6r-base-status`, `m61b-base-asm`, `m61b-base-cpp-asm`,
-day-base and `m6r-base-perf.json`. Re-scoped for the split (advisor call
-point 7): the stress ladder stays at 60,001 brackets, and F-full's deep
-bucket belongs to M6.1d.
+**M6.1d** (full planned lean gate at the user's choice, clang4, tree `m6r-int`;
+evidence `m6r-int/.tmp/checkpoint-20261129-113445`). `edg-cir-checkpoint
+--lean writer,library,fe-options,twop,tests,tests-triage,goldens,tooling,support,linkage,speed,chunk,lazy,shared-src,eccp
+--lean-base 27fd29d4c6 --jobs 48` on the index tree `97036bfb`, against
+`identity-m61c`, `m6r-base-status`, `m61c-base-asm`, `m61c-base-cpp-asm`,
+day-base and `m61c-base-perf.json`; 35 steps.
 
-- **First pass, 25 of 31 steps:** identity (720 files identical),
-  isolation, cir-suite, modes, stress, writer-stress (343), rss (max 81%),
-  day and day32 (45,496 cases each, identical), ctest (5 presets with lit),
-  cpp-corpus (1481/1823 in both configurations, 0 PASS to not-PASS),
-  cpp-modes, cpp-writer-stress, cpp-stress, poison, symbols, mixed-tu
-  (118/118 per host, the 12 F6 cases included), m4-stress, opt-corpus,
-  tools-test, lazy-identity, chunk-identity, chunk-rss,
-  slow-below-threshold.
-- **Attributed:** asm-diff (2518 identical; 34 tests that now translate;
-  12 differ only by signaling-NaN constant bytes, item B) and cpp-asm-diff
-  (1951 identical; 7 float tests that now translate); `m61c-base-asm` and
-  `-cpp-asm` were cut from this evidence and made the tool defaults.
-- **Resumed:** corpus (1701/2561, 0 crashes; the newly passing float tests
-  re-recorded; `nonnull-3` is a pre-existing CIR failure, triaged: the
-  HEAD and staged writer and library behave the same, and CIR had only
-  inherited `main`'s `default` expectation) and support-sweep (renders),
-  on `84abe483`. crash-sweep: the two writer tests at the budget bound ran
-  for hours in upstream's O(N^2) translation of constant arrays of
-  aggregates (P-15, M6.1d); they became stream goldens. cir-suite (887/887
-  in both configurations, 0 cancelled), crash-sweep (0 problems),
-  support-sweep (`--gate M6.1c`, 0 errors) and tools-test (374) then passed
-  on `10570461`; the commit's tree differs from it only in docs
-  (`cookbook.md`, `project.md`, `security.md`) and the Changes entry, and
-  from the gate tree `3672fd11` only in recordings, expectations, renders,
-  docs, the two converted test sources and the three tool defaults.
-- **perf:** +11.79% library instructions over M6.R (real-world units;
-  front end within 0.06%); accepted by the user, `m61c-base-perf.json` cut
-  (decision 62).
-- **Fuzzing, outside the gate, on the final code:** F-format 16 x 900 s
-  (`TIMEOUT_MS=20000`), 43,368,607 executions, 0 findings (713 `slow-*`
-  inputs, all mutations of the vtable-bound seed); F-full 1 core-hour under
-  ASan, 164,337 runs, no sanitizer report, 6 buckets all identical on the
-  `494414dfd5` library (M6.10).
-- **Reviews:** cir-review R1 (changes required), R2 (approve with
-  follow-ups), R3 (code approved; one recording fix); the Mythos delta
-  review `delta-m61b` (§0, `security.md` §5).
+- **Green, 32 of 35:** build, identity (720 files identical), isolation,
+  smoke (40/40 per configuration), cir-suite (984/984 in both
+  configurations, 0 cancelled), corpus (1701/2561, 0 crashes; `pr78468`
+  PASS to not-PASS is the known stack-alignment case of §5), modes,
+  stress (the ladder sized from `--stats` at 4,096: 15 s), writer-stress,
+  rss, day and day32, ctest (5 presets with lit), cpp-smoke, cpp-corpus
+  (0 PASS to not-PASS), cpp-modes, cpp-writer-stress, poison,
+  release-smoke, cpp-asm-diff (1958 identical), crash-sweep (0 problems),
+  symbols, mixed-tu, m4-stress, opt-corpus, tools-test (390),
+  lazy-identity, chunk-identity (6/6), chunk-rss, slow-below-threshold,
+  support-sweep (`--gate M6.1d`, 0 errors).
+- **Attributed:** asm-diff: 2560 identical, 4 differ only by the raised
+  alignment of P-20 (pre-registered: `pr111015`, `pr84877` `.p2align` 3 to
+  4; `torture/pr65270-1`, `-2` 4 to 5).
+- **Red, fixed and rerun:** perf (the writer +3.37% on the big C unit:
+  `ecil_rec_begin` was no longer inlined; fixed, +0.07% by callgrind) and
+  cpp-stress (`box_stress.sh` did not clamp `cxx_temps`; every case is now
+  sized from `--stats`). Rerun on the final tree `1de88e5f`: cpp-stress PASS (9 cases, 29 s); perf on the failed rows and the real-world units only (`edg-cir-perf --only big,cxx,realworld --levels 0`; the library did not change since the gate): front end +0.14% (big C unit) and +0.31% (C++ unit), library -0.97% to +0.54%, within the 2% limit; the full 95-minute step was not rerun (user, 2026-11-29: less testing).
+- **The commit's tree** differs from `97036bfb` only in `src/ecil_write.h`
+  (the inlining; streams byte-identical on both corpora by
+  `stream_sweep.py --body-hash`), `cir_src/scripts/box_stress.sh` and docs.
+- **Fuzzing, outside the gate, on the final `lib/format`:** F-format 4.0
+  core-hours (51.3 million executions) plus 1.0 core-hour with the cap seeds
+  of all 23 kinds (10.8 million), 0 findings; F-full 1.0 core-hour under
+  ASan (134,025 runs), no sanitizer report, no timeout or deep timeout.
+- **Reviews:** R1 (approve with follow-ups), R2 (changes required), R3
+  (approve with follow-ups, and an addendum on P-20); the Mythos closure
+  audit `close-m61d` (`security.md` §5, SEC-D3-1 to -5).

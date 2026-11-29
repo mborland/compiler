@@ -1,0 +1,14 @@
+; M6.1d: edg-cir --max-depth=N (the C API option max_depth) sets the limit
+; exactly: N open brackets pass, N+1 is a format error; 0 removes the limit;
+; without the option the library default applies and is printed by
+; --print-default-max-depth (no test writes the number).
+; RUN: python3 %scripts/gen-deep-blocks.py 100 > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: %edg-cir --print-default-max-depth | %FileCheck %s --check-prefix=DEFAULT
+; RUN: %edg-cir --max-depth=100 --emit=llvm -o /dev/null %t.ecil
+; RUN: %edg-cir --max-depth=0 --emit=llvm -o /dev/null %t.ecil
+; RUN: %edg-cir --emit=llvm -o /dev/null %t.ecil
+; RUN: %not %edg-cir --max-depth=99 --emit=llvm -o /dev/null %t.ecil 2>&1 | %FileCheck %s --check-prefix=OVER
+; RUN: %not %edg-cir --max-depth=x --emit=llvm -o /dev/null %t.ecil
+; DEFAULT: {{^[1-9][0-9]*$}}
+; OVER: nesting is deeper than the limit of 99 open brackets

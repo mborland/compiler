@@ -31,6 +31,7 @@ class a_cir_module {
 public:
   a_cir_module()
     : context(mlir::MLIRContext::Threading::DISABLED), layout("") {}
+  ~a_cir_module();  /* Erases the module without recursion (D2). */
 
   /* The context is declared first so it is destroyed last. */
   mlir::MLIRContext                    context;
@@ -38,6 +39,7 @@ public:
   std::unique_ptr<llvm::TargetMachine> machine;
   llvm::Triple                         triple;
   llvm::DataLayout                     layout;
+  uint64_t                             chains_sliced = 0;  /* P-15 (--stats). */
 };  /* a_cir_module */
 
 }  /* namespace edg_cir */

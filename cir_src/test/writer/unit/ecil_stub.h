@@ -3,4 +3,5 @@
 #ifdef ECIL_STUB_DECLS
 extern char *ecil_output_file_name;
 extern bool ecil_keep_regions;
+extern unsigned int cir_max_depth;
 #endif

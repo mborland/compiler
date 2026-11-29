@@ -90,6 +90,31 @@ constant that would exceed half that budget instead of sending it.
 #define ECIL_EXPAND_PER_BYTE 8u
 
 /*
+Nesting depth limit (1.3, M6.1d).  A consumer rejects a stream in which,
+after any record, its counted depth exceeds its limit.  The counted depth is
+the open pairs of ECIL_BRACKET_OPENERS (the brackets and THROW) plus the
+registered cleanups: a cleanup other than an exit cleanup counts from its
+CLEANUP_BODY until the close of the scope region (ECIL_SCOPE_REGIONS) that
+was innermost there (CLEANUP_END does not end it); all of it is counted in
+every frame.  The default limit is ECIL_MAX_DEPTH_DEFAULT.  Only the
+consumer's caller may change it (edg-cir --max-depth, the C API option
+max_depth, cpfe-cir --cir_max_depth); no stream field can, so a stream
+cannot lift its own limit.  A writer diagnoses a construct that would pass
+the limit and drops it; the limit is exact: depth N is sent, N+1 is not.
+*/
+#define ECIL_MAX_DEPTH_DEFAULT 4096u  /* The largest power of two at which
+                                         a 200 KB stream packed with nests
+                                         of every kind at the limit compiles
+                                         within 300 s at -O0 (project.md
+                                         decisions 63 and 64; M6.1d). */
+
+/*
+Pointer and array type chains (TY_PTR, TY_ARRAY) deeper than this are
+format errors; a writer diagnoses them.
+*/
+#define ECIL_TYPE_CHAIN_MAX 1024u
+
+/*
 Operand tags.  Multi-byte payloads are little-endian.  Arrays are flat:
 their elements are scalars only (never arrays, bins or supp blobs).
 */
@@ -343,6 +368,78 @@ typedef enum an_ecil_opcode {
 } an_ecil_opcode;
 
 #undef ECIL_DEFINE_OPCODE_ENUMERATOR
+
+/*
+Counted pairs (1.3, M6.1d).  Each entry is X(opener, closer): the opener
+opens one level of nesting and the closer closes it, and no other opcode
+opens or closes one (CATCH_BEGIN, IF_ELSE and the other mid-bracket opcodes
+do not; CLEANUP_BODY ends the cleanup code bracket that CLEANUP_BEGIN
+opened, and CLEANUP_END is not a closer).  Every pair but the last is a
+bracket; THROW_BEGIN .. THROW_END is not a bracket (the structural rules
+track it apart), but it is counted toward the depth limit like one.  The
+validator's depth and a writer's depth count are both derived from this
+table, so they cannot drift apart.
+*/
+#define ECIL_BRACKET_OPENERS(X)            \
+  X(block_begin,       block_end)          \
+  X(if_begin,          if_end)             \
+  X(while_begin,       while_end)          \
+  X(do_begin,          do_end)             \
+  X(for_begin,         for_end)            \
+  X(switch_begin,      switch_end)         \
+  X(tern_begin,        tern_end)           \
+  X(land_begin,        land_end)           \
+  X(lor_begin,         lor_end)            \
+  X(agg_init_begin,    agg_init_end)       \
+  X(c_agg_begin,       c_agg_end)          \
+  X(cleanup_begin,     cleanup_body)       \
+  X(fullexpr_begin,    fullexpr_end)       \
+  X(static_init_begin, static_init_end)    \
+  X(meminit_begin,     meminit_end)        \
+  X(array_ctor_begin,  array_ctor_end)     \
+  X(array_dtor_begin,  array_dtor_end)     \
+  X(try_begin,         try_end)            \
+  X(throw_begin,       throw_end)
+
+/*
+Scope regions (1.3, M6.1d).  Each entry is X(opcode, closes, opens, kind):
+the record closes that many scope regions (innermost first), then opens
+that many, of the named kind.  A region is what a LOCAL, a MATERIALIZE_TEMP
+or an active cleanup belongs to (spec 8.3); a bracket not listed here (a
+condition, a ternary arm, an initializer) is not one.  The validator's
+region rules and a writer's mirror of them are both derived from this
+table, so they cannot drift apart.
+*/
+#define ECIL_SCOPE_REGIONS(X)                       \
+  X(func_begin,        0, 1, function)              \
+  X(func_end,          1, 0, none)                  \
+  X(block_begin,       0, 1, block)                 \
+  X(block_end,         1, 0, none)                  \
+  X(for_begin,         0, 1, for_init)              \
+  X(for_body,          0, 1, loop_body)             \
+  X(for_end,           2, 0, none)                  \
+  X(if_begin,          0, 1, if_arm)                \
+  X(if_else,           1, 1, if_arm)                \
+  X(if_end,            1, 0, none)                  \
+  X(while_body,        0, 1, loop_body)             \
+  X(while_end,         1, 0, none)                  \
+  X(do_begin,          0, 1, loop_body)             \
+  X(do_cond,           1, 0, none)                  \
+  X(switch_begin,      0, 1, switch_body)           \
+  X(switch_end,        1, 0, none)                  \
+  X(fullexpr_begin,    0, 1, fullexpr)              \
+  X(fullexpr_end,      1, 0, none)                  \
+  X(static_init_begin, 0, 1, static_init)           \
+  X(static_init_end,   1, 0, none)                  \
+  X(meminit_begin,     0, 1, meminit)               \
+  X(meminit_end,       1, 0, none)                  \
+  X(array_ctor_begin,  0, 1, array_body)            \
+  X(array_ctor_end,    1, 0, none)                  \
+  X(array_dtor_begin,  0, 1, array_body)            \
+  X(array_dtor_end,    1, 0, none)                  \
+  X(try_begin,         0, 1, try_body)              \
+  X(catch_begin,       1, 1, catch)                 \
+  X(try_end,           1, 0, none)
 
 /* Values of operands that are enumerations. */
 

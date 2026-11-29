@@ -596,19 +596,26 @@ mustprogress).
 bool region_is_empty(mlir::Region &region)
 /*
 No statement in the region: only the terminator and scopes (the blocks `{}`)
-that are empty themselves.
+that are empty themselves.  Non-recursive (an explicit stack of regions): a
+nest of scopes is as deep as the stream says.
 */
 {
   bool empty = true;
+  llvm::SmallVector<mlir::Region *> pending;
 
-  for (mlir::Block &block : region) {
-    for (mlir::Operation &op : block) {
-      if (mlir::isa<cir::YieldOp>(op))
-        continue;
-      if (auto scope = mlir::dyn_cast<cir::ScopeOp>(op))
-        empty = empty && region_is_empty(scope.getScopeRegion());
-      else
-        empty = false;
+  pending.push_back(&region);
+  while (empty && !pending.empty()) {
+    mlir::Region *current = pending.pop_back_val();
+
+    for (mlir::Block &block : *current) {
+      for (mlir::Operation &op : block) {
+        if (mlir::isa<cir::YieldOp>(op))
+          continue;
+        if (auto scope = mlir::dyn_cast<cir::ScopeOp>(op))
+          pending.push_back(&scope.getScopeRegion());
+        else
+          empty = false;
+      }
     }
   }
   return empty;
@@ -1798,6 +1805,20 @@ Function-level records and statements.
       close_cleanups(frames_.size() - 1, -1);
       terminate_region(scope.getScopeRegion());
       builder_.setInsertionPointAfter(scope.getOperation());
+      /* D1 (SEC-1-5, M6.1d): a block that holds nothing but its terminator
+         leaves no cir.scope: a nest of empty scopes costs cubic time in the
+         CIR passes (CIRCanonicalize's findCommonAncestor), and the
+         canonicalizer erases them anyway.  The frame stays (the emitter's
+         depth check and the owner indices of cleanups count frames), only
+         the operation goes; the blocks inside it closed first, so a nest of
+         empty blocks collapses one by one. */
+      {
+        mlir::Region &body = scope.getScopeRegion();
+
+        if (body.hasOneBlock() && llvm::hasSingleElement(body.front()) &&
+            mlir::isa<cir::YieldOp>(body.front().front()))
+          scope.erase();
+      }
       ok = pop_frame();
     }
     break;

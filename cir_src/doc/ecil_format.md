@@ -2001,8 +2001,11 @@ such a construct as unsupported instead (8.11).
   pointer to a data member); in the lowered form (an entry holds a pointer
   to a member function with a this-adjustment, so every pointer to a member
   function is a pair of integers) they are those up to the end of the last
-  entry whether or not its value is zero, and again all of them when the
-  element has no zero form. A constant has leaves: 1 for a scalar and for an
+  entry whether or not its value is zero, except that since M6.1d (P1) a
+  zero tail of more than 4,096 elements after the last non-zero entry is
+  left out, and again all of them when the element has no zero form. A
+  writer may charge more than this (the CIR writer still charges a trimmed
+  tail). A constant has leaves: 1 for a scalar and for an
   all-zero array constant; for a string, its elements up to the last
   non-zero one; for a record constant, the sum of the leaves of its listed
   members, even when they are all zero, plus the null leaves of each
@@ -2066,9 +2069,22 @@ such a construct as unsupported instead (8.11).
   `f64` for format 3, and `FBITS` of exactly 2, 2, 10, 16 and 16 bytes (the
   significant bytes of the format; x87 has 10) for formats 0, 1, 4, 5 and 6.
   The library repeats the check when it builds the constant.
-- **Bracket depth.** The reader option `max_depth` bounds the open
-  brackets (0: no limit; `ecil-dump --max-depth=N`). The default is no
-  limit (user, 2026-11-12); M6.1d sets one from measured end-to-end time
-  (`security.md` §5, SEC-1-5; the curves before it are
-  `research/m6_depth_curves.md`). The validator's bracket walks are constant
-  time per record, so validation is linear in the stream.
+- **Nesting depth** (M6.1d; `ecil_format.h` "Nesting depth limit"). After
+  every record the counted depth may not exceed the consumer's limit: the
+  open pairs of `ECIL_BRACKET_OPENERS` (the 18 brackets and
+  `THROW_BEGIN`..`THROW_END`) plus the registered cleanups. A cleanup other
+  than an exit cleanup is registered at its `CLEANUP_BODY` and stays
+  registered until the close of the scope region (`ECIL_SCOPE_REGIONS`)
+  that was innermost there; `CLEANUP_END` does not end it. Everything is
+  counted in every frame. The default limit is `ECIL_MAX_DEPTH_DEFAULT`
+  (4,096: the largest power of two at which a 200 KB stream packed with
+  nests of every kind at the limit compiles within 300 s at -O0, with the
+  -O2 time of CIR's own passes held to the same bar; project.md decisions 63
+  and 64; the cap table is in `research/m6_depth_curves.md`). Only the
+  consumer's caller may change it (`edg-cir --max-depth=N`,
+  `cpfe-cir --cir_max_depth=N` and `ecil-dump --max-depth=N`, where N = 0
+  is no limit; the C API 3 `max_depth`, where 0 is the default and
+  `UINT32_MAX` no limit); no stream field can. A writer diagnoses a function
+  or variable that would pass the limit and drops it; the limit is exact
+  (depth N is sent, N + 1 is not). The validator's bracket walks are
+  constant time per record, so validation is linear in the stream.

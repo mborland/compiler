@@ -78,7 +78,8 @@ state, decisions and process are in `project.md`.
 
 ### Running
 - In-process: `eccp --c11 x.c` or `eccp --c++17 x.cpp` (cir-env base; mode flag required, `.cpp` is C without one), or `cpfe-cir --c11 --gen_c_file_name=x.s x.c`.
-- Two-process: `cpfe-cir --c++17 --ecil_output=x.ecil x.cpp`, then `edg-cir [-o out] [--emit=cir|cir-lowered|llvm|bc|asm|obj] [-O0..-O3] x.ecil`; `dev_tools/bin/cpfe-cir-2p` does both for the `_2p` config (takes `--cir_opt_level=N` as `-ON`).
+- Two-process: `cpfe-cir --c++17 --ecil_output=x.ecil x.cpp`, then `edg-cir [-o out] [--emit=cir|cir-lowered|llvm|bc|asm|obj] [-O0..-O3] x.ecil`; `dev_tools/bin/cpfe-cir-2p` does both for the `_2p` config (takes `--cir_opt_level=N` as `-ON` and the last `--cir_max_depth=N` as `--max-depth=N`).
+- Nesting limit (M6.1d): `cpfe-cir --cir_max_depth=N`, `edg-cir --max-depth=N`, `ecil-dump --max-depth=N` (N ≥ 1, 0 = no limit; default `ECIL_MAX_DEPTH_DEFAULT`, `edg-cir --print-default-max-depth`); eccp passes `--cir_max_depth=*` to the front end in the cir-env base only (`EDG_CIR_FE_OPTIONS=1`). `edg-cir --stats` prints "max bracket depth N" (the counted pairs: brackets and THROW) and "destroy X ms".
 - edg-cir flags: `--verify-each --keep-going --stats --trace --llvm-arg=ARG --triple=T --version`;
   `--lazy-symbols` (list deferred bodies: replayed/dropped); `--eager-bodies` (disable lazy emission; oracle for `lazy-identity`);
   `--no-llvm-passes` (CIR -> LLVM only; `edg-cir-attr-diff` uses it); `--chunk-functions=N` (default 500); `--chunk-threshold=N` (N emitted bodies; 1 forces; 4294967295 never; by default
@@ -92,7 +93,7 @@ state, decisions and process are in `project.md`.
 - Per-program timeout is 120 s (edgtest exec default); posture timeout 300 s; the comment at `edg-docker-test:268` still says 60 s (stale).
 - Slice: `edg-cir-checkpoint --tree T --lean AREAS --lean-base REF [--detach] [--jobs 48]` (areas checked against `git diff REF` + untracked before any sync; uncovered or empty set refused; `--allow-empty-change-set`, `--no-area-check` need a stated reason)
 - Quick: `--quick` (build, smoke, cpp-smoke). Default steps: build identity smoke corpus asm-diff writer-stress cpp-smoke cpp-writer-stress crash-sweep ctest.
-- Milestone: `edg-cir-checkpoint --milestone --tree m6r-int --jobs 48 --detach` (about 3.5 h on clang4, perf about 90 min; `--stress-timeout` defaults to 3600 s: the 20000-rung else-if ladder takes about 1400 s there): every step, `--perf-realworld pinned --perf-levels 0,2 --perf-targets s1` (`edg-cir-gate-evidence --milestone` applies
+- Milestone: `edg-cir-checkpoint --milestone --tree m6r-int --jobs 48 --detach` (about 3.5 h on clang4, perf about 90 min; `--stress-timeout` defaults to 180 s since M6.1d: `edg-cir-stress` sizes its ladders from `--stats` probes to sit just under the cap (CAP-8), checks one just over (CAP+8, the writer's diagnosis) and one at 2×CAP with the limit raised; about 90 s each at a cap of 16,384): every step, `--perf-realworld pinned --perf-levels 0,2 --perf-targets s1` (`edg-cir-gate-evidence --milestone` applies
   these itself; a given option wins), plus the day baselines. The day baseline is the link `day-base/baseline-64`.
 - Re-run one step on the same evidence: `--extra '--only STEP --out <evidence dir>'`; resume with `--out`; `--force` re-runs PASSed steps; `--steps-for AREAS` prints the set.
 - Direct (on clang4 as matt, no sg): `edg-cir-gate-evidence --tree T --lean AREAS | --milestone | --steps ...`; `--with-cpp`, `--with-m4`, `--smoke-all-pass`, `--allow-status-changes`, `--jobs 48`.
@@ -158,6 +159,10 @@ state, decisions and process are in `project.md`.
   (`--prune-only` is exempt; `--check-baselines` needs `--no-sync`).
 
 ### Harnesses and box scripts (each has a usage header)
+- `cir_src/scripts/depth-curves.py` (M6.1d; run/prep/box/render): the nesting-depth curves and the cap table (packed 200 KB
+  streams, 5 pinned runs, `--cpuset-cpus`, `nice -n 10`, `--network none`); kinds from `ecil-stress-gen.py`;
+  `make_cap_seeds.py` writes one nest per kind at the cap for the fuzzers (`box_fuzz.sh seeds`, `fuzz_full.py --cap-seeds`).
+  Rerun at every pin bump (project.md §5).
 - `edg-cir-perf` (cachegrind Ir; `--only cxx`, `--stream KIND:N`, `--targets s1`), `edg-cir-rss` (`--generate-cxx-functions N -o big.cpp`, `--fe-build`), `edg-cir-stress`, `edg-cir-writer-stress[ --cxx]`, `edg-cir-compare-modes [--cxx] [--opt-level N]`, `edg-cir-check-isolation`, `edg-cir-poison-check`.
 - A quick perf A/B of the library on two real-world units (about 5 minutes; from a built tree on clang4, with its own `.tmp/boost-inc`):
   `edg-exec --img cir-env -- "bash -c 'python3 dev_tools/bin/edg-cir-perf -j 12 --json /edg/workspace/.tmp/DIR/perf.json --units libstdcxx/iostream,boost/circular_buffer --boost-include .tmp/boost-inc --no-clang --only realworld --levels 0'"`.

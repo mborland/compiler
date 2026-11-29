@@ -712,9 +712,11 @@ of data member pointers over half of the library's budget
 `writer-c-expand-over-negative`; an array of data member pointers is charged
 its whole count per constant and per type, `writer-cxx-expand-dmp-*`); so are an
 array constant of more than 2^31 elements that is not all zero (and the string
-form), an integer constant of a `_BitInt` type, a chain of more than 1024
-pointer or array types (the library's bounds), and a class hierarchy over half
-of the vtable group budget (below). A volatile pointer to a data
+form), an integer constant of a `_BitInt` type (diagnosed where the writer would send
+`C_INT`, since M6.1b), a chain of more than 1024
+pointer or array types (the library's bounds), a function or variable that
+opens more brackets than the depth limit (below), and a class hierarchy over
+half of the vtable group budget (below). A volatile pointer to a data
 member is stored with a volatile access; a volatile object of a class,
 complex, vector, bit-precise or member function pointer type that a plain
 store initializes as a whole warns (`writer-cxx-volatile-whole-residue`).
@@ -761,12 +763,65 @@ byte), with saturating arithmetic, and drops the function or variable:
   the element holds a data member pointer), so a repeated aggregate costs every
   repeat (`writer-c-expand-nested-repeat-*`); a record is the sum of its
   entries and of the null constants of its unlisted members that hold data
-  member pointers. The writer keeps every entry of an array level to compute
-  this exactly (entries can overlap in the gathered mode). Null constants:
-  `ecil_null_leaves`, charged once per array type when it is introduced or
-  defined (`writer-cxx-expand-dmp-*`). The lowered form of pointers to member
+  member pointers. The writer keeps the entries of an array level to compute
+  this exactly (entries can overlap in the gathered mode); an entry that
+  continues the last one (the next elements, the same leaves) extends it, so
+  an array initialized element by element is one entry (M6.1d, W2: 24 bytes
+  per element before). Null constants: `ecil_null_leaves`, charged once per
+  array type when it is introduced or defined (`writer-cxx-expand-dmp-*`); a
+  level of size 0 is charged at least 1, as the library does (`level_charge`
+  in `ecil_type.c`, M6.1d W1). The lowered form of pointers to member
   functions (every entry listed) is mirrored only for a direct method-pointer
   element.
+
+**The nesting limit (M6.1d, SEC-1-5).** The library rejects a stream that has
+more than a limit of counted levels after any record: the open pairs of
+`ECIL_BRACKET_OPENERS` in `ecil_format.h` (blocks, if, loops, switch, the
+conditional operators, aggregate and constant braces, cleanups, full
+expressions, static initializers, member initializers, array construction,
+try, and THROW_BEGIN to THROW_END, which is not a bracket but is counted like
+one) plus the registered cleanups (SEC-D3-3: a cleanup that is not an exit
+cleanup counts from its CLEANUP_BODY until the close of the scope region
+(`ECIL_SCOPE_REGIONS`) that was innermost there; CLEANUP_END does not end it).
+So N objects with destructors in one block, or N temporaries in one full
+expression, count N. The default is
+`ECIL_MAX_DEPTH_DEFAULT`; `--cir_max_depth=N` raises, lowers or (0) removes it
+(`cir_max_depth`, the library's `max_depth` option: 0 not given, 0xFFFFFFFF none).
+The writer counts exactly what the validator counts and diagnoses the construct
+that would pass the limit ("constructs nested, or objects with destructors
+alive at once, more than N deep (the limit of --cir_max_depth)"), dropping the function or variable as for the other
+limits: depth N is sent and N + 1 is diagnosed (the budgets above diagnose at
+half). How it counts:
+- `an_ecil_buffer.depth` is kept per section (declaration, body, the constant
+  scratch; with `region_level` and two small stacks for the registered
+  cleanups and the offsets of the open CLEANUP_BEGINs, restored by the mark),
+  because the library starts every frame at 0 and reads the
+  declaration section before the body. `ecil_rec_begin` adds
+  `ecil_bracket_delta(opcode)`, a `switch` generated from
+  `ECIL_BRACKET_OPENERS` (the library's validator uses the same table, so the
+  two cannot drift), before the fast and slow paths split. For a constant
+  opcode the compiler folds the `switch` away, so only the records that open or
+  close a bracket cost anything.  `ecil_rec_begin` and `ecil_rec0/1/2` are
+  forced inline (`INLINE`) and a one-test bit set (`ecil_opcode_counts`) keeps
+  a record with a variable opcode that counts nothing at a few instructions:
+  once the counter grew, GCC stopped inlining `ecil_rec_begin` at its roughly
+  2,000 call sites and the front end paid +3.3% on the generated 6,000
+  function C unit (gate M6.1d); inlined again it is +0.07%.
+- A constant is built in a scratch buffer and spliced into its section
+  afterwards (`ecil_emit_constant_sources`); the scratch starts at the depth of
+  the section it will go to, so the nesting of the constant (`C_AGG`, also in a
+  globals frame) counts on top of the open brackets there. A constant that
+  passes the limit is not sent.
+- `an_ecil_mark` holds the body depth, `ecil_frame_truncate` restores it and
+  `ecil_frame_reset` zeroes both sections: the function after a dropped one
+  counts from 0 (`writer-depth-drop-then-keep-run`).
+- Tests (`gen_depth_tests.py` writes them): for each family of constructs a run
+  test with `--cir_max_depth=D` (D is the depth of its source, which proves that
+  the writer and the library count the same) and a negative twin with `D - 1`
+  (`writer-depth-<family>-run`, `-negative`); the pair at the library default
+  (`writer-depth-default-run`, `-negative`, nesting made by macros, regenerated
+  with `--default` when the constant changes). A deep source is slow in the
+  front end itself (parsing nested blocks), which is not the writer's cost.
 
 **Entries M6.1b changed.** A volatile scalar is initialized by a value and a
 volatile `STORE(INIT | VOLATILE)`, not by `INIT_CONST` (a local, a static, a

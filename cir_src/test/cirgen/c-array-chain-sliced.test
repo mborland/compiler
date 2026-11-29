@@ -1,0 +1,237 @@
+; P2 (M6.1d): the slicing of long insertvalue chains in the conversion to LLVM
+; IR, forced to every chain of two links or more (the test hook
+; EDG_CIR_TEST_CHAIN_SLICE=1), on the array shapes of P-15: a [4][2] array
+; (an outer chain of small chains), a [2][3] array (the chains are inside the
+; rows), a record that holds an array of function pointers (the chain is a
+; member) and an array with trailing zeros (short: its zero tail stays
+; listed, see cxx-p1-method-pointer-zero-tail.test).  The LLVM IR before any LLVM pass must be the same as without
+; slicing, also with the verifiers on.
+; REQUIRES: test-hooks
+; RUN: cat %S/Inputs/header.txt %s > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: %edg-cir --emit=llvm --no-llvm-passes -o %t.plain.ll %t.ecil
+; RUN: env EDG_CIR_TEST_CHAIN_SLICE=1 %edg-cir --emit=llvm --no-llvm-passes -o %t.sliced.ll %t.ecil
+; RUN: env EDG_CIR_TEST_CHAIN_SLICE=1 %edg-cir --verify-each --emit=llvm --no-llvm-passes -o %t.sliced2.ll %t.ecil
+; RUN: env EDG_CIR_TEST_CHAIN_SLICE=1 %edg-cir --stats --emit=llvm --no-llvm-passes -o %t.stats.ll %t.ecil 2>&1 | %FileCheck %s --check-prefix=STATS
+; RUN: cmp %t.plain.ll %t.sliced.ll
+; RUN: cmp %t.plain.ll %t.sliced2.ll
+; RUN: %FileCheck %s --input-file=%t.sliced.ll
+; CHECK-DAG: @n2 = {{.*}}global [4 x [2 x %struct.anon]]
+; CHECK-DAG: @t2n = {{.*}}global [2 x [3 x %struct.anon]]
+; CHECK-DAG: @rec = {{.*}}global %struct.anon.1
+; CHECK-DAG: @tz = {{.*}}global [8 x %struct.anon]
+; CHECK-NOT: __edg_slice
+; STATS: stats: sliced chains {{[1-9][0-9]*}}
+
+frame DECLS
+  STR 9 "twice"
+  STR 11 "n2"
+  STR 12 "t2n"
+  STR 13 "rec"
+  TY_FUNC 32 1 0 [1]
+  TY_PTR 33 32
+  TY_RECORD_DECL 41 0 nil
+  TY_RECORD_BODY 41 16 16 8 0 2
+  REC_FIELD 33 0 nil nil nil 0
+  REC_FIELD 1 8 nil nil nil 0
+  TY_ARRAY 42 41 2 0
+  TY_ARRAY 43 42 4 0
+  TY_ARRAY 44 41 3 0
+  TY_ARRAY 45 44 2 0
+  TY_ARRAY 46 41 4 0
+  TY_ARRAY 48 41 8 0
+  STR 14 "tz"
+  TY_RECORD_DECL 47 0 nil
+  TY_RECORD_BODY 47 72 72 8 0 2
+  REC_FIELD 46 0 nil nil nil 0
+  REC_FIELD 1 64 nil nil nil 0
+  DECL_FUNC 100 32 0 1 9
+  DECL_VAR 201 43 0 1 0 11
+  DECL_VAR 202 45 0 1 0 12
+  DECL_VAR 203 47 0 1 0 13
+  DECL_VAR 204 48 0 1 0 14
+frame REGION
+  FUNC_BEGIN 100 0
+  PARAM 1 1 1 nil 0
+  LREF 1
+  LOAD 0
+  RETURN_STMT true
+  FUNC_END 0
+frame GLOBALS
+  C_AGG_BEGIN 43
+  C_SEL 0
+  C_AGG_BEGIN 42
+  C_SEL 0
+  C_AGG_BEGIN 41
+  C_SEL 0
+  C_ADDR 33 100 0
+  C_SEL 1
+  C_INT 1 0
+  C_AGG_END
+  C_SEL 1
+  C_AGG_BEGIN 41
+  C_SEL 0
+  C_ADDR 33 100 0
+  C_SEL 1
+  C_INT 1 1
+  C_AGG_END
+  C_AGG_END
+  C_SEL 1
+  C_AGG_BEGIN 42
+  C_SEL 0
+  C_AGG_BEGIN 41
+  C_SEL 0
+  C_ADDR 33 100 0
+  C_SEL 1
+  C_INT 1 2
+  C_AGG_END
+  C_SEL 1
+  C_AGG_BEGIN 41
+  C_SEL 0
+  C_ADDR 33 100 0
+  C_SEL 1
+  C_INT 1 3
+  C_AGG_END
+  C_AGG_END
+  C_SEL 2
+  C_AGG_BEGIN 42
+  C_SEL 0
+  C_AGG_BEGIN 41
+  C_SEL 0
+  C_ADDR 33 100 0
+  C_SEL 1
+  C_INT 1 4
+  C_AGG_END
+  C_SEL 1
+  C_AGG_BEGIN 41
+  C_SEL 0
+  C_ADDR 33 100 0
+  C_SEL 1
+  C_INT 1 5
+  C_AGG_END
+  C_AGG_END
+  C_SEL 3
+  C_AGG_BEGIN 42
+  C_SEL 0
+  C_AGG_BEGIN 41
+  C_SEL 0
+  C_ADDR 33 100 0
+  C_SEL 1
+  C_INT 1 6
+  C_AGG_END
+  C_SEL 1
+  C_AGG_BEGIN 41
+  C_SEL 0
+  C_ADDR 33 100 0
+  C_SEL 1
+  C_INT 1 7
+  C_AGG_END
+  C_AGG_END
+  C_AGG_END
+  VAR_INIT 201
+  C_AGG_BEGIN 45
+  C_SEL 0
+  C_AGG_BEGIN 44
+  C_SEL 0
+  C_AGG_BEGIN 41
+  C_SEL 0
+  C_ADDR 33 100 0
+  C_SEL 1
+  C_INT 1 0
+  C_AGG_END
+  C_SEL 1
+  C_AGG_BEGIN 41
+  C_SEL 0
+  C_ADDR 33 100 0
+  C_SEL 1
+  C_INT 1 1
+  C_AGG_END
+  C_SEL 2
+  C_AGG_BEGIN 41
+  C_SEL 0
+  C_ADDR 33 100 0
+  C_SEL 1
+  C_INT 1 2
+  C_AGG_END
+  C_AGG_END
+  C_SEL 1
+  C_AGG_BEGIN 44
+  C_SEL 0
+  C_AGG_BEGIN 41
+  C_SEL 0
+  C_ADDR 33 100 0
+  C_SEL 1
+  C_INT 1 3
+  C_AGG_END
+  C_SEL 1
+  C_AGG_BEGIN 41
+  C_SEL 0
+  C_ADDR 33 100 0
+  C_SEL 1
+  C_INT 1 4
+  C_AGG_END
+  C_SEL 2
+  C_AGG_BEGIN 41
+  C_SEL 0
+  C_ADDR 33 100 0
+  C_SEL 1
+  C_INT 1 5
+  C_AGG_END
+  C_AGG_END
+  C_AGG_END
+  VAR_INIT 202
+  C_AGG_BEGIN 47
+  C_SEL 0
+  C_AGG_BEGIN 46
+  C_SEL 0
+  C_AGG_BEGIN 41
+  C_SEL 0
+  C_ADDR 33 100 0
+  C_SEL 1
+  C_INT 1 0
+  C_AGG_END
+  C_SEL 1
+  C_AGG_BEGIN 41
+  C_SEL 0
+  C_ADDR 33 100 0
+  C_SEL 1
+  C_INT 1 1
+  C_AGG_END
+  C_SEL 2
+  C_AGG_BEGIN 41
+  C_SEL 0
+  C_ADDR 33 100 0
+  C_SEL 1
+  C_INT 1 2
+  C_AGG_END
+  C_SEL 3
+  C_AGG_BEGIN 41
+  C_SEL 0
+  C_ADDR 33 100 0
+  C_SEL 1
+  C_INT 1 3
+  C_AGG_END
+  C_AGG_END
+  C_SEL 1
+  C_INT 1 9
+  C_AGG_END
+  VAR_INIT 203
+  C_AGG_BEGIN 48
+  C_SEL 0
+  C_AGG_BEGIN 41
+  C_SEL 0
+  C_ADDR 33 100 0
+  C_SEL 1
+  C_INT 1 5
+  C_AGG_END
+  C_SEL 1
+  C_AGG_BEGIN 41
+  C_SEL 0
+  C_ADDR 33 100 0
+  C_SEL 1
+  C_INT 1 6
+  C_AGG_END
+  C_AGG_END
+  VAR_INIT 204
+frame END
+  END auto 0

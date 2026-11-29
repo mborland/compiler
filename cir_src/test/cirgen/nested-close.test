@@ -2,4 +2,14 @@
 ; caller's stack: 10000 nested blocks under a 256 KiB main stack.
 ; RUN: python3 %scripts/ecil-stress-gen.py nested_blocks 10000 > %t.txt
 ; RUN: %ecil-asm %t.txt -o %t.ecil
-; RUN: sh -c 'ulimit -s 256; %edg-cir --emit=cir --disable-cir-passes -o %t.cir %t.ecil'
+; The default depth limit is lifted (--max-depth=0): 10000 may exceed it.
+; RUN: sh -c 'ulimit -s 256; %edg-cir --max-depth=0 --emit=cir --disable-cir-passes -o %t.cir %t.ecil'
+; M6.1d D2: the same at the default depth limit (read from the binary, never
+; written here: a stream of that many nested blocks has that many open
+; brackets), CIR out, passes on.  The destruction used to be quadratic in the
+; nesting (13.5 s at 16384); it must stay far below that: --stats reports it,
+; and the timeout only makes a hang fail.
+; RUN: sh -c 'cap=$(%edg-cir --print-default-max-depth); python3 %scripts/ecil-stress-gen.py nested_blocks $cap > %t2.txt'
+; RUN: %ecil-asm %t2.txt -o %t2.ecil
+; RUN: sh -c 'ulimit -s 256; timeout 600 %edg-cir --stats --emit=cir -o /dev/null %t2.ecil 2> %t2.err'
+; RUN: %python %S/Inputs/stats_destroy_ms.py 3000 < %t2.err

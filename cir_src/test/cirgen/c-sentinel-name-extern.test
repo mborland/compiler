@@ -1,0 +1,39 @@
+; M6.1d R2 fix (F2, extern form): the library plants a private function first in the module (the
+; sentinel of the CIR passes) and removes it afterwards.  A stream function, or an
+; asm label, named like it must not clash with it: the sentinel takes another name,
+; and the calls of the user's function keep its type (int (int)).  main returns
+; __edg_sentinel(20) - 42, so the run returns 0 only when the call is right.
+; Here the function is only declared in the stream (a call of an external symbol of
+; that name) and defined by the host C file.  The CIR printed after the passes has no sentinel (the lowered module is printed
+; after it is removed) and has the user's function.
+; RUN: cat %S/Inputs/header.txt %s > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: %edg-cir --emit=obj -o %t.o %t.ecil
+; RUN: gcc %t.o %S/Inputs/c_sentinel_name_host.c -o %t.exe
+; RUN: %t.exe
+; RUN: %edg-cir --emit=obj -O2 -o %t2.o %t.ecil
+; RUN: gcc %t2.o %S/Inputs/c_sentinel_name_host.c -o %t2.exe
+; RUN: %t2.exe
+; RUN: %edg-cir -O2 --emit=cir-lowered -o %t.cir %t.ecil
+; RUN: %FileCheck %s --input-file=%t.cir
+; CHECK-NOT: __edg_sentinel_
+; CHECK: cir.func {{.*}}@__edg_sentinel(
+; CHECK-NOT: __edg_sentinel_
+
+frame DECLS
+  STR 9 "__edg_sentinel"
+  STR 10 "main"
+  TY_FUNC 32 1 0 [1]
+  TY_FUNC 33 1 0 []
+  DECL_FUNC 100 32 0 0 9
+  DECL_FUNC 101 33 0 9 10
+frame REGION
+  FUNC_BEGIN 101 0
+  CONST_INT 1 20
+  CALL 100 32 1 0
+  CONST_INT 1 42
+  SUB 1
+  RETURN_STMT true
+  FUNC_END 0
+frame END
+  END auto 0

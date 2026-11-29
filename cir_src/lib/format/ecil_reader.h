@@ -254,6 +254,20 @@ enum a_region_kind : uint8_t {
   rk_catch         /* CATCH_BEGIN .. next CATCH_BEGIN or TRY_END (1.2) */
 };  /* a_region_kind */
 
+/* Which record opens and closes which scope region (1.3: derived from
+   ECIL_SCOPE_REGIONS in ecil_format.h, the table the writer's mirror uses
+   too).  A region is what a LOCAL, a MATERIALIZE_TEMP or an active cleanup
+   belongs to (spec 8.3). */
+struct a_region_rule {
+  uint8_t  opcode;
+  uint8_t  closes;     /* Regions closed (innermost first). */
+  uint8_t  opens;      /* Regions opened (after the closes). */
+  uint8_t  open_kind;  /* a_region_kind of the opened region. */
+};  /* a_region_rule */
+
+extern const a_region_rule region_rules[];
+extern const size_t region_rule_count;
+
 /* What the bracket tracker must know about the function whose body is being
    read (ECIL 1.2: the constructor and destructor rules).  The reference
    checker fills it at FUNC_BEGIN and at the PARAM that is `this`. */
@@ -358,6 +372,10 @@ public:
   void set_max_depth(uint32_t depth)
   /* Reject more than depth open brackets (0: no limit). */
     { max_depth_ = depth; }
+  size_t max_depth_seen() const
+  /* The most brackets plus open THROW_BEGINs after any record so far: the
+     quantity the limit tests (it includes the record that exceeded it). */
+    { return max_depth_seen_; }
   const char *innermost_name() const
     { return brackets_.empty() ? "" : bracket_name(brackets_.back().kind); }
 
@@ -458,6 +476,7 @@ private:
   std::vector<size_t>      active_deact_;  /* Indices into cleanups_ of the
                                               active DEACTIVATABLE ones. */
   uint32_t                 max_depth_ = 0;  /* 0: no limit. */
+  size_t                   max_depth_seen_ = 0;  /* High-water mark. */
   std::vector<a_throw>     throws_;
 };  /* a_bracket_tracker */
 
@@ -684,16 +703,32 @@ struct a_reader_options {
                                         stream byte read.  The emitter
                                         charges what it materializes
                                         against base + per_byte * bytes. */
-  uint32_t max_depth;  /* Reject more open brackets than this; 0: no limit. */
+  uint32_t max_depth;  /* Reject a counted depth above this (open brackets,
+                          THROWs and active cleanups); 0: no limit
+                          (the default is ECIL_MAX_DEPTH_DEFAULT: every
+                          consumer is capped unless its caller says
+                          otherwise). */
 
   a_reader_options()
     : check(true), max_frame(size_t(1) << 30),
       max_const_elements(ECIL_EXPAND_BASE),
       const_elements_per_byte(ECIL_EXPAND_PER_BYTE),
-      max_depth(0)  /* No default limit (user, 2026-11-12); M6.1c sets one
-                       after removing empty cir.scope nesting (SEC-1-5). */
+      max_depth(ECIL_MAX_DEPTH_DEFAULT)
     {}
 };  /* a_reader_options */
+
+inline uint32_t depth_limit_from_setting(uint32_t setting)
+/*
+The one mapping of the depth limit settings (M6.1d): the C API option
+max_depth (0: the library default, UINT32_MAX: no limit, otherwise the
+limit) to the reader's limit (0: no limit).  Command-line options are
+mapped to an API setting by their tool (N >= 1: N; 0: no limit, so
+UINT32_MAX; not given: 0).
+*/
+{
+  return setting == 0 ? ECIL_MAX_DEPTH_DEFAULT
+         : setting == UINT32_MAX ? 0 : setting;
+}  /* depth_limit_from_setting */
 
 class a_stream_reader {
 public:
@@ -722,6 +757,9 @@ public:
     { return refs_.function_info(); }
   const a_reader_options &options() const
     { return options_; }
+  size_t max_bracket_depth() const
+  /* The validator's high-water mark of open brackets (--stats). */
+    { return tracker_.max_depth_seen(); }
   const an_error &error() const
     { return error_; }
   bool stopped_by_handler() const

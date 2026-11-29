@@ -1,0 +1,4 @@
+fe_only -DTEST_NUMBER=1 --gcc --diag_error=cir_warning --cir_max_depth=5 Test_name.c
+Error: CIR back end: the initializer of "cube" uses constructs nested, or objects with destructors alive at once, more than 5 deep (the limit of --cir_max_depth), which the CIR back end does not support; the definition is dropped
+
+1 error detected in the compilation of "Test_name.c".

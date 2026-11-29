@@ -75,9 +75,9 @@ TEXT_COLORS = {'partial': '#0b0b0b', 'no': '#0b0b0b'}
 WHITE = '#FFFFFF'
 
 # The gates in order; a threshold applies from its gate on.
-GATES = ('M6.0', 'M6.R', 'M6.1a', 'M6.1b', 'M6.1c', 'M6.Pb', 'M6.2',
-         'M6.3', 'M6.4a', 'M6.4b', 'M6.5', 'M6.6a', 'M6.6b', 'M6.7',
-         'M6.8', 'M6.9', 'M6.10', 'M6.11', 'M6.12')
+GATES = ('M6.0', 'M6.R', 'M6.1a', 'M6.1b', 'M6.1c', 'M6.1d',
+         'M6.Pb', 'M6.2', 'M6.3', 'M6.4a', 'M6.4b', 'M6.5', 'M6.6a',
+         'M6.6b', 'M6.7', 'M6.8', 'M6.9', 'M6.10', 'M6.11', 'M6.12')
 SINCE_VALUES = frozenset(
   ('M2', 'M3', 'M3.1', 'M4', 'M4.1', 'M5', 'M5.1', '≤M5.1') + GATES
 )

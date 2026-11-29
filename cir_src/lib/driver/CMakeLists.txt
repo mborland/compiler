@@ -17,8 +17,11 @@ set(edg_cir_mlir_clang_libs
 # Our objects (also reusable by the static bundle).
 add_library(edg_cir_objects OBJECT
   capi.cpp
+  array_lower.cpp
+  chain_slice.cpp
   chunk.cpp
   cir_module.cpp
+  erase_tree.cpp
   pipeline.cpp
   session.cpp
   ../cirgen/classes.cpp

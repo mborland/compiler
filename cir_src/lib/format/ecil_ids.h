@@ -29,6 +29,8 @@ and lookups never resize.  Nothing here recurses or asserts.
 #include <unordered_map>
 #include <vector>
 
+#include "edg_cir/ecil_format.h"
+
 namespace ecil {
 
 /* The reader limit of spec section 7: a new id may be at most
@@ -45,7 +47,8 @@ const uint64_t id_slack = 1024;
 const uint64_t layout_align_max = uint64_t(1) << 28;
 const uint64_t bitfield_width_max = 128;
 const uint64_t vtable_slots_max = 65535;
-const uint32_t type_chain_max = 1024;  /* TY_PTR/TY_ARRAY chain depth. */
+const uint32_t type_chain_max = ECIL_TYPE_CHAIN_MAX;  /* TY_PTR/TY_ARRAY
+                                                          chain depth. */
 
 inline bool is_power_of_two(uint64_t v)
 /* True for 1, 2, 4, ... */

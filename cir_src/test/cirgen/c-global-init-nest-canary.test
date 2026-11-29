@@ -1,0 +1,23 @@
+; Route C canary for nests in global initializers (M6.1d, R1 finding 1 and
+; SEC-D3-1): three units with no function body.  The first one: a unit
+; with no function body whose four globals have dynamic initializers (cir.global
+; ctor regions, emitted after every function) of nested && and ?: operators,
+; 1500 deep.  The sentinels of the library (a dead constant and a dead load in a
+; private function first in the module) stand before every region of the
+; module, so the CIR passes of the pinned CIR climb from there; the bounds make
+; a regression fail instead of hang.  The sentinel function is erased after the
+; passes: the lowered module (printed after the sentinels are removed) has none.
+; RUN: python3 %scripts/ecil-stress-gen.py gland 1500 4 > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: sh -c 'ulimit -s 256; timeout 60 %edg-cir --stats --emit=obj -o %t.o %t.ecil 2> %t.err'
+; RUN: sh -c 'ulimit -s 256; timeout 60 %edg-cir --emit=obj -O2 -o %t2.o %t.ecil'
+; RUN: %FileCheck %s --check-prefix=STATS --input-file=%t.err
+; RUN: python3 %scripts/ecil-stress-gen.py gtern 1500 4 > %t3.txt
+; RUN: %ecil-asm %t3.txt -o %t3.ecil
+; RUN: sh -c 'ulimit -s 256; timeout 60 %edg-cir --emit=obj -o %t3.o %t3.ecil'
+; RUN: sh -c 'ulimit -s 256; timeout 60 %edg-cir --emit=obj -O2 -o %t4.o %t3.ecil'
+; RUN: %edg-cir --emit=cir-lowered -o %t.cir %t3.ecil
+; RUN: %FileCheck %s --check-prefix=CIR --input-file=%t.cir
+; STATS: stats: max bracket depth 1501
+; CIR-NOT: __edg_sentinel
+; CIR: @g3

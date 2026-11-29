@@ -1128,6 +1128,19 @@ Make the ptr type of a pointer whose pointee has an id.
 }  /* finish_pointer */
 
 
+static uint64_t level_charge(uint64_t count, uint32_t elem)
+/*
+Return the leaves that the library charges for an array level of count
+elements of type elem: their product, at least 1 (a size-0 level still has a
+leaf, as in ecil_null_leaves and ecil_charge_dmp_array_levels).
+*/
+{
+  uint64_t  charge = ecil_sat_mul(count, ecil_null_leaves(elem));
+
+  return charge != 0 ? charge : 1;
+}  /* level_charge */
+
+
 static uint32_t intern_array(an_ecil_frame *frame,
                              uint32_t      elem,
                              uint64_t      count,
@@ -1152,8 +1165,7 @@ is sent with a nil count.
   } else if (gid == 0 &&
              (ecil_gid_info(elem)->flags & ECIL_GF_HAS_DMP) != 0 &&
              (flags & ECIL_ARRAY_INCOMPLETE) == 0 &&
-             !ecil_charge_expansion(ecil_sat_mul(count,
-                                                 ecil_null_leaves(elem)))) {
+             !ecil_charge_expansion(level_charge(count, elem))) {
     /* The library builds the null of an array of data member pointers
        element by element, even for a declaration (noted). */
   } else if (gid == 0) {

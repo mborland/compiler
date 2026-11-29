@@ -1,0 +1,12 @@
+; Route C canary for the first list of CIRSimplify (M6.1d, SEC-D3-5): f has 4,095
+; nested do-loops with one switch innermost, g has 300 nested do-loops with
+; 18,000 switches (193 KB).  The first listed switch of the module is f's, at
+; depth 4,095, and the greedy driver of CIRSimplify (-O1 and up) climbs from there
+; over every switch of g: 129 s of CIR passes at -O2 (the work estimate, 1.7e9,
+; is under the guard's limit).  The dead select, ternary and switch that the
+; library plants first in the module (the sentinel function) end the climb:
+; about 1 s.  The bound makes a regression fail instead of hang.
+; RUN: python3 %scripts/ecil-stress-gen.py switch_first 4095 18000 > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: sh -c 'ulimit -s 256; timeout 60 %edg-cir --max-depth=0 --stats -O2 --emit=cir-lowered -o /dev/null %t.ecil 2> %t.err'
+; RUN: %python -c "import re,sys; t=open(sys.argv[1]).read(); ms=float(re.search(r'cir passes ([0-9.]+) ms', t).group(1)); sys.exit(0 if ms < 30000 else 1)" %t.err

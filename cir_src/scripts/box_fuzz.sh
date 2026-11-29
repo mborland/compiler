@@ -8,6 +8,9 @@
 #   box_fuzz.sh seeds            .tmp/fuzz/{seeds,seeds_txt}: the format fixtures
 #                                assembled with ecil-asm (and as text) and real
 #                                corpus streams of .tmp/meas (see box_collect_streams.py)
+#                                and, at the depth cap (make_cap_seeds.py), one nest of
+#                                every kind: seeds/cap_*.ecil, seeds_txt/cap_*.txt and
+#                                seeds_cap/ (the F-full cap seeds)
 #   box_fuzz.sh format JOBS SECONDS [TARGET]
 #                                JOBS drivers of fuzz_format_driver (TARGET
 #                                fuzz_asm_driver for the assembler), SECONDS
@@ -44,6 +47,11 @@ seeds)
     if $F/tools/ecil-asm/ecil-asm $f -o .tmp/fuzz/seeds/fx_$b.ecil 2>/dev/null; then n=$((n+1)); fi
   done
   echo "fixtures assembled: $n"
+  # one nest of every kind at the default depth limit (D4); the limit is the
+  # library's, never written here
+  cap=$(build/cir/bin/edg-cir --print-default-max-depth)
+  python3 cir_src/scripts/make_cap_seeds.py --asm $F/tools/ecil-asm/ecil-asm --edg-cir build/cir/bin/edg-cir --cap $cap \
+    --out-bin .tmp/fuzz/seeds_cap --out-txt .tmp/fuzz/seeds_txt && cp .tmp/fuzz/seeds_cap/*.ecil .tmp/fuzz/seeds/
   # real streams: up to 400 of at most 100 KB, spread over both corpora
   for k in c cxx; do
     ls -S -r .tmp/meas/$k/*.ecil 2>/dev/null | awk 'NR%5==0' | head -200 |
@@ -82,7 +90,7 @@ libfuzzer)
     -artifact_prefix=.tmp/fuzz/out/ .tmp/fuzz/lfcorpus
   ;;
 full)
-  python3 cir_src/scripts/fuzz_full.py "$@"
+  python3 cir_src/scripts/fuzz_full.py "$@" --cap-seeds .tmp/fuzz/seeds_cap
   ;;
 *) echo "usage: box_fuzz.sh build|seeds|format|libfuzzer|full ..." >&2; exit 2 ;;
 esac

@@ -56,9 +56,12 @@ EDG_C_TO_OBJ_LIBRARIES="$EDG_C_TO_OBJ_LIBRARIES -L$EDG_CIR_RT_LIBDIR -ledg_cir_r
 #    -Ofast is 3 without fast-math flags: approximations), after the options of
 #    EDG_CPFE_DEFAULT_OPTIONS, so that an option of the test wins over them;
 #  - a .c side file of a C++ test is compiled as C (--c): this front end takes
-#    every file as C++ unless told otherwise.
+#    every file as C++ unless told otherwise;
+#  - --cir_max_depth=N (the nesting limit of the CIR stream) is passed to the
+#    front end; the other bases report it as an unknown option.
 EDG_CIR_MAP_OPT_LEVEL=1
 EDG_CIR_C_SIDE_FILES=1
+EDG_CIR_FE_OPTIONS=1
 
 # The generated file is assembly, not C.  (A suffix not ending in ".c" also
 # makes eccp pass --old_line_commands to the front end.)

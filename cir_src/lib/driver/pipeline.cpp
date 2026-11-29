@@ -15,6 +15,7 @@ EDG_CIR_ERROR_INTERNAL.  Diagnostics are queued and delivered by the caller
 after the worker has joined.
 */
 
+#include <algorithm>
 #include <condition_variable>
 #include <csignal>
 #include <cstdio>
@@ -32,6 +33,7 @@ after the worker has joined.
 #include <unistd.h>
 
 #include "clang/CIR/CIRToCIRPasses.h"
+#include "clang/CIR/Dialect/Builder/CIRBaseBuilder.h"
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
 #include "clang/CIR/Dialect/Passes.h"
 #include "clang/CIR/LowerToLLVM.h"
@@ -55,6 +57,7 @@ after the worker has joined.
 #include "llvm/Transforms/IPO/AlwaysInliner.h"
 #include "llvm/Transforms/IPO/GlobalDCE.h"
 #include "mlir/IR/Diagnostics.h"
+#include "mlir/IR/SymbolTable.h"
 #include "mlir/IR/Verifier.h"
 #include "mlir/Pass/PassManager.h"
 #include "mlir/Target/LLVMIR/Dialect/Builtin/BuiltinToLLVMIRTranslation.h"
@@ -62,6 +65,8 @@ after the worker has joined.
 #include "mlir/Target/LLVMIR/Dialect/OpenMP/OpenMPToLLVMIRTranslation.h"
 #include "mlir/Target/LLVMIR/Export.h"
 
+#include "array_lower.h"
+#include "chain_slice.h"
 #include "chunk.h"
 #include "cir_module.h"
 #include "emitter.h"
@@ -234,9 +239,18 @@ Same pass list, same translation, same module name.
     mlir::registerLLVMDialectTranslation(cm.context);
     mlir::registerOpenMPDialectTranslation(cm.context);
     mlir::registerCIRDialectTranslation(cm.context);
+    /* P-15: long insertvalue chains are translated in slices (the fold of
+       the whole chain is quadratic); the IR is the same either way. */
+    std::vector<a_sliced_global> sliced = slice_chains(module);
+
+    for (const a_sliced_global &item : sliced)
+      cm.chains_sliced += item.chains.size();
+
     result = mlir::translateModuleToLLVMIR(
         module, context, module.getName().value_or("CIRToLLVMModule"),
         /*disableVerification=*/!verify);
+    if (result && !sliced.empty() && !finish_slices(*result, sliced))
+      result.reset();
   }
   return result;
 }  /* lower_to_llvm_ir */
@@ -399,10 +413,12 @@ LLVM-level output.  Sets session.status on failure.
   if (go) {
     a_stage_timer codegen_timer(session, &a_session_stats::codegen_ns);
     switch (session.output_kind) {
-    case EDG_CIR_OUTPUT_LLVM_IR:
+    case EDG_CIR_OUTPUT_LLVM_IR: {
+      a_stage_timer print_timer(session, &a_session_stats::print_ns);
       lowered->print(out, nullptr);
       out.flush();
       break;
+    }
     case EDG_CIR_OUTPUT_LLVM_BC:
       llvm::WriteBitcodeToFile(*lowered, out);
       out.flush();
@@ -430,6 +446,185 @@ LLVM-level output.  Sets session.status on failure.
     }
   }
 }  /* lower_and_emit */
+
+const uint64_t k_simplify_work_limit = 2000000000;   /* See simplify_work. */
+
+uint64_t simplify_work_limit()
+/*
+The most CIRSimplify work (see simplify_work) for which the pass (-O1 and up)
+still runs.  The test hook EDG_CIR_TEST_SIMPLIFY_LIMIT=N (a build with the
+test hooks only) changes it: a huge N is the pass always on, the reference of
+the corpus comparison, and 0 the pass always off.
+*/
+{
+  uint64_t result = k_simplify_work_limit;
+
+#if EDG_CIR_TEST_HOOKS
+  if (const char *text = std::getenv("EDG_CIR_TEST_SIMPLIFY_LIMIT"))
+    result = std::strtoull(text, nullptr, 10);
+#endif
+  return result;
+}  /* simplify_work_limit */
+
+uint64_t simplify_work(mlir::ModuleOp module)
+/*
+An estimate of what CIRSimplify costs: the sum, over every cir.switch,
+cir.ternary, cir.select and vector splat of the module, of the square of the
+number of operations around it.  CIRSimplify
+(clang/lib/CIR/Dialect/Transforms/CIRSimplify.cpp, runOnOperation) hands
+exactly these to one greedy driver run whose cost per
+listed operation grows with the depth it sits at, and a nest of them is cubic:
+25 s at 2,000 nested switches, 33 s for a 200 KB stream of nests of 512, 52 s
+for one of 1,024 mixed nests (-O2; M6.1d).  About 2e-8 s per unit measured
+(5e-8 at worst).  A few switches in ordinary code, or one at the bottom of a
+3,000-rung else-if ladder (9e6), are far below the limit.  Loads are not
+counted although the pass's second run (runSimplifyConstantLoad) collects
+them: that run is cheap (a nest with a load at every level, real_blocks at
+32,768 deep, costs 27 s more at -O2 than at -O0, against 1e13 on this scale;
+a load at the bottom of a nest only, nothing).  Non-recursive,
+linear in the operations; saturates at 2^63.
+*/
+{
+  struct an_item {
+    mlir::Operation *op;
+    uint64_t         depth;
+  };
+  std::vector<an_item> stack;
+  uint64_t work = 0;
+  const uint64_t cap = uint64_t(1) << 63;
+
+  stack.push_back({module.getOperation(), 0});
+  while (!stack.empty()) {
+    an_item item = stack.back();
+
+    stack.pop_back();
+    if (mlir::isa<cir::SwitchOp, cir::TernaryOp, cir::SelectOp,
+                  cir::VecSplatOp>(item.op)) {
+      uint64_t square = item.depth > (uint64_t(1) << 31)
+                            ? cap : item.depth * item.depth;
+
+      work = work > cap - square ? cap : work + square;
+    }
+    for (mlir::Region &region : item.op->getRegions()) {
+      for (mlir::Block &block : region) {
+        for (mlir::Operation &child : block)
+          stack.push_back({&child, item.depth + 1});
+      }
+    }
+  }
+  return work;
+}  /* simplify_work */
+
+void plant_sentinel(mlir::ModuleOp module, bool with_load)
+/*
+A private function first in the module, with one dead constant (and, with
+with_load, a dead load from a new alloca) in its body.  CIRCanonicalize puts
+every listed op of the module in ONE list and its greedy driver climbs from
+the region of the first one (the first in module order, post-order): a
+shallow first op ends the climb at once, so a nest whose first listed op is
+its innermost one (4000 nested blocks with one statement only at the
+innermost level: 62 s) no longer costs cubic time (M6.1d, SEC-1-5).
+CIRSimplify (-O1 and up) does the same with its two lists: the loads
+(runSimplifyConstantLoad: a nest of THROWs, each with a cleanup flag it
+loads, has its first load innermost: cubic, 2.9 s at 1,024 deep at -O2) and
+the first one, of every switch, ternary, select and vector splat (a nest of
+do-loops with one switch innermost: 129 s at 4,095 deep, SEC-D3-5).  With
+with_load the function also holds a dead load, switch, ternary and select
+(the first of each list).
+The function is first in the module, so the nests of function bodies and
+those of the ctor and dtor regions of globals (a namespace-scope initializer
+`bool g = b && (b && ...)`, which is emitted after every function) are all
+behind it (R1 finding 1).  The function has no use: remove_sentinels erases
+it after the passes, so the module they return is the one they would have
+returned.
+*/
+{
+  mlir::MLIRContext *context = module.getContext();
+  cir::CIRBaseBuilderTy builder(*context);
+  mlir::Location loc = builder.getUnknownLoc();
+  auto type = cir::IntType::get(context, 32, true);
+  mlir::UnitAttr mark = builder.getUnitAttr();
+
+  /* A name that no symbol of the module has (a stream function or an asm
+     label may be called __edg_sentinel: a duplicate would make the passes
+     see the sentinel's void() type for the user's calls); remove_sentinels
+     finds the function by its attribute. */
+  std::string name = "__edg_sentinel";
+
+  while (mlir::SymbolTable::lookupSymbolIn(module, name) != nullptr)
+    name += "_";
+  builder.setInsertionPointToStart(module.getBody());
+  auto function = cir::FuncOp::create(
+      builder, loc, name,
+      cir::FuncType::get({}, cir::VoidType::get(context)));
+  mlir::Block *entry = function.addEntryBlock();
+
+  function.setLinkageAttr(cir::GlobalLinkageKindAttr::get(
+      context, cir::GlobalLinkageKind::InternalLinkage));
+  function->setAttr("edg.sentinel", mark);
+  builder.setInsertionPointToStart(entry);
+  if (with_load) {
+    mlir::Value slot = builder.createAlloca(
+        loc, builder.getPointerTo(type), "edg.sentinel",
+        builder.getAlignmentAttr(4));
+
+    cir::LoadOp::create(builder, loc, type, slot);
+    {
+      /* The structured ops of the first list: dead, and listed first. */
+      mlir::Value zero = cir::ConstantOp::create(
+          builder, loc, cir::IntAttr::get(type, 0));
+      mlir::Value flag = builder.getTrue(loc);
+
+      builder.createSelect(loc, flag, zero, zero);
+      cir::TernaryOp::create(
+          builder, loc, flag,
+          [](mlir::OpBuilder &inner, mlir::Location where) {
+            cir::YieldOp::create(inner, where);
+          },
+          [](mlir::OpBuilder &inner, mlir::Location where) {
+            cir::YieldOp::create(inner, where);
+          });
+      {
+        mlir::OpBuilder::InsertionGuard guard(builder);
+        auto sw = cir::SwitchOp::create(
+            builder, loc, zero,
+            [](mlir::OpBuilder &, mlir::Location, mlir::OperationState &) {});
+
+        builder.setInsertionPointToEnd(&sw.getBody().front());
+        cir::YieldOp::create(builder, loc);
+      }
+    }
+  }
+  cir::ConstantOp::create(builder, loc, cir::IntAttr::get(type, 0));
+  cir::ReturnOp::create(builder, loc);
+}  /* plant_sentinel */
+
+void remove_sentinels(mlir::ModuleOp module)
+/*
+Erase the sentinel function if the passes left it (they may have dropped
+it).  It has no use: its name was claimed against every symbol of the module
+before the passes (plant_sentinel), so no stream symbol refers to it, and no
+pass refers to a function nobody calls.  (A use check, symbolKnownUseEmpty,
+walks every attribute of the module: 28 M instructions, 3.5% of the library on
+a large C++ unit; a reference that a pass did create would be a dangling
+symbol and fail the verifier before lowering.)  PIN BUMP: at the pin nothing
+calls or merges the sentinel (the passes work on ops, and the constant and
+load are alone in their own function); a later pin whose pass pipeline
+merges constants or links functions across the module (a region-based greedy
+driver with CSE, symbol DCE or inlining of internal functions) must be
+re-checked here with the sentinel tests (c-bottom-op-canary,
+c-throws-nest-canary, c-global-init-nest-canary, c-sentinel-name-*).
+*/
+{
+  std::vector<cir::FuncOp> found;
+
+  for (auto function : module.getOps<cir::FuncOp>()) {
+    if (function->hasAttr("edg.sentinel"))
+      found.push_back(function);
+  }
+  for (cir::FuncOp function : found)
+    function->erase();
+}  /* remove_sentinels */
 
 void pipeline_body(an_edg_cir_session &session)
 /*
@@ -508,6 +703,7 @@ body): verify, textual CIR, CIR-to-CIR passes, then lower_and_emit.
     go = false;
   if (go && session.output_kind == EDG_CIR_OUTPUT_CIR) {
     a_stage_timer timer(session, &a_session_stats::codegen_ns);
+    a_stage_timer print_timer(session, &a_session_stats::print_ns);
     module->print(out);
     out.flush();
     go = false;
@@ -517,12 +713,31 @@ body): verify, textual CIR, CIR-to-CIR passes, then lower_and_emit.
                         &a_session_stats::rss_passed_kib);
     bool verify_each = (session.flags & EDG_CIR_FLAG_VERIFY_EACH) != 0;
     std::vector<mlir::StringAttr> guarded = guard_member_declarations(module);
+    lower_array_ops(module);
+    bool simplify = session.opt_level > 0;
+
+    /* CIRSimplify for the whole module or not at all (the pass list is
+       upstream's: no per-function run).  What it skips is the CIR-level
+       merge of cleanups, switches and ternaries; LLVM's -O2 does the rest. */
+    if (simplify) {
+      uint64_t work = simplify_work(module);
+
+      if (work > simplify_work_limit() || simplify_work_limit() == 0)
+        simplify = false;
+      if (session.stats_on)
+        session.report(EDG_CIR_SEVERITY_NOTE, edc_stats,
+                       "stats: CIRSimplify work estimate " +
+                           std::to_string(work) +
+                           (simplify ? "" : ": skipped (above the limit)"));
+    }
+    plant_sentinel(module, simplify);
     bool passed = mlir::succeeded(cir::runCIRToCIRPasses(
             module, cm.context, verify_each, /*enableIdiomRecognizer=*/false,
-            /*enableCIRSimplify=*/session.opt_level > 0,
+            /*enableCIRSimplify=*/simplify,
             /*enableLibOpt=*/false, /*libOptOptions=*/"",
             /*enableCallConvLowering=*/true));
 
+    remove_sentinels(module);
     unguard_member_declarations(module, guarded);
     if (!passed) {
       session.fail(EDG_CIR_ERROR_PIPELINE, edc_pipeline,
@@ -532,6 +747,7 @@ body): verify, textual CIR, CIR-to-CIR passes, then lower_and_emit.
   }
   if (go && session.output_kind == EDG_CIR_OUTPUT_CIR_LOWERED) {
     a_stage_timer timer(session, &a_session_stats::codegen_ns);
+    a_stage_timer print_timer(session, &a_session_stats::print_ns);
     module->print(out);
     out.flush();
     go = false;

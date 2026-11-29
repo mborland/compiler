@@ -1,0 +1,35 @@
+; P-16 (M6.1d): a global of over-aligned elements (alignas(64)) with a long zero
+; tail and no alignment of its own (DECL_VAR align 0).  The lowering makes it a
+; packed record (alignment 1, then 16 by the back end), so the global used to be
+; 16-byte aligned; it must be 64-byte aligned, as the type says.  A global
+; whose type has an alignment of 16 or less is not touched.
+;   struct alignas(64) S { int x; };  S a[100] = {{1}};
+; RUN: cat %S/Inputs/header.txt %s > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: %edg-cir --emit=llvm -o %t.ll %t.ecil
+; RUN: %FileCheck %s --input-file=%t.ll
+; RUN: %edg-cir --emit=obj -o %t.o %t.ecil
+; RUN: gcc %S/Inputs/p16_check.c %t.o -o %t.exe
+; RUN: %t.exe
+; RUN: %edg-cir --emit=obj -O2 -o %t2.o %t.ecil
+; RUN: gcc %S/Inputs/p16_check.c %t2.o -o %t2.exe
+; RUN: %t2.exe
+; CHECK: @a = dso_local global <{ %struct.anon, [99 x %struct.anon] }>{{.*}}, align 64
+
+frame DECLS
+  STR 10 "a"
+  TY_RECORD_DECL 40 0 nil
+  TY_RECORD_BODY 40 64 64 64 0 1
+  REC_FIELD 1 0 nil nil nil 0
+  TY_ARRAY 41 40 100 0
+  DECL_VAR 42 41 0 1 0 10
+  C_AGG_BEGIN 41
+  C_SEL 0
+  C_AGG_BEGIN 40
+  C_SEL 0
+  C_INT 1 1
+  C_AGG_END
+  C_AGG_END
+  VAR_INIT 42
+frame END
+  END auto 0

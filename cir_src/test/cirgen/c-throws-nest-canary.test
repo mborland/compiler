@@ -1,0 +1,11 @@
+; Route C canary for the load list of CIRSimplify (M6.1d): 2048 THROWs, each in
+; the initializer of the one before.  Every level loads its cleanup flag, so the
+; first load of the module is the innermost one; CIRSimplify (-O1 and up) hands
+; its loads to a greedy driver that climbs from that load: cubic, 22 s of CIR
+; passes at -O2 (0.25 s with the dead load the library plants first and
+; erases after).  The test bounds the CIR passes time, not the whole run (the
+; LLVM stages have their own, shared, cost at this depth).
+; RUN: python3 %scripts/ecil-stress-gen.py throws 2048 > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: sh -c 'ulimit -s 256; timeout 120 %edg-cir --max-depth=0 --stats -O2 --emit=obj -o %t.o %t.ecil 2> %t.err'
+; RUN: %python -c "import re,sys; t=open(sys.argv[1]).read(); ms=float(re.search(r'cir passes ([0-9.]+) ms', t).group(1)); sys.exit(0 if ms < 5000 else 1)" %t.err

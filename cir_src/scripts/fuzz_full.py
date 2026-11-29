@@ -6,7 +6,7 @@ Run inside cir-env from the tree root, after build/cir-asan (the ASan preset,
 hooks on) and build/cir-format exist:
 
   python3 cir_src/scripts/fuzz_full.py JOBS SECONDS [--seeds DIR] [--out DIR]
-         [--max-seed-kb 24] [--timeout 30] [--seed N]
+         [--max-seed-kb 24] [--timeout 30] [--seed N] [--cap-seeds DIR]
 
 Each job mutates seed streams (the mutator of fuzz/fuzz_driver.cpp) and runs
 the ASan `edg-cir` with EDG_CIR_NO_GUARD=1.  That hook skips the crash guard
@@ -25,8 +25,18 @@ exit status:
                 the condition and file:line; M6.10 buckets, validator-accepted
                 streams: the SEC-1-4 class)
   asan          an AddressSanitizer report in cir_src code: a FINDING
-  timeout       longer than --timeout seconds (the deep-nesting time of
-                SEC-1-5, M6.1c, is bucketed apart: "timeout-deep")
+  timeout       longer than --timeout seconds with a shallow input: a FINDING
+  timeout-deep  longer than --timeout seconds with an input that nests more
+                than a quarter of the default depth limit (`edg-cir
+                --print-default-max-depth`): the time of SEC-1-5 under the
+                cap, not a hang.  The depth is the `max bracket depth` of
+                `edg-cir --emit=none --stats` on the input (M6.1d)
+
+--cap-seeds DIR (M6.1d D4) adds the streams of DIR (make_cap_seeds.py: one
+nest of every kind at the default depth limit) to the seeds with no size
+limit; one run in ten mutates one of them, and --max-len is raised to the
+largest of them.  The depth cap is the library default (edg-cir is run
+without --max-depth).
 
 The first input of every signature is saved to OUT/<bucket>-<n>.ecil and the
 buckets are printed at the end (and written to OUT/buckets.txt).
@@ -112,18 +122,34 @@ def signature(rc, err):
         return 'assert', 'signal %s' % rc
     return 'other', 'rc %s' % rc
 
+def timeout_bucket(path, env, default_depth):
+    """('timeout-deep', depth) when the input that timed out nests more than a
+    quarter of the default depth limit, else ('timeout', '')."""
+    try:
+        p = subprocess.run(['build/cir-asan/bin/edg-cir', '--emit=none', '--stats',
+                            '-o', '/dev/null', path], stdout=subprocess.DEVNULL,
+                           stderr=subprocess.PIPE, timeout=60, env=env)
+        m = re.search(rb'max bracket depth (\d+)', p.stderr)
+    except subprocess.TimeoutExpired:
+        m = None
+    if m and int(m.group(1)) * 4 > default_depth:
+        return ('timeout-deep', 'depth class %d' % (int(m.group(1)).bit_length()))
+    return ('timeout', '')
+
 def worker(args):
-    jid, seconds, seeds, out, timeout, seed, max_len = args
+    jid, seconds, seeds, out, timeout, seed, max_len, default_depth, cap_seeds = args
     env = dict(os.environ)
     env.update(EDG_CIR_NO_GUARD='1', LD_LIBRARY_PATH='build/cir-asan/lib',
                ASAN_OPTIONS='detect_leaks=0:abort_on_error=1:allocator_may_return_null=0:'
                             'max_allocation_size_mb=3072:hard_rss_limit_mb=6144')
     rng = random.Random(seed * 1000 + jid)
     stats, first = collections.Counter(), {}
+    pool = seeds + cap_seeds
     t0 = time.monotonic(); n = 0
     path = os.path.join(out, 'work%d.ecil' % jid)
     while time.monotonic() - t0 < seconds:
-        data = mutate(rng.choice(seeds), seeds, rng, max_len)
+        base = rng.choice(cap_seeds) if cap_seeds and rng.randrange(10) == 0 else rng.choice(seeds)
+        data = mutate(base, pool, rng, max_len)
         with open(path, 'wb') as f: f.write(data)
         n += 1
         try:
@@ -132,7 +158,7 @@ def worker(args):
             rc, err = p.returncode, p.stderr
         except subprocess.TimeoutExpired:
             rc, err = 'timeout', b''
-        if rc == 'timeout': bucket = ('timeout', '')
+        if rc == 'timeout': bucket = timeout_bucket(path, env, default_depth)
         elif (b'AddressSanitizer' in err or b'LeakSanitizer' in err or
               b'runtime error:' in err):
             bucket = signature(rc, err)           # a sanitizer report first
@@ -153,6 +179,7 @@ def main():
     ap.add_argument('--timeout', type=int, default=30)
     ap.add_argument('--seed', type=int, default=1)
     ap.add_argument('--max-len', type=int, default=1 << 16)
+    ap.add_argument('--cap-seeds', default=None)
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     seeds = []
@@ -160,10 +187,18 @@ def main():
         if os.path.getsize(p) <= a.max_seed_kb * 1024:
             seeds.append(open(p, 'rb').read())
     if not seeds: sys.exit('no seeds in ' + a.seeds)
-    print('%d seeds, %d jobs, %d s each (%.2f core-hours)' % (len(seeds), a.jobs, a.seconds, a.jobs * a.seconds / 3600))
+    cap_seeds = []
+    if a.cap_seeds:
+        for p in sorted(glob.glob(os.path.join(a.cap_seeds, '*.ecil'))):
+            cap_seeds.append(open(p, 'rb').read())
+        if not cap_seeds: sys.exit('no seeds in ' + a.cap_seeds)
+        a.max_len = max(a.max_len, max(len(x) for x in cap_seeds) + 4096)
+    default_depth = int(subprocess.run(['build/cir-asan/bin/edg-cir', '--print-default-max-depth'],
+                                       capture_output=True, text=True, check=True).stdout)
+    print('%d seeds (+%d at the cap), %d jobs, %d s each (%.2f core-hours)' % (len(seeds), len(cap_seeds), a.jobs, a.seconds, a.jobs * a.seconds / 3600))
     total, stats, first = 0, collections.Counter(), {}
     with cf.ProcessPoolExecutor(a.jobs) as ex:
-        for n, s, f in ex.map(worker, [(j, a.seconds, seeds, a.out, a.timeout, a.seed, a.max_len) for j in range(a.jobs)]):
+        for n, s, f in ex.map(worker, [(j, a.seconds, seeds, a.out, a.timeout, a.seed, a.max_len, default_depth, cap_seeds) for j in range(a.jobs)]):
             total += n; stats.update(s)
             for k, v in f.items(): first.setdefault(k, v)
     lines = ['runs %d' % total]

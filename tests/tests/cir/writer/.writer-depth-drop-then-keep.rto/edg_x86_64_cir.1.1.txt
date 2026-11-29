@@ -1,0 +1,117 @@
+edg-cir-ecil-dump -DTEST_NUMBER=1 --c++17 --cir_max_depth=10 Test_name.c
+"Test_name.c", line 16: warning: CIR back end: the body of "deep" uses constructs nested, or objects with destructors alive at once, more than 10 deep (the limit of --cir_max_depth), which the CIR back end does not support; the function is dropped
+  }
+  ^
+
+ecil 1.3 features=0x0000001a
+frame HEADER
+  STR 1 "x86_64-unknown-linux-gnu"
+  STR 2 ""
+  STR 3 "EDG C/C++ front end 7.0 (ECIL writer)"
+  STR 4 "Test_name.c"
+  TY_INT 1 32 true 4 4
+  TY_INT 2 64 false 8 8
+  TY_INT 3 64 true 8 8
+  HDR_TARGET 1 2 nil 64 64 6
+  HDR_LANG 1 201703 14
+  HDR_PRODUCER 3 4
+  HDR_TYPE_ROLE 3 1
+  HDR_TYPE_ROLE 1 2
+  HDR_TYPE_ROLE 2 3
+frame REGION
+  TY_FUNC 4 1 0 [1]
+  STR 5 "_Z1gi"
+  DECL_FUNC 5 4 0 0 5
+  DECL_FUNC 5 4 0 1 5
+  STR 6 "v"
+  FUNC_BEGIN 5 0
+  PARAM 1 1 1 6 0
+  BLOCK_BEGIN
+  LREF 1
+  LOAD 0
+  CONST_INT 1 1
+  ADD 1
+  RETURN_STMT true
+  BLOCK_END
+  FUNC_END 0
+frame REGION supp
+  STR 7 "_Z4deepi"
+  DECL_FUNC 6 4 0 0 7
+  DECL_FUNC 6 4 0 1 7
+  STR 8 "x"
+  DECL_FUNC 6 4 0 32 7 supp{13: "constructs nested, or objects with destructors alive at once, more than 10 deep (the limit of --cir_max_depth)"}
+frame REGION
+  STR 9 "_Z7shallowi"
+  DECL_FUNC 7 4 0 0 9
+  DECL_FUNC 7 4 0 1 9
+  FUNC_BEGIN 7 0
+  PARAM 1 1 1 8 0
+  BLOCK_BEGIN
+  BLOCK_BEGIN
+  LREF 1
+  LREF 1
+  LOAD 0
+  CALL 5 4 1 0
+  STORE 0 0
+  BLOCK_END
+  LREF 1
+  LOAD 0
+  RETURN_STMT true
+  BLOCK_END
+  FUNC_END 0
+frame REGION
+  STR 10 "_Z5afteri"
+  DECL_FUNC 8 4 0 0 10
+  DECL_FUNC 8 4 0 1 10
+  TY_BOOL 9 1 1
+  FUNC_BEGIN 8 0
+  PARAM 1 1 1 8 0
+  BLOCK_BEGIN
+  LREF 1
+  LOAD 0
+  TO_BOOL
+  IF_BEGIN false
+  BLOCK_BEGIN
+  WHILE_BEGIN
+  LREF 1
+  LOAD 0
+  CONST_INT 1 3
+  CMP 2
+  WHILE_BODY
+  BLOCK_BEGIN
+  LREF 1
+  LREF 1
+  LOAD 0
+  CONST_INT 1 1
+  SUB 1
+  STORE 0 0
+  BLOCK_END
+  WHILE_END
+  BLOCK_END
+  IF_END
+  LREF 1
+  LOAD 0
+  CONST_INT 1 1
+  ADD 1
+  RETURN_STMT true
+  BLOCK_END
+  FUNC_END 0
+frame REGION
+  TY_FUNC 10 1 0 []
+  STR 11 "main"
+  DECL_FUNC 11 10 0 8 11
+  DECL_FUNC 11 10 0 9 11
+  FUNC_BEGIN 11 0
+  BLOCK_BEGIN
+  CONST_INT 1 1
+  CALL 7 4 1 0
+  CONST_INT 1 5
+  CALL 8 4 1 0
+  ADD 1
+  RETURN_STMT true
+  BLOCK_END
+  FUNC_END 0
+frame GLOBALS
+frame NAMES
+frame END
+  END 8 0

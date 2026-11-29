@@ -28,6 +28,15 @@ config.substitutions.append(("%ecil-dump", os.path.join(
 config.substitutions.append(("%edg-cir", os.path.join(bin_dir, "edg-cir")))
 config.substitutions.append(("%FileCheck", os.path.join(llvm_bin, "FileCheck")))
 config.substitutions.append(("%not", os.path.join(llvm_bin, "not")))
+# The slicing oracle (P-15, M6.1d): EDG_CIR_TEST_CHAIN_SLICE=N makes the
+# library slice insertvalue chains of more than N links (test hooks only), so
+# the whole suite runs through the slicing path: `EDG_CIR_TEST_CHAIN_SLICE=1
+# ctest -R lit`.
+for name in ("EDG_CIR_TEST_CHAIN_SLICE", "EDG_CIR_TEST_ZERO_TAIL_MIN",
+             "EDG_CIR_TEST_NO_ARRAY_LOWER", "EDG_CIR_TEST_NO_OVERALIGN",
+             "EDG_CIR_TEST_SIMPLIFY_LIMIT"):
+    if name in os.environ:
+        config.environment[name] = os.environ[name]
 config.environment["LD_LIBRARY_PATH"] = os.path.join(
     config.edg_cir_binary_dir, "lib")
 config.substitutions.append(("%clang", os.path.join(llvm_bin, "clang")))

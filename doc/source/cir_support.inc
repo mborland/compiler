@@ -14,7 +14,7 @@ The CIR column of every table reads:
 * :sup-no:`No`: fails loudly (diagnosed, rejected, or a build error); never miscompiled
 * :sup-ignored:`Ignored`: accepted and silently ignored, or silently wrong output: a safety gap
 
-427 rows: 293 Yes, 27 Partial, 0 Unverified, 93 No, 14 Ignored.
+428 rows: 294 Yes, 27 Partial, 0 Unverified, 93 No, 14 Ignored.
 
 C++ core language
 -----------------
@@ -1659,6 +1659,11 @@ Code generation and options
      -
      - :sup-yes:`Yes` · M5
      - The run test expands to 2000 functions (about 1.67 MB of stream, above the 1,250,000-byte threshold) and calls them across the chunks; edg-cir-chunk-identity and chunk-rss gate real units.
+   * - Nesting depth limit (the validator's max_depth: counted depth, 4,096 by default)
+     -
+     -
+     - :sup-yes:`Yes` · M6.1d
+     - The writer counts the depth (open ECIL brackets, THROWs and objects with destructors alive at once) and diagnoses a function past the limit (--cir_max_depth=N, 0 = none); the library rejects a stream past it (--max-depth=N, the C API option max_depth). The run tests sit exactly at the limit, the negative tests one past it; the lit tests cover the override, empty-block erasure, non-recursive destruction and the constant-array guards behind the limit.
    * - -p and -pg (profiling)
      -
      -

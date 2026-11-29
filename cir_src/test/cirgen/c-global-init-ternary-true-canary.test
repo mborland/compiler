@@ -1,0 +1,12 @@
+; Route C canary for SEC-D3-1 shape (b): `extern bool c; int gK = c ? (c ? (... 7
+; ...) : 0) : 0;` with the ?: nest in the TRUE arm, sixteen globals, 1,000 deep,
+; no function (the front end's own stream form).  Without a sentinel first in
+; the module the CIR passes climb from the innermost listed op: 48 s of passes
+; for this unit; with it 0.2 s.  The bound makes a regression fail instead of
+; hang.
+; RUN: python3 %scripts/ecil-stress-gen.py gternt 1000 16 > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: sh -c 'ulimit -s 256; timeout 30 %edg-cir --stats --emit=obj -o %t.o %t.ecil 2> %t.err'
+; RUN: sh -c 'ulimit -s 256; timeout 30 %edg-cir --emit=obj -O2 -o %t2.o %t.ecil'
+; RUN: %FileCheck %s --input-file=%t.err
+; CHECK: stats: max bracket depth 1001

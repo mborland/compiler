@@ -1,0 +1,87 @@
+; D1 (SEC-1-5, M6.1d): a block that holds nothing but its terminator leaves no
+; cir.scope, wherever it stands: in the function body, nested in itself, in an
+; if, a while, a do, a for and a switch case.  A block that holds a statement
+; (a store) or a label keeps its scope.  The ECIL frames (and so the depth
+; count) are not affected: only the operation goes.
+; RUN: cat %S/Inputs/header.txt %s > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: %edg-cir --emit=cir --disable-cir-passes -o %t.cir %t.ecil
+; RUN: grep -c "cir.scope" %t.cir | %FileCheck %s --check-prefix=COUNT
+; RUN: %FileCheck %s --input-file=%t.cir
+; RUN: %edg-cir --emit=obj -o %t.o %t.ecil
+; RUN: %edg-cir --emit=obj -O2 -o %t2.o %t.ecil
+; COUNT: 3
+; CHECK: cir.scope {
+; CHECK-NEXT: cir.for
+; CHECK: cir.store
+; CHECK: cir.scope {
+; CHECK: cir.label "L5"
+
+frame DECLS
+  STR 10 "f"
+  TY_FUNC 20 1 0 [1]
+  DECL_FUNC 30 20 0 1 10
+frame REGION
+  FUNC_BEGIN 30 0
+  PARAM 1 1 1 nil 0
+  LOCAL 2 1 nil 4 0
+  BLOCK_BEGIN
+  BLOCK_END
+  BLOCK_BEGIN
+  BLOCK_BEGIN
+  BLOCK_BEGIN
+  BLOCK_END
+  BLOCK_END
+  BLOCK_END
+  LREF 1
+  LOAD 0
+  CONST_INT 1 0
+  CMP 4
+  IF_BEGIN 0
+  BLOCK_BEGIN
+  BLOCK_END
+  IF_END
+  WHILE_BEGIN
+  CONST_INT 1 0
+  TO_BOOL
+  WHILE_BODY
+  BLOCK_BEGIN
+  BLOCK_END
+  WHILE_END
+  DO_BEGIN
+  BLOCK_BEGIN
+  BLOCK_END
+  DO_COND
+  CONST_INT 1 0
+  TO_BOOL
+  DO_END
+  FOR_BEGIN
+  FOR_COND false
+  FOR_STEP false
+  FOR_BODY
+  BLOCK_BEGIN
+  BLOCK_END
+  BREAK_STMT
+  FOR_END
+  LREF 1
+  LOAD 0
+  SWITCH_BEGIN
+  CASE_VALUE 0
+  BLOCK_BEGIN
+  BLOCK_END
+  BREAK_STMT
+  SWITCH_END
+  BLOCK_BEGIN
+  LREF 2
+  CONST_INT 1 7
+  STORE 0 0
+  BLOCK_END
+  BLOCK_BEGIN
+  LABEL 5 1
+  BLOCK_END
+  LREF 2
+  LOAD 0
+  RETURN_STMT true
+  FUNC_END 0
+frame END
+  END auto 0

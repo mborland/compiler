@@ -1,0 +1,12 @@
+; M6.1d D2: a deep module that is thrown away unflattened because the stream
+; has a format error after the end of the function (a byte after the end of
+; the stream) is destroyed by the session, with the default --emit=obj, so
+; nothing flattened it first.  It took 57 s at depth 16384; it takes
+; milliseconds now.  The status is the format error's, 2.
+; RUN: python3 %scripts/ecil-stress-gen.py for_nest 16384 > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: sh -c 'cat %t.ecil; printf "\377"' > %t.bad
+; RUN: sh -c 'ulimit -s 256; timeout 600 %edg-cir --max-depth=0 --stats -o /dev/null %t.bad 2> %t.err; test $? -eq 2'
+; RUN: %FileCheck %s < %t.err
+; RUN: %python %S/Inputs/stats_destroy_ms.py 3000 < %t.err
+; CHECK: error [{{[0-9]+}}]: data after the end of the stream

@@ -31,6 +31,7 @@ edg_cir_*).
 #include <unistd.h>
 
 #include "ecil_text.h"
+#include "edg_cir/ecil_format.h"
 #include "edg_cir/edg_cir.h"
 
 namespace {
@@ -406,7 +407,7 @@ the statistics says so: threshold 1 forces chunking, UINT32_MAX never chunks,
   const uint32_t api1_size =
       static_cast<uint32_t>(offsetof(an_edg_cir_options, chunk_functions));
 
-  CHECK(EDG_CIR_API_VERSION == 2, "this test is for API 2");
+  CHECK(EDG_CIR_API_VERSION >= 2, "this test is for API 2 and later");
   CHECK(api1_size > 3 * sizeof(uint32_t) && api1_size < sizeof options,
         "API 1 struct size %u", api1_size);
   edg_cir_options_init(&options);
@@ -520,6 +521,91 @@ the statistics says so: threshold 1 forces chunking, UINT32_MAX never chunks,
   CHECK(edg_cir_session_open(&options, &session) == EDG_CIR_ERROR_USAGE,
         "a struct too short for the header is refused");
 }  /* test_api_versions */
+
+std::vector<uint8_t> nest_stream(uint32_t depth)
+/*
+A stream with one function that holds depth nested empty blocks.
+*/
+{
+  std::string text = std::string(header_text) +
+      "frame DECLS\n  STR 10 \"f\"\n  TY_FUNC 20 1 0 []\n"
+      "  DECL_FUNC 30 20 0 1 10\nframe REGION\n  FUNC_BEGIN 30 0\n";
+
+  for (uint32_t k = 0; k < depth; ++k)
+    text += "  BLOCK_BEGIN\n";
+  for (uint32_t k = 0; k < depth; ++k)
+    text += "  BLOCK_END\n";
+  text += "  CONST_INT 1 0\n  RETURN_STMT true\n  FUNC_END 0\n"
+          "frame END\n  END auto 0\n";
+  return assemble(text);
+}  /* nest_stream */
+
+an_edg_cir_status consume_nest(const std::vector<uint8_t> &stream,
+                               const an_edg_cir_options &options)
+/*
+Open a session with options and consume the stream (the pipeline does not
+run: the validator's verdict is the status of consume).
+*/
+{
+  an_edg_cir_session *session = nullptr;
+  an_edg_cir_status status = edg_cir_session_open(&options, &session);
+
+  if (status == EDG_CIR_OK) {
+    status = edg_cir_session_consume(session, stream.data(), stream.size());
+    edg_cir_session_close(session);
+  }
+  return status;
+}  /* consume_nest */
+
+void test_max_depth_option()
+/*
+API 3: options.max_depth.  0 is the library default (ECIL_MAX_DEPTH_DEFAULT:
+exactly that many brackets pass, one more is a format error), N is the limit,
+UINT32_MAX removes it, and an API 2 caller always gets the default, whatever
+its struct holds in the field it does not have.
+*/
+{
+  const uint32_t limit = ECIL_MAX_DEPTH_DEFAULT;
+  an_edg_cir_options options;
+
+  CHECK(EDG_CIR_API_VERSION >= 3, "this test is for API 3");
+  edg_cir_options_init(&options);
+  options.diagnostic_callback = [](void *, an_edg_cir_severity, uint32_t,
+                                   const char *, const char *, uint32_t,
+                                   uint32_t) {};
+  CHECK(options.max_depth == 0, "max_depth defaults to 0");
+  CHECK(consume_nest(nest_stream(limit), options) == EDG_CIR_OK,
+        "the default limit itself passes");
+  CHECK(consume_nest(nest_stream(limit + 1), options) ==
+            EDG_CIR_ERROR_FORMAT,
+        "one bracket over the default limit is a format error");
+  options.max_depth = 7;
+  CHECK(consume_nest(nest_stream(7), options) == EDG_CIR_OK,
+        "max_depth 7: 7 passes");
+  CHECK(consume_nest(nest_stream(8), options) == EDG_CIR_ERROR_FORMAT,
+        "max_depth 7: 8 is a format error");
+  options.max_depth = limit + 100;
+  CHECK(consume_nest(nest_stream(limit + 100), options) == EDG_CIR_OK,
+        "a raised limit passes its own depth");
+  options.max_depth = UINT32_MAX;
+  CHECK(consume_nest(nest_stream(limit + 1), options) == EDG_CIR_OK,
+        "UINT32_MAX is no limit");
+  /* An API 2 caller: the struct has no max_depth.  Its bytes there, if the
+     caller's struct were larger, are not read (api_version 2), and a
+     smaller struct leaves the default. */
+  options.api_version = 2;
+  CHECK(consume_nest(nest_stream(limit + 1), options) ==
+            EDG_CIR_ERROR_FORMAT,
+        "an API 2 caller gets the default limit");
+  options.struct_size =
+      static_cast<uint32_t>(offsetof(an_edg_cir_options, max_depth));
+  options.max_depth = UINT32_MAX;
+  CHECK(consume_nest(nest_stream(limit), options) == EDG_CIR_OK &&
+            consume_nest(nest_stream(limit + 1), options) ==
+                EDG_CIR_ERROR_FORMAT,
+        "an API 2 sized struct gets the default limit");
+}  /* test_max_depth_option */
+
 
 #if EDG_CIR_TEST_HOOKS
 void test_crash_recovery(const std::vector<uint8_t> &stream)
@@ -877,6 +963,7 @@ Run the driver tests; return 0 when all pass.
     test_chunking(stream);
     test_errors(stream, argv[2]);
     test_api_versions(stream);
+    test_max_depth_option();
 #if EDG_CIR_TEST_HOOKS
     test_crash_recovery(stream);
 #endif

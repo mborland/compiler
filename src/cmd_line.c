@@ -498,6 +498,9 @@ Initialize the option information table.
   add_option_description(optk_cir_opt_level, "cir_opt_level",
                          '\0', /*value=*/TRUE, /*arg_required=*/TRUE,
                          pchek_command_line);
+  add_option_description(optk_cir_max_depth, "cir_max_depth",
+                         '\0', /*value=*/TRUE, /*arg_required=*/TRUE,
+                         pchek_command_line);
 #endif /* BACK_END_TYPE == BACK_END_TYPE_CIR */
 #if BACK_END_GENERATES_SOURCE
   /* --msvc_target_version is supported for compatibility but deprecated
@@ -11141,6 +11144,19 @@ Process the arguments on the command line that invoked the compiler.
                                  "--cir_opt_level must be 0, 1, 2 or 3");
         }  /* if */
         break;
+      case optk_cir_max_depth:
+        /* The most brackets that the CIR library accepts: 1 to
+           0xFFFFFFFE, or 0 for no limit (stored as 0xFFFFFFFF, since 0
+           means that the option was not given). */
+        scan_opt_arg_number(&cir_max_depth, opt_arg);
+        if (opt_arg[0] == '\0' || cir_max_depth == 0xFFFFFFFFU) {
+          str_command_line_error(ec_cir_error,
+                                 "--cir_max_depth must be 0 (no limit) or "
+                                 "a number from 1 to 4294967294");
+        } else if (cir_max_depth == 0) {
+          cir_max_depth = 0xFFFFFFFFU;
+        }  /* if */
+        break;
 #endif /* BACK_END_TYPE == BACK_END_TYPE_CIR */
 #if BACK_END_GENERATES_SOURCE
       case optk_msvc_target_version:
@@ -13509,6 +13525,7 @@ variables declared in cmd_line.h.
   ecil_output_file_name = NULL;
   ecil_keep_regions = FALSE;
   cir_opt_level = 0;
+  cir_max_depth = 0;
 #endif /* BACK_END_TYPE == BACK_END_TYPE_CIR */
   precompiled_header_processing_required = FALSE;
   create_precompiled_header = FALSE;

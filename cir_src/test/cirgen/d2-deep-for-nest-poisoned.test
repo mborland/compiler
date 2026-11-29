@@ -1,0 +1,12 @@
+; M6.1d D2: a session poisoned by a crash in the pipeline leaks its module on
+; purpose (it may be corrupt), whatever its depth: the status is the internal
+; error's, 9, and the run neither destroys the deep module nor hangs.  The
+; exit hook calls exit() inside the guarded section (the guard worker).
+; REQUIRES: test-hooks
+; RUN: python3 %scripts/ecil-stress-gen.py for_nest 16384 > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: sh -c 'EDG_CIR_TEST_CRASH=segv timeout 600 %edg-cir --max-depth=0 --stats --emit=cir --disable-cir-passes -o /dev/null %t.ecil 2> %t.err; test $? -eq 9'
+; RUN: %FileCheck %s < %t.err
+; RUN: %python %S/Inputs/stats_destroy_ms.py 3000 < %t.err
+; RUN: sh -c 'EDG_CIR_TEST_CRASH=exit timeout 600 %edg-cir --max-depth=0 --emit=cir --disable-cir-passes -o /dev/null %t.ecil; test $? -eq 66'
+; CHECK: error [{{[0-9]+}}]: the CIR pipeline crashed (signal)

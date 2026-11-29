@@ -259,6 +259,63 @@
      "refs": []
     },
     {
+     "id": "codegen.nesting_limit",
+     "feature": "Nesting depth limit (the validator's max_depth: counted depth, 4,096 by default)",
+     "papers": [],
+     "macro": null,
+     "macro_value": null,
+     "status": "yes",
+     "since": "M6.1d",
+     "planned": null,
+     "note": "The writer counts the depth (open ECIL brackets, THROWs and objects with destructors alive at once) and diagnoses a function past the limit (--cir_max_depth=N, 0 = none); the library rejects a stream past it (--max-depth=N, the C API option max_depth). The run tests sit exactly at the limit, the negative tests one past it; the lit tests cover the override, empty-block erasure, non-recursive destruction and the constant-array guards behind the limit.",
+     "tests": [
+      {
+       "path": "tests/tests/cir/writer/writer-depth-default-run.sft.cpp",
+       "kind": "e2e-run"
+      },
+      {
+       "path": "tests/tests/cir/writer/writer-depth-blocks-run.sft.cpp",
+       "kind": "e2e-run"
+      },
+      {
+       "path": "tests/tests/cir/writer/writer-depth-c-blocks-run.sft.c",
+       "kind": "e2e-run"
+      },
+      {
+       "path": "tests/tests/cir/writer/writer-depth-blocks-negative.sft.cpp",
+       "kind": "negative"
+      },
+      {
+       "path": "cir_src/test/cirgen/depth-override.test",
+       "kind": "lib"
+      },
+      {
+       "path": "cir_src/test/cirgen/bad-depth-reproducer.test",
+       "kind": "lib"
+      },
+      {
+       "path": "cir_src/test/cirgen/nested-close.test",
+       "kind": "lib"
+      },
+      {
+       "path": "cir_src/test/cirgen/d1-deep-blocks-20000.test",
+       "kind": "lib"
+      },
+      {
+       "path": "cir_src/test/cirgen/d2-deep-for-nest-cir.test",
+       "kind": "lib"
+      },
+      {
+       "path": "cir_src/test/cirgen/simplify-skip.test",
+       "kind": "lib"
+      }
+     ],
+     "refs": [
+      "project.md",
+      "ecil_format.md §13.1"
+     ]
+    },
+    {
      "id": "codegen.profiling",
      "feature": "-p and -pg (profiling)",
      "papers": [],

@@ -1,0 +1,141 @@
+ecil 1.0 features=0x00000000
+frame HEADER
+  STR 1 "x86_64-unknown-linux-gnu"
+  STR 2 ""
+  STR 3 "cirgen test"
+  TY_INT 1 32 true 4 4
+  TY_INT 2 64 false 8 8
+  TY_INT 3 64 true 8 8
+  TY_INT 4 8 true 1 1
+  TY_INT 5 8 false 1 1
+  TY_INT 6 16 true 2 2
+  TY_INT 7 16 false 2 2
+  TY_INT 8 32 false 4 4
+  TY_FLOAT 9 2 4 4
+  TY_FLOAT 10 3 8 8
+  TY_VOID 11
+  TY_PTR 12 11
+  TY_PTR 13 4
+  TY_PTR 14 1
+  TY_BOOL 15 1 1
+  TY_FLOAT 16 4 16 16
+  HDR_TARGET 1 2 nil 64 64 6
+  HDR_LANG 1 201703 0
+  HDR_PRODUCER 3 nil
+  HDR_TYPE_ROLE 3 1
+  HDR_TYPE_ROLE 1 2
+  HDR_TYPE_ROLE 2 3
+frame DECLS
+  STR 10 "T"
+  STR 11 "g_c"
+  STR 12 "g_bad"
+  STR 13 "_ZN1TC2Ev"
+  STR 14 "_ZN1TC1Ev"
+  STR 15 "_ZN1TD2Ev"
+  STR 16 "_ZN1TD1Ev"
+  STR 17 "this"
+  STR 18 "f"
+  STR 19 "main"
+  TY_RECORD_DECL 41 0 10
+  TY_RECORD_BODY 41 4 4 4 12 1
+  REC_FIELD 1 0 nil nil nil 0
+  TY_PTR 42 41
+  TY_FUNC 46 11 0 [42]
+  TY_FUNC 49 1 0 []
+  DECL_VAR 301 1 0 1 4 11
+  DECL_VAR 302 1 0 1 4 12
+  DECL_FUNC 110 46 0 1 13
+  DECL_FUNC 111 46 0 0 14
+  STRUCTOR 111 110 0
+  DECL_FUNC 112 46 0 1 15
+  DECL_FUNC 113 46 0 0 16
+  STRUCTOR 113 112 1
+  DECL_FUNC 30 49 0 1 18
+  DECL_FUNC 31 49 0 9 19
+  TY_ARRAY 60 41 2 0
+frame REGION
+  FUNC_BEGIN 110 0
+  PARAM 1 42 42 17 1
+  GREF 301
+  DUP
+  LOAD 0
+  CONST_INT 1 1
+  ADD 1
+  STORE 0 0
+  LREF 1
+  LOAD 0
+  DEREF
+  FIELD 41 0
+  GREF 301
+  LOAD 0
+  STORE 0 0
+  FUNC_END 1
+  FUNC_BEGIN 112 0
+  PARAM 1 42 42 17 1
+  LREF 1
+  LOAD 0
+  DEREF
+  FIELD 41 0
+  LOAD 0
+  GREF 301
+  LOAD 0
+  CMP 5
+  IF_BEGIN 0
+  GREF 302
+  CONST_INT 1 1
+  STORE 0 0
+  IF_END
+  GREF 301
+  DUP
+  LOAD 0
+  CONST_INT 1 1
+  SUB 1
+  STORE 0 0
+  FUNC_END 1
+  FUNC_BEGIN 30 0
+  LOCAL 1 60 nil 4 0
+  LREF 1
+  ADDR
+  CAST 12 42
+  CONST_INT 2 2
+  ARRAY_CTOR_BEGIN 41 0
+  CONST_INT 2 1
+  ARRAY_CTOR_BEGIN 41 0
+  CONST_INT 2 1
+  ARRAY_CTOR_BEGIN 41 0
+  CONST_INT 2 1
+  ARRAY_CTOR_BEGIN 41 0
+  CALL 111 46 1 0
+  ARRAY_CTOR_END
+  ARRAY_CTOR_END
+  ARRAY_CTOR_END
+  ARRAY_CTOR_END
+  CLEANUP_BEGIN 3 nil 0
+  LREF 1
+  ARRAY_DTOR_BEGIN 41 1
+  CALL 113 46 1 0
+  ARRAY_DTOR_END
+  CLEANUP_BODY
+  CONST_INT 1 0
+  RETURN_STMT true
+  FUNC_END 0
+  FUNC_BEGIN 31 0
+  CALL 30 49 0 0
+  DROP
+  GREF 301
+  LOAD 0
+  GREF 302
+  LOAD 0
+  BIT_OR 0
+  RETURN_STMT true
+  FUNC_END 0
+frame END
+  END auto 0
+
+; Dynamic counts: a nest of 3 array constructors (each level a pointer and a count) (M6.1d): the
+; library's lowering (array_lower.cpp) must equal upstream's (see
+; array-lower-drift.test, which compiles this stream both ways).  (Compile
+; only: not a program the writer sends.)
+; RUN: %ecil-asm %s -o %t.ecil
+; RUN: %edg-cir --emit=obj -o %t.o %t.ecil
+; RUN: %edg-cir --emit=obj -O2 -o %t2.o %t.ecil

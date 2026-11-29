@@ -843,6 +843,7 @@ private:
   a_entity *entity_for(uint64_t gid, bool is_function);
   void retype_function(a_entity &e, mlir::Type new_type);
   void retype_variable(a_entity &e, mlir::Type new_type);
+  void set_declared_alignment(cir::GlobalOp g, mlir::Type type);
   void convert_call_to_variadic(a_entity &e, cir::CallOp call);
   std::string_view claim_symbol(std::string_view want, uint64_t gid);
   std::string_view keep_string(std::string_view text);

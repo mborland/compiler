@@ -1,0 +1,11 @@
+; SEC-1-5 (M6.1d): the reproducer, 100000 nested empty blocks in a 200 KB
+; stream, was accepted and then ran for more than 300 s (the CIR passes are
+; cubic in the nesting).  The default depth limit rejects it in the reader:
+; a format error that names the limit and the options that raise it, in far
+; less than a second (the timeout only makes a regression fail, not hang).
+; RUN: python3 %scripts/gen-deep-blocks.py 100000 > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: %not timeout 20 %edg-cir --emit=llvm -o /dev/null %t.ecil 2>&1 | %FileCheck %s
+; RUN: sh -c 'timeout 20 %edg-cir --emit=llvm -o /dev/null %t.ecil > /dev/null 2>&1; test $? -eq 2'
+; CHECK: error [{{[0-9]+}}]: nesting is deeper than the limit of {{[0-9]+}} open brackets
+; CHECK-SAME: --max-depth=N

@@ -7,21 +7,33 @@
 
 '''Stack stress test of the two-process CIR path with front-end-made streams.
 
-Generates four deeply nested C inputs, writes an ECIL stream for each with
+Generates deeply nested C inputs, writes an ECIL stream for each with
 cpfe-cir under a very large stack (`ulimit -s 2097152`, 2 GB: the front end
 may recurse deeply on its own; an ASan-built front end cannot run with
 `ulimit -s unlimited`), then runs edg-cir on the stream under `ulimit -s <KB>` (256 by default).
 edg-cir must not recurse on the stream's nesting, so it has to succeed even
 though the front end needed a huge stack.
 
-  1. plus     a single expression with a 50000-term `+` chain
-  2. elseif   a 20000-rung `else if` ladder
-  3. init     a 5000-deep nested struct initializer
-  4. blocks   2000 nested blocks
+The nesting limit of the stream (--cir_max_depth, edg-cir --max-depth; the
+default is ECIL_MAX_DEPTH_DEFAULT of cir_src/include/edg_cir/ecil_format.h,
+read from there, or --cap N) bounds the bracket depth, the maximum number of
+brackets open at once (edg-cir --stats prints it).  A source construct is
+several brackets (a rung of an else-if ladder is three), so the sizes are
+found from the depth of two small probes, not from the source size, and the
+depth of every compiled case is read back and checked:
 
-Run inside the cir-env image from the repository root:
-
-  edg-exec --img cir-env -- python3 dev_tools/bin/edg-cir-stress
+  1. plus         a single expression with a 50000-term `+` chain (no bracket)
+  2. elseif       an `else if` ladder of depth at most CAP - MARGIN
+  3. init         a nested struct initializer (at most 5000 levels), the same
+  4. blocks       nested blocks (at most 2000), the same
+  5. elseif-over  a ladder of depth at least CAP + MARGIN: the writer must
+                  refuse it with a diagnosis that names --cir_max_depth
+                  (nothing is compiled; a crash, a hang or a silent success
+                  fails)
+  6. elseif-raised the same ladder with the limit raised to twice the
+                  default in both processes (--cir_max_depth for the front
+                  end, --max-depth for edg-cir): it must compile, and its
+                  depth must be over CAP and at most 2 * CAP
 '''
 
 import argparse
@@ -30,6 +42,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 
 from pathlib import Path
 from typing import Dict, List, Tuple
@@ -87,6 +100,17 @@ def gen_blocks(depth: int) -> str:
   return '\n'.join(lines) + '\n'
 
 
+def read_cap(root: Path) -> int:
+  '''The default nesting limit: ECIL_MAX_DEPTH_DEFAULT of the library's
+  format header (never a literal of this script).'''
+  header = root / 'cir_src/include/edg_cir/ecil_format.h'
+  match = re.search(r'^#define\s+ECIL_MAX_DEPTH_DEFAULT\s+(\d+)u?\b',
+                    header.read_text(), re.MULTILINE)
+  if not match:
+    raise SystemExit(f"{header}: no ECIL_MAX_DEPTH_DEFAULT (give --cap N)")
+  return int(match.group(1))
+
+
 def run_shell(command: str, env: Dict[str, str], cwd: Path,
               timeout: int) -> Tuple[int, str]:
   try:
@@ -105,8 +129,12 @@ def main() -> None:
                       help = 'stack limit (KB) for edg-cir')
   parser.add_argument('--fe-stack-kb', type = int, default = 2097152,
                       help = 'stack limit (KB) for the front end')
-  parser.add_argument('--scale', type = float, default = 1.0,
-                      help = 'multiply the nesting depths')
+  parser.add_argument('--cap', type = int, default = 0,
+                      help = 'the default nesting limit (default: '
+                             'ECIL_MAX_DEPTH_DEFAULT of ecil_format.h)')
+  parser.add_argument('--margin', type = int, default = 8,
+                      help = 'how far under and over the limit the nests '
+                             'are, in brackets')
   parser.add_argument('--keep', default = '',
                       help = 'directory to keep the inputs and streams in')
   parser.add_argument('--timeout', type = int, default = 900)
@@ -123,42 +151,119 @@ def main() -> None:
   env['CPFE'] = cpfe_cir
   eccp = str(root / 'util/eccp.sh')
 
-  cases = [
-    ('plus', gen_plus(int(50000 * args.scale))),
-    ('elseif', gen_elseif(int(20000 * args.scale))),
-    ('init', gen_init(int(5000 * args.scale))),
-    ('blocks', gen_blocks(int(2000 * args.scale)))
-  ]
-  work = Path(args.keep) if args.keep else Path(
+  cap = args.cap or read_cap(root)
+  raised = 2 * cap
+  work = Path(args.keep).resolve() if args.keep else Path(
     tempfile.mkdtemp(prefix = 'edg-cir-stress.')
   )
   work.mkdir(parents = True, exist_ok = True)
   failures = 0
+
+  def compile_stream(name: str, text: str, fe_options: str
+                     ) -> Tuple[int, str, Path]:
+    source = work / f"{name}.c"
+    source.write_text(text)
+    stream = work / f"{name}.ecil"
+    stream.unlink(missing_ok = True)
+    fe_env = dict(env)
+    fe_env['EDG_CPFE_DEFAULT_OPTIONS'] = f"--ecil_output={stream}{fe_options}"
+    rc, out = run_shell(
+      f"ulimit -s {args.fe_stack_kb}; {eccp} -S --c11 {source.name}", fe_env,
+      work, args.timeout)
+    return rc, out, stream
+
+  def depth_of(stream: Path, be_out: str) -> int:
+    '''The maximum bracket depth that edg-cir --stats printed (the quantity
+    that the limit tests), or -1.'''
+    match = re.search(r'max bracket depth (\d+)', be_out)
+    return int(match.group(1)) if match else -1
+
+  probed: Dict[str, List[int]] = {}
+
+  def size_for(kind: str, generator, target: int, up: bool) -> int:
+    '''The size (rungs, blocks, levels) whose nest has a bracket depth of
+    at most TARGET (at least, with UP), from the depth of two small ones:
+    the depth is a linear function of the size and is measured, not
+    assumed (a rung of an else-if ladder is three brackets).  The probes run
+    without a limit.'''
+    depths: List[int] = probed.setdefault(kind, [])
+    for size in (8, 16) if not depths else ():
+      rc, out, stream = compile_stream(f"probe-{kind}-{size}",
+                                       generator(size),
+                                       ' --cir_max_depth=0')
+      be_out = ''
+      if rc == 0 and stream.exists():
+        be_rc, be_out = run_shell(
+          f"{edg_cir} --stats --emit=cir --max-depth=0 -o /dev/null "
+          f"{stream.name}", env, work, args.timeout)
+      depth = depth_of(stream, be_out)
+      if depth < 0:
+        raise SystemExit(f"cannot measure the depth of {kind} {size}: "
+                         f"{out.strip()[-200:]} {be_out.strip()[-200:]}")
+      depths.append(depth)
+    step = (depths[1] - depths[0]) // 8
+    base = depths[0] - step * 8
+    if step < 1 or depths[1] != depths[0] + step * 8:
+      raise SystemExit(f"the depth of {kind} is not linear in its size "
+                       f"({depths}); size it by hand")
+    wanted = target - base
+    return max(1, -(-wanted // step) if up else wanted // step)
+
+  under = max(cap - args.margin, 8)
+  over = cap + args.margin
+  elseif_under = size_for('elseif', gen_elseif, under, False)
+  elseif_over = size_for('elseif', gen_elseif, over, True)
+  init_under = min(size_for('init', gen_init, under, False), 5000)
+  blocks_under = min(size_for('blocks', gen_blocks, under, False), 2000)
+  # (name, source, options of the front end, options of edg-cir, whether the
+  # writer must refuse it, what the depth of the stream must be: `under`
+  # (at most the limit), `over` (more than the limit) or none)
+  cases = [
+    ('plus', gen_plus(50000), '', '', False, ''),
+    ('elseif', gen_elseif(elseif_under), '', '', False, 'under'),
+    ('init', gen_init(init_under), '', '', False, 'under'),
+    ('blocks', gen_blocks(blocks_under), '', '', False, 'under'),
+    ('elseif-over', gen_elseif(elseif_over), '', '', True, ''),
+    ('elseif-raised', gen_elseif(elseif_over),
+     f" --cir_max_depth={raised}", f" --max-depth={raised}", False, 'over')
+  ]
   fe_title = f"front end (stack {args.fe_stack_kb // 1024} MB)"
-  print(f"{'case':<8} {fe_title:<30} "
+  print(f"limit {cap}: ladders {elseif_under} rungs (depth at most {under}), "
+        f"over {elseif_over} rungs (depth at least {over}), raised {raised}")
+  print(f"{'case':<14} {fe_title:<30} "
         f"{'edg-cir (stack ' + str(args.stack_kb) + ' KB)':<30}")
   try:
-    for name, source_text in cases:
-      source = work / f"{name}.c"
-      source.write_text(source_text)
-      stream = work / f"{name}.ecil"
-      stream.unlink(missing_ok = True)
-      fe_env = dict(env)
-      fe_env['EDG_CPFE_DEFAULT_OPTIONS'] = f"--ecil_output={stream}"
-      fe_rc, fe_out = run_shell(
-        f"ulimit -s {args.fe_stack_kb}; {eccp} -S --c11 {source.name}", fe_env, work,
-        args.timeout
-      )
-      fe_text = 'ok' if fe_rc == 0 and stream.exists() else f"FAIL rc={fe_rc}"
+    for name, source_text, fe_options, be_options, refused, where in cases:
+      started = time.monotonic()
+      fe_rc, fe_out, stream = compile_stream(name, source_text, fe_options)
       be_text = 'skipped'
+      if refused:
+        # The writer's diagnosis, in source terms: it names the option.  A
+        # crash (a signal), a hang or a front end that says nothing fails.
+        diagnosed = 'cir_max_depth' in fe_out
+        if fe_rc == 124 or fe_rc >= 128 or not diagnosed:
+          failures += 1
+          fe_text = f"FAIL rc={fe_rc}, no diagnosis"
+        else:
+          fe_text = f"refused (rc={fe_rc})"
+        print(f"{name:<14} {fe_text:<30} {'not run':<30} "
+              f"{time.monotonic() - started:.0f} s")
+        continue
+      fe_text = 'ok' if fe_rc == 0 and stream.exists() else f"FAIL rc={fe_rc}"
       if fe_rc == 0 and stream.exists():
         be_rc, be_out = run_shell(
-          f"ulimit -s {args.stack_kb}; {edg_cir} --emit=asm "
-          f"-o {name}.s {stream.name}", env, work, args.timeout
+          f"ulimit -s {args.stack_kb}; {edg_cir} --stats --emit=asm"
+          f"{be_options} -o {name}.s {stream.name}", env, work, args.timeout
         )
+        depth = depth_of(stream, be_out)
         if be_rc == 0:
           asm_kb = (work / (name + '.s')).stat().st_size // 1024
-          be_text = f"ok ({asm_kb} KB asm)"
+          be_text = f"ok ({asm_kb} KB asm, depth {depth})"
+          # The depth is what the limit tests: the sizes are checked here.
+          if (where == 'under' and not 0 <= depth <= cap) or \
+             (where == 'over' and not cap < depth <= raised):
+            failures += 1
+            be_text += f" FAIL: not {where} {cap}"
         else:
           failures += 1
           first = be_out.strip().splitlines()[-1][:60] if be_out.strip() \
@@ -166,8 +271,10 @@ def main() -> None:
           be_text = f"FAIL rc={be_rc} {first}"
       else:
         failures += 1
-        fe_text += ' ' + (fe_out.strip().splitlines() or [''])[-1][:60]
-      print(f"{name:<8} {fe_text:<30} {be_text:<30}")
+        lines = [l for l in fe_out.splitlines() if 'rror' in l]
+        fe_text += ' ' + (lines or fe_out.strip().splitlines() or [''])[0][:60]
+      print(f"{name:<14} {fe_text:<30} {be_text:<30} "
+            f"{time.monotonic() - started:.0f} s")
   finally:
     if not args.keep:
       shutil.rmtree(work, ignore_errors = True)

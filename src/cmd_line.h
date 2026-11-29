@@ -120,6 +120,7 @@ enum an_option_kind {
   optk_ecil_output,
   optk_ecil_keep_regions,
   optk_cir_opt_level,
+  optk_cir_max_depth,
 #endif /* BACK_END_TYPE == BACK_END_TYPE_CIR */
   optk_create_pch,
   optk_use_pch,
@@ -1400,6 +1401,14 @@ EXTERN_THREAD int
 			   default is 0.  The front end also predefines
 			   __OPTIMIZE__ (level 1 and up) or __NO_INLINE__
 			   (level 0) as gcc does. */
+EXTERN_THREAD uint32_t
+		cir_max_depth;
+			/* The most brackets (nested blocks, conditions, loops
+			   and so on) that the CIR library accepts in a stream
+			   (--cir_max_depth=N), in the encoding of the max_depth
+			   field of the library's options: 0 if the option was
+			   not given (the library's default applies),
+			   0xFFFFFFFF for no limit (N is 0), otherwise N. */
 #endif /* BACK_END_TYPE == BACK_END_TYPE_CIR */
 
 EXTERN_THREAD a_boolean

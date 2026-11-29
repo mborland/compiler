@@ -25,6 +25,7 @@ it only creates attributes and an empty module (no recursion, no verifier).
 
 #include "CIRCompat.h"
 #include "cir_module.h"
+#include "erase_tree.h"
 
 extern "C" {
 void LLVMInitializeX86TargetInfo();
@@ -34,6 +35,18 @@ void LLVMInitializeX86AsmPrinter();
 }
 
 namespace edg_cir {
+
+a_cir_module::~a_cir_module()
+/*
+Erase the module before the members that follow it go (the context is
+destroyed last).  OwningOpRef would call Operation::erase, which recurses once
+per nesting level and is quadratic in the depth (M6.1d, D2); erase_op_tree
+does neither, so this runs on any thread.
+*/
+{
+  if (module)
+    erase_op_tree(module.release());
+}  /* a_cir_module::~a_cir_module */
 
 namespace {
 

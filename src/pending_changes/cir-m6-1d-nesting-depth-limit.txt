@@ -1,0 +1,23 @@
+//allowed_words: ECIL alignas
+[]
+CIR back end: bound the nesting depth, faster large constant arrays
+
+In the CIR back end (BACK_END_TYPE 3), and only in it: a function or variable
+whose code nests more than 4096 levels deep is now diagnosed by the front end,
+in source terms, and dropped like one that passes another budget of the
+writer; before, such a stream made the CIR library run for hours.  The depth
+counts the constructs that are open at once: nested blocks, conditions,
+loops, switches, conditional expressions, logical operators, try blocks,
+initializer braces, aggregate initializations, member initializers, array
+constructions, static local initializations, cleanups, the full expressions
+around them, the operands of nested throw expressions, and the objects with
+destructors that are alive at once.  The new option --cir_max_depth=N raises
+or lowers the limit (N is 1 to 4294967294, or 0 for no limit) and the
+diagnosis names it.  The library tool takes the same value as --max-depth=N
+and the C API of the library has a new max_depth option (API version 3);
+the two-process front end cpfe-cir-2p gives the last --cir_max_depth to the
+library tool.  Large constant arrays of
+function pointers, member function pointers or addresses no longer take
+quadratic time to lower.  A global variable or a static local variable of a
+type with an explicit alignas now gets the alignment of the type, which it
+did not always get before.  The other configurations are not affected.

@@ -273,3 +273,200 @@ and 32,000, `real_elseif` between 8,000 (130 s) and 16,000 rungs (24,000 to 48,0
 at 76 s, `elseif` at 67 s and `nested_blocks` at 44 s on this host, and `blocks_empty` over 600 s: no cap alone
 bounds the time of every kind, which is why D1 (no empty scope) and the other fixes come first. The writer's 20,000
 rung ladder is 60,001 brackets deep (`real_elseif` 20,000 would take about 15 minutes by these curves).
+
+
+---
+
+# After D1, C, the array lowering and D2 (M6.1d, 2026-11-28)
+
+The same kinds re-measured on the M6.1d library, for comparison with the tables above. What changed: no `cir.scope`
+for an empty block (D1, route A: an empty scope is erased at its `BLOCK_END`); a sentinel function, private
+and first in the module, with a dead constant, load, select, ternary and switch (route C, its final form: it ends
+the ancestor climb of `CIRCanonicalize` and of `CIRSimplify` from the first listed op of the module, wherever
+the nests are, function bodies and global initializers alike; it is removed after the passes); `cir.array.ctor` and `cir.array.dtor` lowered before the pipeline by moving their bodies instead of cloning
+them (`array_lower.cpp`); non-recursive module destruction (D2, `erase_tree.cpp`); a work estimate that turns
+CIRSimplify off for a module above 2e9 units at -O2 (the guard); the validator counts a `THROW` as a bracket and every active cleanup too (SEC-D3-3: the counted depth is open
+brackets + open THROWs + active cleanups, K1).
+The default `max_depth` is 4,096 (`ECIL_MAX_DEPTH_DEFAULT`; decision 63).
+
+## Method
+
+- **Host and builds.** clang4 as above, `ulimit -s 256`, nice 10, 24 GiB, one container per job pinned to one idle
+  physical core (two hardware threads), `--network none`, 600 s kill (X). The -O0 table is frozen build c (D1, C, array
+  lowering, P1, P2, P-16); the -O2 table is frozen build d (c plus the guard); the `real_*` rows are frozen c (-O0) and
+  f (-O2), and every cap row is a final build (f: D2, the THROW counting and the load sentinel; g to j: the sentinel
+  function, the cleanup counting, the switch/ternary/select sentinel ops; no cap row changed with them except where a row says so). Binaries are copies; the
+  timings in the cap rows are five pinned runs, minimum to maximum. The two size ladders are one run per cell
+  (`depth-curves.py`, the committed runner, `scripts/depth-curves.py`).
+- **Kinds.** `ecil-stress-gen.py` kinds (`blocks_empty` is `gen-deep-blocks.py`'s shape), and the real front-end
+  streams `real_*`; the `+pack` suffix is a 200 KB stream of independent copies of the same nest function.
+- **Columns.** As before, `--stats` stage times; `obj` instead of `llvm` because the whole back end is the cost.
+
+## Effect of each change
+
+| change | before | after |
+|---|---|---|
+| D1 `blocks_empty` (SEC-1-5), `--emit=obj` -O0 | 4,000 deep 61.8 s; 8,000 and up cubic (472 s) | 4,000 deep 0.05 s; 262,144 deep 0.36 s, RSS 210 MiB |
+| D1 `real_blocks` (front-end nest) | 8,000 deep 2.96..3.36 s | 2.81..3.51 s: unchanged (the writer's blocks were never empty scopes) |
+| D1 `nested_blocks` (a local in each) | 8,000 deep 6.11..6.76 s | 6.11..6.16 s: unchanged |
+| route C, bottom-op nest (`bottom_op`) | cubic in the CIR passes without the sentinel (P0 spike) | 4,096: 0.40 s; 65,536: 108.7 s (quadratic, ratio 4.0) |
+| array lowering, `cxx_array_nest` -O0, 250/500/1,000 deep | 1.14 / 10.0 / 146 s | 0.07 / 0.21 / 0.88 s |
+| D2, `--emit=cir`, `for_nest` 16,384 | destroy 57.2 s, RSS 7.8 GiB | destroy 0.3 s |
+| D2, `--emit=obj` | never the cost: at most 26 ms | unchanged: at most 0.12 s at a packed cap (`cxx_array_nest`) |
+
+Nothing else moved: `cxx_blocks`, `cxx_cond_chain`, `real_elseif`, `real_blocks` keep their superlinear verify,
+passes and lowering stages (ratios 4 to 9 per doubling); those are upstream's, bounded only by the cap.
+
+### After, `--emit=obj` -O0, wall s (one run per cell; X = killed at 600 s, - = not run)
+
+| kind | 2,048 | 4,096 | 8,192 | 16,384 | 32,768 | 65,536 | 131,072 | 262,144 | largest finished |
+|---|---|---|---|---|---|---|---|---|---|
+| agg_init | 0.46 | 1.81 | 7.73 | 33.41 | 149.96 | X | - | - | 32,768 |
+| blocks_empty | 0.06 | 0.05 | 0.05 | 0.05 | 0.05 | 0.10 | 0.15 | 0.36 | 262,144 |
+| bottom_op | 0.16 | 0.40 | 1.56 | 6.62 | 27.39 | 108.69 | X | - | 65,536 |
+| cxx_array_nest | 3.77 | 19.97 | 119.05 | X | - | - | - | - | 8,192 |
+| cxx_blocks | 3.37 | 20.25 | 113.78 | X | - | - | - | - | 8,192 |
+| cxx_cond_chain | 0.96 | 4.01 | 24.63 | 220.59 | X | - | - | - | 16,384 |
+| do_nest | 0.67 | 2.86 | 12.29 | 53.19 | 232.79 | X | - | - | 32,768 |
+| for_nest | 1.86 | 10.13 | 52.32 | 223.57 | X | - | - | - | 16,384 |
+| if_nest | 0.26 | 0.71 | 5.02 | 32.91 | 135.68 | X | - | - | 32,768 |
+| init_deep | 1.56 | 6.32 | 25.33 | 104.16 | X | - | - | - | 16,384 |
+| land | 0.36 | 1.56 | 7.33 | 37.63 | 171.31 | X | - | - | 32,768 |
+| mixed | 1.01 | 4.72 | 26.14 | 127.84 | X | - | - | - | 16,384 |
+| nested_blocks | 0.31 | 0.86 | 8.79 | 42.95 | 192.69 | X | - | - | 32,768 |
+| real_blocks | 0.21 | 0.65 | 3.36 | 23.73 | 110.28 | X | - | - | 32,768 |
+| real_cxx_blocks | 7.53 | 36.67 | 195.17 | X | - | - | - | - | 8,192 |
+| real_elseif | 3.92 | 30.21 | 147.27 | X | - | - | - | - | 8,192 |
+| real_loops | 3.71 | 20.48 | 91.74 | X | - | - | - | - | 8,192 |
+| real_try | 4.87 | 20.47 | 120.79 | X | - | - | - | - | 8,192 |
+| switch_nest | 1.41 | 6.98 | 28.64 | 130.74 | X | - | - | - | 16,384 |
+| ternary | 0.46 | 2.71 | 10.64 | 71.34 | X | - | - | - | 16,384 |
+| throws | 9.84 | 44.25 | 207.52 | X | - | - | - | - | 8,192 |
+
+### After, `--emit=obj` -O2, wall s (same; LLVM's own optimizer is part of the time)
+
+| kind | 2,048 | 4,096 | 8,192 | 16,384 | 32,768 | 65,536 | 131,072 | 262,144 | largest finished |
+|---|---|---|---|---|---|---|---|---|---|
+| agg_init | 0.81 | 3.86 | 16.05 | 70.65 | X | - | - | - | 16,384 |
+| blocks_empty | 0.06 | 0.05 | 0.05 | 0.05 | 0.05 | 0.10 | 0.15 | 0.30 | 262,144 |
+| bottom_op | 0.16 | 0.45 | 1.81 | 7.02 | 27.30 | 107.60 | X | - | 65,536 |
+| cxx_array_nest | X | - | - | - | - | - | - | - | - |
+| cxx_blocks | 3.52 | 21.48 | 118.37 | X | - | - | - | - | 8,192 |
+| cxx_cond_chain | 6.92 | 55.00 | X | - | - | - | - | - | 4,096 |
+| do_nest | 0.66 | 2.86 | 12.19 | 51.19 | 244.35 | X | - | - | 32,768 |
+| for_nest | 2.01 | 9.68 | 45.19 | 203.83 | X | - | - | - | 16,384 |
+| if_nest | 0.36 | 1.11 | 7.33 | 44.23 | 213.02 | X | - | - | 32,768 |
+| init_deep | 1.96 | 7.42 | 26.24 | 108.45 | X | - | - | - | 16,384 |
+| land | 1.46 | 6.92 | 31.71 | 185.90 | X | - | - | - | 16,384 |
+| mixed | 6.63 | 4.52 | 23.90 | 123.31 | X | - | - | - | 16,384 |
+| nested_blocks | 0.27 | 0.85 | 7.67 | 43.51 | 184.43 | X | - | - | 32,768 |
+| real_blocks | 0.26 | 0.75 | 4.66 | 31.67 | 136.76 | X | - | - | 32,768 |
+| real_cxx_blocks | 7.99 | 41.96 | 249.31 | X | - | - | - | - | 8,192 |
+| real_elseif | 4.67 | 36.74 | 224.06 | X | - | - | - | - | 8,192 |
+| real_loops | 3.82 | 23.14 | 103.56 | X | - | - | - | - | 8,192 |
+| real_try | 5.02 | 21.68 | 180.34 | X | - | - | - | - | 8,192 |
+| switch_nest | 1.41 | 6.87 | 28.58 | 132.44 | X | - | - | - | 16,384 |
+| ternary | 1.26 | 6.52 | 29.17 | 164.47 | X | - | - | - | 16,384 |
+| throws | 32.47 | 209.39 | X | - | - | - | - | - | 4,096 |
+
+Ratios per doubling are 4 to 6 for nearly every kind (quadratic), 7 to 10 only in short ranges (`if_nest`,
+`nested_blocks`, `real_elseif`). `cxx_array_nest` and `throws` are the steepest at their cap: 5 to 6 per doubling.
+
+## The cap table: a 200 KB stream of nests at depth 4,096 (5 pinned runs, final build)
+
+The rule of decision 63: a stream of at most 200 KB made of nests at the cap finishes within 300 s. Every kind
+passes at 4,096 (counted depth; `tries`, `mixed7` and `throws` at 4,095 plus the catch or THROW bracket). The wall times
+are minimum to maximum; the CIR passes are the CIR-to-CIR stage at -O2 (the rest of the -O2 time is LLVM's).
+
+| kind | packed 200 KB: nests x bytes | -O0 wall s | RSS MiB | -O2 wall s | CIR passes -O2 s | destroy ms |
+|---|---|---|---|---|---|---|
+| blocks_empty | 24 x 8216 | 0.10..0.11 | 48 | 0.10..0.15 | 0.000 | 1 |
+| nested_blocks | 2 x 89053 | 1.91..1.96 | 81 | 1.91..2.06 | 0.696 | 8 |
+| ternary | 2 x 81202 | 4.36..4.87 | 116 | 11.52..12.63 | 0.487 | 29 |
+| land | 7 x 28726 | 10.48..10.88 | 206 | 42.02..45.08 | 1.516 | 103 |
+| agg_init | 3 x 32623 | 3.66..4.92 | 79 | 8.67..8.77 | 0.444 | 11 |
+| init_deep | 2941 x 25 | 7.72..7.82 | 71 | 8.37..8.57 | 0.009 | 6 |
+| cxx_cond_chain | 1 x 215485 | 4.56..4.76 | 149 | 63.91..75.55 | 0.666 | 38 |
+| bottom_op | 24 x 8228 | 11.62..11.72 | 180 | 10.87..11.42 | 5.665 | 72 |
+| mixed | 6 x 34120 | 28.70..29.56 | 138 | 28.05..30.77 | 2.406 | 49 |
+| throws | 4 x 45074 | 184.47..198.90 | 347 | 190.97..193.23 | 4.989 | 95 |
+| for_nest | 7 x 28715 | 73.18..77.51 | 191 | 72.02..72.78 | 11.214 | 53 |
+| cxx_blocks | 1 x 142204 | 20.79..21.14 | 108 | 21.39..21.74 | 3.523 | 11 |
+| do_nest | 7 x 28714 | 22.59..23.65 | 145 | 21.89..24.06 | 1.424 | 46 |
+| if_nest | 4 x 57010 | 2.91..2.91 | 102 | 4.96..5.37 | 1.290 | 19 |
+| switch_nest | 6 x 32819 | 40.38..42.44 | 159 | 39.87..41.43 | 0.626 | 52 |
+| cxx_array_nest | 7 x 28730 | 144.54..155.54 | 355 | X>600 | - | 122 |
+| elseif | 2 x 101682 | 2.61..2.81 | 96 | 8.16..8.56 | 0.766 | 9 |
+| loops | 4 x 49203 | 15.47..15.63 | 113 | 16.58..16.83 | 1.049 | 11 |
+| tries | 7 x 28701 | 12.72..12.97 | 109 | 12.52..12.87 | 2.074 | 14 |
+| mixed7 | 3 x 64742 | 35.35..36.61 | 127 | 40.87..47.53 | 7.151 | 32 |
+| cleanup_call (the auditor's call form) | 4 x 45098 | 169.62..188.50 | 372 | 196.82..197.22 | 1.054 | - |
+| cxx_temps (4,094) | 1 x 133983 | 8.42..10.92 | 91 | 11.82..12.12 | 0.522 | - |
+| cxx_cond_seq (4,094) | 1 x 235955 | 216.61..223.79 | 161 | 507.70..566.57 | 195.194 | 28 |
+
+Since SEC-D3-3 the counted depth includes the active cleanups, which doubles that of `cxx_blocks` and `cxx_cond_chain` and
+raises `mixed7` by half (cxx_cond_seq, cxx_temps and cleanup_chain gain 1 per level); the rows of those three kinds above were
+measured at the n that gave the old count 4,096, so they are streams over today's cap (conservative; at the cap they are
+n = 2,048, 2,047 and 2,730 and cheaper). At counted 8,190 the same kinds took (5 pinned runs, -O0): `cxx_blocks` (4,095 x
+1) 20.53..24.49 s, `mixed7` (5,460) 47.57..53.58 s, `cxx_cond_chain` (4,095) 3.86..4.41 s, `cleanup_chain` (8,190 locals,
+one nest) 78.06..86.83 s; `cxx_cond_seq` (8,191) was killed at 600 s.
+
+Also at 4,096 (200 KB, one stream): `cleanup_chain` (6,050 locals, bracket depth 1) 40.1..43.2 s; single front-end
+nests `real_cxx_blocks` 4,094 39.8..41.8 s, `real_try` 2,046 5.6..7.1 s, `real_elseif` 1,365 1.2..1.5 s. The full
+table with the single-nest columns, the 8,192 and 16,384 packed rows and the per-stage split is in the session notes
+(`.tmp/m6/s5/cir-lib-cap-table.md`).
+
+**8,192 fails.** Packed 200 KB at -O0 on a quiet host (load average 1 to 2, nothing else of the project
+running, 5 pinned runs): `throws` 429.7..460.3 s and `cxx_array_nest` 383.0..393.5 s, both above 300 s (the earlier
+runs beside other jobs were faster, 370..402 s and 324..353 s, so load was not the cause). At 16,384 `for_nest`
+(427..479 s), `cxx_blocks`, `cxx_array_nest` and `throws` fail too. 4,096 is the largest power of two for which
+every kind passes, with a margin that is 1.3x on the slowest kind: `cxx_cond_seq` (N sequential conditional operands with
+cleanups in one full expression, 4,094 of them in one 236 KB nest) takes 216.6..223.8 s at -O0, then `cleanup_call`
+169.6..188.5 s and `throws` 184.5..198.9 s (1.5x to 1.6x). `cxx_cond_seq` is quadratic to cubic in the CIR passes (179.5 s of its
+-O0 time; callgrind: `CIRCanonicalize`, ancestor climbs through the nested cleanup scopes) because the emitter nests one
+cleanup scope per sequential conditional; the fix (reuse the open conditional scope) is the M6.1e item of
+`m6_cond_seq_design.md`.
+
+## What -O2 adds (LLVM-side)
+
+The CIR-side cost at -O2 (the CIR-to-CIR passes) is under 12 s for every kind at the cap except `cxx_cond_seq` (195.2 s
+of its 507..567 s, above) and the lowering-heavy `cleanup_call`, `cxx_array_nest` and `throws`, whose CIR-side time is in the
+lowering and the CIR printing (`cxx_array_nest`, packed 7 x 28,730 B at 4,095, one run with
+`--emit=cir-lowered -O2`: 201.3 s wall, CIR passes 84.4 s, RSS 7.8 GiB because the text of the lowered module is printed; the
+CIR-side cost is under the 300 s of the rule). LLVM's own pipeline is the rest: it is
+not capped by the library (the user's decision of 2026-11-28: -O2 time does not gate the cap; the cost is
+documented). Packed -O2 rows over 60 s at 4,096: `cxx_cond_chain` 63.9..75.6 s, `throws` 191..193 s, `for_nest` 72 s,
+`cxx_array_nest` killed at 600 s. Real nested `for` loops with an opaque call in the body, source compiled by
+the pinned clang and the same source through the front end and `edg-cir`, -O2, one run:
+
+| nested `for` depth | pinned clang `-O2 -c` | edg-cir `-O2` |
+|---|---|---|
+| 250 | 4.48 s | 4.02 s |
+| 500 | 50.5 s | 46.5 s |
+| 1,000 | 783 s | 691 s |
+
+Both grow 11 to 15 times per doubling in LLVM's loop passes, so the residue is LLVM's, and the back end is at or
+below clang at every depth. The CIR-to-CIR stage is under 1 s on these shapes (`real_loops` 1,365: 0.2 s).
+
+## Type nesting (not bracket depth)
+
+Nested record types with a zero initializer (a global and a local) and a member-chain store use no brackets (bracket
+depth 1), so the cap does not bound them. Measured on the final build, one run, equal at -O0 and -O2:
+
+| nested record types | stream | wall s |
+|---|---|---|
+| 1,000 | - | 0.06 |
+| 2,000 | - | 0.15 |
+| 4,000 | - | 0.54 |
+| 8,000 | 271 KB | 2.40 |
+
+Superlinear (about 4.4 per doubling) but small: a 200 KB stream holds about 6,000 such types and takes about 1.4 s.
+The global-only and the local-only stream at 8,000 types take 2.34 s each. It is not counted against the cap.
+
+## The CIRSimplify guard (what it protects)
+
+At -O2 the library sums, over switch, ternary, select and vector-splat ops, the square of the ops around each
+(the work estimate W, printed by `--stats`) and skips CIRSimplify above 2e9. W of the pinned units is 0 to 759; a
+packed stream just under the threshold costs 16 to 52 s with the pass on and 2 to 4.6 s with it off (`ternary` at 640:
+16.0..16.5 against 2.0..2.3 s; `cxx_cond_chain` at 1,024: 24.4 against 4.4 s). The corpus is byte-identical with the
+guard on; 0.2% of the corpus streams skip the pass at -O2 in a module-level run.

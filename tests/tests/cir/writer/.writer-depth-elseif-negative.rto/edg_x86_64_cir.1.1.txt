@@ -1,0 +1,6 @@
+fe_only -DTEST_NUMBER=1 --c++17 --gnu_version=150000 --g++ --diag_error=cir_warning --cir_max_depth=48 Test_name.c
+"Test_name.c", line 34: error: CIR back end: the body of "f" uses constructs nested, or objects with destructors alive at once, more than 48 deep (the limit of --cir_max_depth), which the CIR back end does not support; the function is dropped
+  }
+  ^
+
+1 error detected in the compilation of "Test_name.c".

@@ -284,6 +284,14 @@ Initialize an empty buffer.
   buf->size = 0;
   buf->capacity = 0;
   buf->failed = FALSE;
+  buf->depth = 0;
+  buf->region_level = 0;
+  buf->cleanup_levels = NULL;
+  buf->num_cleanups = 0;
+  buf->cleanups_capacity = 0;
+  buf->cleanup_begins = NULL;
+  buf->num_cleanup_begins = 0;
+  buf->begins_capacity = 0;
 }  /* ecil_buf_init */
 
 
@@ -293,6 +301,8 @@ Release the storage of a buffer.
 */
 {
   free(buf->data);
+  free(buf->cleanup_levels);
+  free(buf->cleanup_begins);
   ecil_buf_init(buf);
 }  /* ecil_buf_free */
 
@@ -613,11 +623,19 @@ of the compilation).
   }  /* if */
   frame->decl.size = 0;
   frame->decl.failed = FALSE;
+  frame->decl.depth = 0;
+  frame->decl.region_level = 0;
+  frame->decl.num_cleanups = 0;
+  frame->decl.num_cleanup_begins = 0;
 #if CHECKING
   frame->intro_kind = eik_none;
 #endif /* CHECKING */
   frame->body.size = 0;
   frame->body.failed = FALSE;
+  frame->body.depth = 0;
+  frame->body.region_level = 0;
+  frame->body.num_cleanups = 0;
+  frame->body.num_cleanup_begins = 0;
   frame->current = &frame->decl;
   frame->kind = kind;
   frame->flags = 0;
@@ -675,7 +693,17 @@ Return the current position of a frame.
 {
   an_ecil_mark  mark;
 
+  /* A mark is taken where the body has no scope region and no cleanup open
+     (before FUNC_BEGIN or STATIC_INIT_BEGIN), so that truncating to it needs
+     no state of the cleanup stacks beyond their heights. */
+  check_assertion(frame->body.region_level == 0 &&
+                  frame->body.num_cleanups == 0 &&
+                  frame->body.num_cleanup_begins == 0);
   mark.body_size = frame->body.size;
+  mark.body_depth = frame->body.depth;
+  mark.body_region_level = frame->body.region_level;
+  mark.body_cleanups = frame->body.num_cleanups;
+  mark.body_cleanup_begins = frame->body.num_cleanup_begins;
   mark.in_body = (frame->current == &frame->body);
   return mark;
 }  /* ecil_frame_mark */
@@ -691,6 +719,10 @@ string tables, so dropping them would leave later references dangling.
 {
   check_assertion(frame->pending_operands == -1);
   frame->body.size = mark.body_size;
+  frame->body.depth = mark.body_depth;
+  frame->body.region_level = mark.body_region_level;
+  frame->body.num_cleanups = mark.body_cleanups;
+  frame->body.num_cleanup_begins = mark.body_cleanup_begins;
   frame->current = mark.in_body ? &frame->body : &frame->decl;
 }  /* ecil_frame_truncate */
 
@@ -1473,6 +1505,131 @@ so the argument need not outlive the call.
     ecil_unsupported_reason = ecil_reason_text;
   }  /* if */
 }  /* ecil_note_unsupported */
+
+
+size_t ecil_depth_limit = ECIL_MAX_DEPTH_DEFAULT;
+
+a_boolean ecil_depth_exceeded = FALSE;
+
+static void ecil_set_depth_limit(uint32_t option)
+/*
+Set the depth limit from the value of --cir_max_depth in the encoding of the
+library's max_depth option: 0 (not given) is ECIL_MAX_DEPTH_DEFAULT,
+0xFFFFFFFF is no limit, and any other value is the limit.
+*/
+{
+  if (option == 0) {
+    ecil_depth_limit = ECIL_MAX_DEPTH_DEFAULT;
+  } else if (option == 0xFFFFFFFFu) {
+    ecil_depth_limit = (size_t)-1;
+  } else {
+    ecil_depth_limit = (size_t)option;
+  }  /* if */
+}  /* ecil_set_depth_limit */
+
+
+void ecil_depth_over(void)
+/*
+Note that a record raised the count (open pairs and registered cleanups) over
+the limit.  The first reason wins, so the construct that passes the limit is
+the one named; the function or variable is dropped by the caller as for any
+other reason.
+*/
+{
+  char  text[ECIL_REASON_MAX];
+
+  ecil_depth_exceeded = TRUE;
+  if (ecil_unsupported_reason == NULL) {
+    (void)snprintf(text, sizeof(text),
+                   "constructs nested, or objects with destructors alive at "
+                   "once, more than %lu deep (the limit of --cir_max_depth)",
+                   (unsigned long)ecil_depth_limit);
+    ecil_note_unsupported(text);
+  }  /* if */
+}  /* ecil_depth_over */
+
+
+void ecil_close_regions(an_ecil_buffer *buf, unsigned int closes)
+/*
+A record closes scope regions while cleanups are registered: each region, from
+the innermost, takes with it the cleanups registered while it was the
+innermost, which stop counting.
+*/
+{
+  while (closes != 0 && buf->region_level != 0) {
+    while (buf->num_cleanups != 0 &&
+           buf->cleanup_levels[buf->num_cleanups - 1] == buf->region_level) {
+      buf->num_cleanups--;
+      if (buf->depth != 0) buf->depth--;
+    }  /* while */
+    buf->region_level--;
+    closes--;
+  }  /* while */
+}  /* ecil_close_regions */
+
+
+static a_boolean ecil_grow_stack(size_t **stack, size_t *capacity, size_t used)
+/*
+Make room for one more entry of a stack of sizes; FALSE, having noted why, if
+the storage cannot grow.
+*/
+{
+  a_boolean  ok = TRUE;
+
+  if (used == *capacity) {
+    size_t  new_capacity = *capacity == 0 ? 16 : 2 * *capacity;
+    size_t  *grown = (size_t *)realloc(*stack, new_capacity * sizeof(size_t));
+
+    if (grown == NULL) {
+      ok = FALSE;
+      ecil_note_unsupported("out of memory in the ECIL writer");
+    } else {
+      *stack = grown;
+      *capacity = new_capacity;
+    }  /* if */
+  }  /* if */
+  return ok;
+}  /* ecil_grow_stack */
+
+
+void ecil_cleanup_begin_note(an_ecil_buffer *buf)
+/*
+CLEANUP_BEGIN is about to be written at the current offset: remember where, to
+read its kind at the CLEANUP_BODY.
+*/
+{
+  if (ecil_grow_stack(&buf->cleanup_begins, &buf->begins_capacity,
+                      buf->num_cleanup_begins)) {
+    buf->cleanup_begins[buf->num_cleanup_begins++] = buf->size;
+  }  /* if */
+}  /* ecil_cleanup_begin_note */
+
+
+void ecil_cleanup_body_note(an_ecil_buffer *buf)
+/*
+CLEANUP_BODY ends the cleanup code.  A cleanup that is not an exit cleanup
+(kind, the first operand of its CLEANUP_BEGIN) and is inside a scope region
+is registered: it counts until that region closes (the pair CLEANUP_BEGIN to
+CLEANUP_BODY was counted, so the total does not change).
+*/
+{
+  size_t  begin;
+  size_t  kind = 0;
+
+  if (buf->num_cleanup_begins != 0) {
+    begin = buf->cleanup_begins[--buf->num_cleanup_begins];
+    if (!buf->failed && begin + 1 < buf->size) {
+      kind = (size_t)(unsigned char)buf->data[begin + 1];
+    }  /* if */
+    if (kind != (size_t)ecl_exit && buf->region_level != 0 &&
+        ecil_grow_stack(&buf->cleanup_levels, &buf->cleanups_capacity,
+                        buf->num_cleanups)) {
+      buf->cleanup_levels[buf->num_cleanups++] = buf->region_level;
+      buf->depth++;
+      if (buf->depth > ecil_depth_limit) ecil_depth_over();
+    }  /* if */
+  }  /* if */
+}  /* ecil_cleanup_body_note */
 
 
 void ecil_save_reason(an_ecil_saved_reason *saved)
@@ -2356,6 +2513,7 @@ nothing.
   char            *preamble;
 
   if (stream->state == ess_closed) {
+    ecil_set_depth_limit(cir_max_depth);
     memset(stream, 0, sizeof(*stream));
     stream->state = ess_failed;
 #if CHECKING

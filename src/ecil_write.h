@@ -110,6 +110,20 @@ typedef struct an_ecil_buffer {
   size_t        size;
   size_t        capacity;
   a_boolean     failed;
+  size_t        depth;            /* The counted depth of this section: the
+                                     open pairs of ECIL_BRACKET_OPENERS (the
+                                     brackets and THROW) plus the registered
+                                     cleanups. */
+  size_t        region_level;     /* The scope regions open
+                                     (ECIL_SCOPE_REGIONS). */
+  size_t        *cleanup_levels;  /* The registered cleanups, outermost first:
+                                     the region level of each. */
+  size_t        num_cleanups;
+  size_t        cleanups_capacity;
+  size_t        *cleanup_begins;  /* The offsets of the CLEANUP_BEGIN records
+                                     whose CLEANUP_BODY has not come. */
+  size_t        num_cleanup_begins;
+  size_t        begins_capacity;
 } an_ecil_buffer;
 
 /* A frame that grew beyond this many bytes in a section gives the storage
@@ -145,6 +159,10 @@ frame end, so a writer that gives up on a body truncates to a mark).
 */
 typedef struct an_ecil_mark {
   size_t        body_size;
+  size_t        body_depth;
+  size_t        body_region_level;
+  size_t        body_cleanups;
+  size_t        body_cleanup_begins;
   a_boolean     in_body;
 } an_ecil_mark;
 
@@ -563,9 +581,169 @@ out of line.
 */
 extern void ecil_rec_begin_slow(an_ecil_frame *frame, unsigned int opcode);
 
-static inline void ecil_rec_begin(an_ecil_frame *frame, unsigned int opcode)
 /*
-Start a record: write its opcode byte.
+The depth limit (ECIL_MAX_DEPTH_DEFAULT, --cir_max_depth): the most that a
+section may count after any record, where the count is the open pairs of
+ECIL_BRACKET_OPENERS (the brackets and THROW) plus the registered cleanups: a
+cleanup other than an exit cleanup counts from its CLEANUP_BODY to the close of
+the scope region (ECIL_SCOPE_REGIONS) that was innermost there.  The library
+rejects a stream that exceeds its own limit, so the writer counts exactly what
+the library counts and drops the function or variable that would pass it.
+*/
+extern size_t ecil_depth_limit;
+
+/* TRUE once a record passed the limit since the flag was last cleared. */
+extern a_boolean ecil_depth_exceeded;
+
+/* Note that a record passed the depth limit (out of line: it is rare). */
+extern void ecil_depth_over(void);
+
+/* The scope regions closed by a record whose region level is above 0 with
+   cleanups registered (out of line: it pops the cleanups of the regions). */
+extern void ecil_close_regions(an_ecil_buffer *buf, unsigned int closes);
+
+/* CLEANUP_BEGIN and CLEANUP_BODY: the cleanup counts from the second. */
+extern void ecil_cleanup_begin_note(an_ecil_buffer *buf);
+
+extern void ecil_cleanup_body_note(an_ecil_buffer *buf);
+
+static INLINE int ecil_bracket_delta(unsigned int opcode)
+/*
+Return 1 for an opcode that opens a counted pair, -1 for one that closes it and
+0 for any other (the table ECIL_BRACKET_OPENERS, which the library's validator
+shares).  For a constant opcode the compiler folds the switch away.
+*/
+{
+  int  delta = 0;
+
+  switch (opcode) {
+#define ECIL_BRACKET_CASE(opener, closer) \
+    case eop_##opener: delta = 1; break;  \
+    case eop_##closer: delta = -1; break;
+    ECIL_BRACKET_OPENERS(ECIL_BRACKET_CASE)
+#undef ECIL_BRACKET_CASE
+    default: break;
+  }  /* switch */
+  return delta;
+}  /* ecil_bracket_delta */
+
+
+static INLINE unsigned int ecil_region_closes(unsigned int opcode)
+/*
+Return how many scope regions a record closes (the table ECIL_SCOPE_REGIONS,
+which the library's validator shares).
+*/
+{
+  unsigned int  closes = 0;
+
+  switch (opcode) {
+#define ECIL_REGION_CLOSES_CASE(op, c, o, kind) \
+    case eop_##op: closes = c; break;
+    ECIL_SCOPE_REGIONS(ECIL_REGION_CLOSES_CASE)
+#undef ECIL_REGION_CLOSES_CASE
+    default: break;
+  }  /* switch */
+  return closes;
+}  /* ecil_region_closes */
+
+
+static INLINE unsigned int ecil_region_opens(unsigned int opcode)
+/*
+Return how many scope regions a record opens (after it closes its own).
+*/
+{
+  unsigned int  opens = 0;
+
+  switch (opcode) {
+#define ECIL_REGION_OPENS_CASE(op, c, o, kind) \
+    case eop_##op: opens = o; break;
+    ECIL_SCOPE_REGIONS(ECIL_REGION_OPENS_CASE)
+#undef ECIL_REGION_OPENS_CASE
+    default: break;
+  }  /* switch */
+  return opens;
+}  /* ecil_region_opens */
+
+
+/*
+The records that count something: the opcodes of ECIL_BRACKET_OPENERS and the
+ones of ECIL_SCOPE_REGIONS, as a bit set over the opcode (all are below 256).
+A record that is not in it (most of them) pays only the test, which is
+constant for a constant opcode and a few instructions for a variable one.
+*/
+#define ECIL_MASK_BIT(op) \
+  ((((unsigned long long)(op) >> 6) == ECIL_MASK_WORD) ? \
+   (1ull << ((unsigned long long)(op) & 63)) : 0ull)
+#define ECIL_MASK_BRACKET(opener, closer) \
+  ECIL_MASK_BIT(eop_##opener) | ECIL_MASK_BIT(eop_##closer) |
+#define ECIL_MASK_REGION(op, closes, opens, kind) \
+  ECIL_MASK_BIT(eop_##op) |
+#define ECIL_MASK_ALL                      \
+  (ECIL_BRACKET_OPENERS(ECIL_MASK_BRACKET) \
+   ECIL_SCOPE_REGIONS(ECIL_MASK_REGION)    \
+   0ull)
+
+static const unsigned long long ecil_count_mask[4] = {
+#define ECIL_MASK_WORD 0
+  ECIL_MASK_ALL,
+#undef ECIL_MASK_WORD
+#define ECIL_MASK_WORD 1
+  ECIL_MASK_ALL,
+#undef ECIL_MASK_WORD
+#define ECIL_MASK_WORD 2
+  ECIL_MASK_ALL,
+#undef ECIL_MASK_WORD
+#define ECIL_MASK_WORD 3
+  ECIL_MASK_ALL
+#undef ECIL_MASK_WORD
+};
+
+static INLINE a_boolean ecil_opcode_counts(unsigned int opcode)
+/*
+Return TRUE if the record changes what the depth counts (see above).
+*/
+{
+  return ((ecil_count_mask[(opcode >> 6) & 3] >> (opcode & 63)) & 1ull) != 0;
+}  /* ecil_opcode_counts */
+
+
+static INLINE void ecil_count_record(an_ecil_buffer *buf, unsigned int opcode)
+/*
+Count in a section the pair that a record opens or closes, the scope regions
+it opens or closes and the cleanup it registers.
+*/
+{
+  int           delta = ecil_bracket_delta(opcode);
+  unsigned int  closes = ecil_region_closes(opcode);
+  unsigned int  opens = ecil_region_opens(opcode);
+
+  if (delta > 0) {
+    buf->depth++;
+    if (buf->depth > ecil_depth_limit) ecil_depth_over();
+  } else if (delta < 0 && buf->depth != 0) {
+    buf->depth--;
+  }  /* if */
+  if (closes != 0) {
+    if (buf->num_cleanups != 0) {
+      ecil_close_regions(buf, closes);
+    } else {
+      buf->region_level = buf->region_level >= closes ?
+                          buf->region_level - closes : 0;
+    }  /* if */
+  }  /* if */
+  buf->region_level += opens;
+  if (opcode == (unsigned int)eop_cleanup_begin) {
+    ecil_cleanup_begin_note(buf);
+  } else if (opcode == (unsigned int)eop_cleanup_body) {
+    ecil_cleanup_body_note(buf);
+  }  /* if */
+}  /* ecil_count_record */
+
+
+static INLINE void ecil_rec_begin(an_ecil_frame *frame, unsigned int opcode)
+/*
+Start a record: write its opcode byte, and count it if it opens or closes
+anything (ecil_count_record).
 */
 {
   an_ecil_buffer  *buf = frame->current;
@@ -577,6 +755,7 @@ Start a record: write its opcode byte.
   fast = fast && opcode < 256 && ecil_tables_ready &&
          ecil_arity_table[opcode] >= 0;
 #endif /* CHECKING */
+  if (ecil_opcode_counts(opcode)) ecil_count_record(buf, opcode);
   if (fast) {
 #if CHECKING
     frame->pending_operands = ecil_arity_table[opcode];
@@ -623,7 +802,7 @@ operands its opcode declares.
 }  /* ecil_rec_end */
 
 
-static inline void ecil_rec0(an_ecil_frame *frame, unsigned int opcode)
+static INLINE void ecil_rec0(an_ecil_frame *frame, unsigned int opcode)
 /*
 Write a record with no operands.
 */
@@ -633,7 +812,7 @@ Write a record with no operands.
 }  /* ecil_rec0 */
 
 
-static inline void ecil_rec1(an_ecil_frame *frame,
+static INLINE void ecil_rec1(an_ecil_frame *frame,
                              unsigned int  opcode,
                              uint64_t      a)
 /*
@@ -646,7 +825,7 @@ Write a record with one unsigned operand.
 }  /* ecil_rec1 */
 
 
-static inline void ecil_rec2(an_ecil_frame *frame,
+static INLINE void ecil_rec2(an_ecil_frame *frame,
                              unsigned int  opcode,
                              uint64_t      a,
                              uint64_t      b)
@@ -1220,10 +1399,6 @@ extern uint64_t ecil_sat_mul(uint64_t a, uint64_t b);
 /* The leaves of the null constant of a type (spec 13.1): 1 unless the type
    holds pointers to data members. */
 extern uint64_t ecil_null_leaves(uint32_t type);
-
-/* The library rejects pointer and array types chained deeper than this
-   (type_chain_max in lib/format/ecil_ids.h); the writer diagnoses them. */
-#define ECIL_TYPE_CHAIN_MAX 1024u
 
 extern void cir_be_warning(const char *message);
 

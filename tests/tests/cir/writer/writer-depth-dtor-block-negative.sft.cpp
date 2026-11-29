@@ -1,0 +1,15 @@
+//type:fn
+//options:--c++17 --gnu_version=150000 --g++ --diag_error=cir_warning --cir_max_depth=24
+//require:BACK_END_TYPE 3
+// Depth limit (M6.1d): 24 local objects with destructors in one block (each is
+// a registered cleanup until the block ends).  The writer counts the brackets
+// of the stream exactly as the library does.  The run test sets
+// --cir_max_depth to the depth of this source and must compile and run; its
+// negative twin sets it one less and is diagnosed.
+static int live;
+struct D { int v; D(int i) : v(i) { ++live; } ~D() { --live; } };
+int f(int x) {
+  D d0(0); D d1(1); D d2(2); D d3(3); D d4(4); D d5(5); D d6(6); D d7(7); D d8(8); D d9(9); D d10(10); D d11(11); D d12(12); D d13(13); D d14(14); D d15(15); D d16(16); D d17(17); D d18(18); D d19(19); D d20(20); D d21(21); D d22(22); D d23(23); 
+  return x + live;
+}
+int use() { return f(1); }

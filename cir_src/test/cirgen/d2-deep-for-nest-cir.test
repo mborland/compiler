@@ -1,0 +1,17 @@
+; M6.1d D2 (non-recursive destruction): a module of nested for loops that is
+; printed as CIR (so it is destroyed unflattened) took 13 s to destroy at
+; depth 8192 and 57 s at 16384: Operation::erase recursed once per level and
+; every level dropped the references of its whole subtree.  erase_op_tree
+; makes it linear.  --stats reports the destruction time and the check allows
+; 3 s; the timeouts only make a hang fail.  The depth limit is lifted: the
+; sizes are below the default today, but the default is a tunable, not a
+; constant of this test.  The CIR passes are off: they are not what is tested
+; (and cost more than the destruction did).
+; RUN: python3 %scripts/ecil-stress-gen.py for_nest 8192 > %t8.txt
+; RUN: %ecil-asm %t8.txt -o %t8.ecil
+; RUN: python3 %scripts/ecil-stress-gen.py for_nest 16384 > %t16.txt
+; RUN: %ecil-asm %t16.txt -o %t16.ecil
+; RUN: sh -c 'ulimit -s 256; timeout 600 %edg-cir --max-depth=0 --stats --emit=cir --disable-cir-passes -o /dev/null %t8.ecil 2> %t8.err'
+; RUN: %python %S/Inputs/stats_destroy_ms.py 3000 < %t8.err
+; RUN: sh -c 'ulimit -s 256; timeout 600 %edg-cir --max-depth=0 --stats --emit=cir --disable-cir-passes -o /dev/null %t16.ecil 2> %t16.err'
+; RUN: %python %S/Inputs/stats_destroy_ms.py 3000 < %t16.err

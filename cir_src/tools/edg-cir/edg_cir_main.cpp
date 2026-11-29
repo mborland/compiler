@@ -13,16 +13,24 @@ object.  A thin client of the C API (it never sees LLVM).
   edg-cir [-o out] [--emit=cir|cir-lowered|llvm|bc|asm|obj] [-O0..-O3]
           [--verify-each] [--keep-going] [--no-llvm-passes] [--eager-bodies]
           [--lazy-symbols] [--llvm-arg=ARG] [--chunk-functions=N]
-          [--chunk-threshold=N] [--triple=T] [--stats] [--trace]
-          [--version] file.ecil|-
+          [--chunk-threshold=N] [--max-depth=N] [--triple=T] [--stats]
+          [--trace] [--version] file.ecil|-
+
+--max-depth=N sets the C API option max_depth: the largest counted depth a
+stream may reach (open brackets, open THROWs and active cleanups; N >= 1); 0
+removes the limit; without it the library default (ECIL_MAX_DEPTH_DEFAULT)
+applies.
 */
 
+#include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
 
+#include "edg_cir/ecil_format.h"
 #include "edg_cir/edg_cir.h"
 
 namespace {
@@ -52,10 +60,99 @@ Print the usage and return the usage exit code.
       "usage: edg-cir [-o out] [--emit=cir|cir-lowered|llvm|bc|asm|obj] "
       "[-O0..-O3] [--verify-each] [--keep-going] [--no-llvm-passes] "
       "[--eager-bodies] [--lazy-symbols] [--llvm-arg=ARG] "
-      "[--chunk-functions=N] [--chunk-threshold=N] "
+      "[--chunk-functions=N] [--chunk-threshold=N] [--max-depth=N] "
       "[--triple=T] [--stats] [--trace] [--version] file.ecil|-\n");
   return 64;
 }  /* usage */
+
+
+an_edg_cir_status process_timed(const an_edg_cir_options *options,
+                                const char *path)
+/*
+What edg_cir_process_file does, with the public session API, so that the
+time of edg_cir_session_close (the destruction of the module) is known: it is
+printed after the library's statistics ("stats: destroy X ms").  Only for
+--stats; the C API has no way to report it (it would be a callback from
+close).  Reads the stream in units (the preamble, then each frame by its
+header) as edg_cir_process_file does.
+*/
+{
+  an_edg_cir_status result = EDG_CIR_ERROR_USAGE;
+  an_edg_cir_session *session = nullptr;
+  std::FILE *file = nullptr;
+
+  result = edg_cir_session_open(options, &session);
+  if (result == EDG_CIR_OK) {
+    file = std::strcmp(path, "-") == 0 ? stdin : std::fopen(path, "rb");
+    if (file == nullptr) {
+      std::fprintf(stderr, "edg-cir: cannot read %s\n", path);
+      result = EDG_CIR_ERROR_IO;
+    } else {
+      std::vector<unsigned char> buffer(ECIL_PREAMBLE_SIZE);
+      size_t n = std::fread(buffer.data(), 1, ECIL_PREAMBLE_SIZE, file);
+
+      if (n > 0)
+        result = edg_cir_session_consume(session, buffer.data(), n);
+      while (result == EDG_CIR_OK && n == ECIL_PREAMBLE_SIZE) {
+        unsigned char header[ECIL_FRAME_HEADER_SIZE];
+        size_t got = std::fread(header, 1, sizeof header, file);
+
+        if (got == 0)
+          break;
+        if (got < sizeof header) {
+          result = edg_cir_session_consume(session, header, got);
+          break;
+        }
+        {
+          uint32_t length = static_cast<uint32_t>(header[0]) |
+                            static_cast<uint32_t>(header[1]) << 8 |
+                            static_cast<uint32_t>(header[2]) << 16 |
+                            static_cast<uint32_t>(header[3]) << 24;
+
+          buffer.assign(header, header + sizeof header);
+          if (length <= (1u << 30)) {
+            size_t payload = 0;
+
+            while (payload < length) {
+              size_t want = length - payload < (size_t(1) << 20)
+                                ? length - payload : (size_t(1) << 20);
+              size_t got_payload;
+
+              buffer.resize(sizeof header + payload + want);
+              got_payload = std::fread(buffer.data() + sizeof header +
+                                       payload, 1, want, file);
+              payload += got_payload;
+              if (got_payload < want)
+                break;
+            }
+            result = edg_cir_session_consume(
+                session, buffer.data(), sizeof header + payload);
+            if (payload < length)
+              break;
+          } else {
+            result = edg_cir_session_consume(session, header, sizeof header);
+            break;
+          }
+        }
+      }
+      if (file != stdin)
+        std::fclose(file);
+      if (result == EDG_CIR_OK)
+        result = edg_cir_session_finish(session);
+    }
+    if (result != EDG_CIR_OK && file != nullptr)
+      (void)edg_cir_session_finish(session);  /* The statistics. */
+    {
+      auto start = std::chrono::steady_clock::now();
+
+      edg_cir_session_close(session);
+      std::fprintf(stderr, "edg-cir: note [3001]: stats: destroy %.2f ms\n",
+                   std::chrono::duration<double, std::milli>(
+                       std::chrono::steady_clock::now() - start).count());
+    }
+  }
+  return result;
+}  /* process_timed */
 
 }  /* anonymous namespace */
 
@@ -116,6 +213,17 @@ the API status code (1..9), or 64 for a usage error.
     } else if (std::strncmp(arg, "--chunk-threshold=", 18) == 0) {
       options.chunk_threshold =
           static_cast<uint32_t>(std::strtoul(arg + 18, nullptr, 10));
+    } else if (std::strncmp(arg, "--max-depth=", 12) == 0) {
+      /* 0 on the command line is "no limit", which is UINT32_MAX in the
+         API (API 0 is the default limit, for a caller that says nothing). */
+      char *end = nullptr;
+      unsigned long value = std::strtoul(arg + 12, &end, 10);
+
+      if (end == arg + 12 || *end != '\0' || value > 0xfffffffeul)
+        bad = true;
+      else
+        options.max_depth = value == 0 ? UINT32_MAX
+                                       : static_cast<uint32_t>(value);
     } else if (std::strcmp(arg, "--lazy-symbols") == 0) {
       /* With --stats: a note for each deferred body (lazy-identity). */
       setenv("EDG_CIR_LAZY_SYMBOLS", "1", 1);
@@ -128,6 +236,10 @@ the API status code (1..9), or 64 for a usage error.
     } else if (std::strncmp(arg, "--triple=", 9) == 0) {
       triple = arg + 9;
       options.target_triple_override = triple.c_str();
+    } else if (std::strcmp(arg, "--print-default-max-depth") == 0) {
+      /* For tests and scripts: the number is never written into them. */
+      std::printf("%u\n", static_cast<unsigned>(ECIL_MAX_DEPTH_DEFAULT));
+      show_version = true;
     } else if (std::strcmp(arg, "--version") == 0) {
       std::printf("%s\n", edg_cir_version_string());
       show_version = true;
@@ -152,7 +264,9 @@ the API status code (1..9), or 64 for a usage error.
       llvm_args.push_back(nullptr);
       options.llvm_args = llvm_args.data();
     }
-    status = edg_cir_process_file(&options, input);
+    status = (options.flags & EDG_CIR_FLAG_PRINT_STATS) != 0
+                 ? process_timed(&options, input)
+                 : edg_cir_process_file(&options, input);
     if (status != EDG_CIR_OK)
       std::fprintf(stderr, "edg-cir: %s\n", edg_cir_status_string(status));
     result = static_cast<int>(status);

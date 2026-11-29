@@ -3,6 +3,7 @@
 USING_NAMESPACE_EDG
 char *ecil_output_file_name;
 bool ecil_keep_regions;
+unsigned int cir_max_depth;
 void pos_st_error(an_error_code c, a_source_position *p, a_const_char *s) { (void)p; (void)c; fprintf(stderr, "ERR: %s\n", s); }
 void pos_st_warning(an_error_code c, a_source_position *p, a_const_char *s) { (void)p; (void)c; fprintf(stderr, "WARN: %s\n", s); }
 void str_error(an_error_code c, a_const_char *s) { (void)c; fprintf(stderr, "ERR: %s\n", s); }

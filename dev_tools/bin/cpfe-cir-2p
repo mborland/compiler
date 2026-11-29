@@ -21,9 +21,20 @@
 # to edg-cir as -ON, as the in-process front end does with its own value.  The
 # front end checks the value (0 to 3).  Without the option the level is 0.
 #
-# Only the --cir_opt_level=N form is recognized (the form eccp and
-# EDG_CPFE_DEFAULT_OPTIONS give); the front end itself accepts nothing else
-# for this option either.
+# The nesting limit: the last --cir_max_depth=N among the arguments is also
+# given to edg-cir as --max-depth=N (N as written, 0 for no limit).  The
+# front end keeps the option (the writer needs it) and checks the value, so
+# a value that is not a number never gets this far.  Without the option
+# edg-cir gets no --max-depth, so that its default applies.
+#
+# Both options are read in the two forms that the front end takes: --KEY=N and
+# --KEY N (the value is the next argument), until a "--" argument.  The front
+# end also takes a unique prefix of a keyword (--cir_max=0), which this script
+# cannot resolve against the front end's whole table, so it refuses (status 2,
+# a usage error) any --KEY or --KEY=N whose KEY is a proper prefix of either
+# option name and could not be another option (ci, cir, or starting with
+# cir_): spell them in full.  Other options, --c and --c11 for instance, pass.  A value that is not a number is left to
+# the front end to reject.
 #
 # Invocations that do not name a generated file (--version, --dump_config,
 # --preprocess_only, ...) go straight to cpfe-cir.
@@ -37,23 +48,81 @@ fi
 # Find --gen_c_file_name=<file>; keep the other arguments in order.
 out=
 opt_level=0
+max_depth=
+options_done=0
 count=$#
 while [ "$count" -gt 0 ]; do
   arg=$1
   shift
+  count=$((count - 1))
+  if [ "$options_done" = 1 ]; then
+    set -- "$@" "$arg"
+    continue
+  fi
   case "$arg" in
+    --) options_done=1; set -- "$@" "$arg" ;;
     --gen_c_file_name=*) out=${arg#--gen_c_file_name=} ;;
-    --cir_opt_level=*)
-      value=${arg#--cir_opt_level=}
-      case "$value" in
-        '' | *[!0-9]*) ;;
-        *) opt_level=$(expr "$value" + 0) ;;
+    --cir_opt_level | --cir_max_depth | --cir_opt_level=* | \
+    --cir_max_depth=*)
+      key=${arg#--}
+      key=${key%%=*}
+      took=0
+      case "$arg" in
+        *=*) value=${arg#*=} ;;
+        *)
+          # The space form: the value is the next argument (none is left to
+          # the front end to report).
+          value=
+          if [ "$count" -gt 0 ]; then
+            took=1
+            value=$1
+            shift
+            count=$((count - 1))
+          fi
+          ;;
       esac
+      case "$value" in
+        '' | *[!0-9]*) number= ;;
+        *) number=$(expr "$value" + 0) ;;
+      esac
+      if [ "$key" = cir_opt_level ]; then
+        [ -n "$number" ] && opt_level=$number
+      else
+        [ -n "$number" ] && max_depth=$number
+      fi
+      set -- "$@" "$arg"
+      case "$arg" in
+        *=*) ;;
+        *) [ "$took" = 1 ] && set -- "$@" "$value" ;;
+      esac
+      ;;
+    --?*)
+      key=${arg#--}
+      key=${key%%=*}
+      # Only a key that cannot be another front end option: --c, --c11,
+      # --c++17, --cfront_* and the like are options in their own right (eccp
+      # gives --c for a C side file), so a key is looked at only if it is
+      # ci, cir or starts with cir_.
+      refused=0
+      case "$key" in
+        ci | cir | cir_*)
+          case "cir_opt_level" in
+            "$key"*) refused=1 ;;
+          esac
+          case "cir_max_depth" in
+            "$key"*) refused=1 ;;
+          esac
+          ;;
+      esac
+      if [ "$refused" = 1 ]; then
+        echo "cpfe-cir-2p: $arg abbreviates --cir_opt_level or" \
+          "--cir_max_depth: spell the option in full" >&2
+        exit 2
+      fi
       set -- "$@" "$arg"
       ;;
     *) set -- "$@" "$arg" ;;
   esac
-  count=$((count - 1))
 done
 
 if [ -z "$out" ]; then
@@ -69,7 +138,8 @@ if [ "$status" -ne 0 ]; then
   exit "$status"
 fi
 
-"$EDG_CIR_TOOL" --emit=asm "-O$opt_level" -o "$out" "$stream"
+"$EDG_CIR_TOOL" --emit=asm "-O$opt_level" \
+  ${max_depth:+"--max-depth=$max_depth"} -o "$out" "$stream"
 status=$?
 if [ "$status" -ne 0 ]; then
   # Report a failed back end like the front end does for a library error.

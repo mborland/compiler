@@ -108,6 +108,10 @@ Create a session.  The options struct may be older (smaller) than ours.
                                                      : sizeof local;
       std::memcpy(&local, options, n);
       local.struct_size = sizeof local;
+      /* max_depth exists from API 3 on: an older caller gets the default
+         whatever its (possibly larger) struct holds there. */
+      if (options->api_version < 3)
+        local.max_depth = 0;
       if (local.output_kind < EDG_CIR_OUTPUT_NONE ||
           local.output_kind > EDG_CIR_OUTPUT_OBJECT || local.opt_level < 0 ||
           local.opt_level > 3)

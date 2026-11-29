@@ -2,13 +2,27 @@
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 """Print ecil-asm text for a synthetic stress stream.
 
-usage: ecil-stress-gen.py KIND N   (the header comes from test/cirgen/Inputs)
+usage: ecil-stress-gen.py KIND N [COPIES]   (the header comes from
+test/cirgen/Inputs; COPIES, for gland and gtern only, is the number of globals)
 
 Kinds:
   chain_left   int f(int a) { return a+1+1+...+1; }  N terms, left nested
   chain_right  int f(int a) { return a+(1+(1+...)); } N terms, deep stack
   elseif       if (a==0) r=0; else if (a==1) r=1; ... N deep, unbalanced
   nested_blocks N nested compound statements each with a local
+  bottom_op    N empty blocks, one statement only innermost, nothing before
+  mixed        N brackets, round-robin of block, if, while, do, for, switch
+  type_nest    N record types, each holding the previous one, a global and a
+               local of the outermost with a zero initializer, a store through
+               the member chain (type_nest_global / type_nest_local: one)
+  throws       N THROWs, each in the initializer of the one before (C++)
+  tries        N nested try blocks (C++ EH)
+  mixed7       N brackets of block, if, while, switch, try with a ternary
+               statement and an empty cleanup after each (the seven kinds)
+  if_nest      N IFs, each directly in the previous one (no else, no blocks)
+  do_nest      N nested do-while statements
+  for_nest     N nested for(;;) statements
+  switch_nest  N nested switches, each in a case of the previous one
   init_deep    struct S{S1} chain N deep, global with a nested initializer
   agg_init     the same object built by AGG_INIT_* records in a function
   flat         N flat statements r += 1;
@@ -17,11 +31,24 @@ Kinds:
   ternary      a ? 1 : (a ? 2 : (...)) N deep
   land         a && (a && (...)) N deep
   funcs        N small functions, each in its own F_REGION frame
+  cleanup_call N active cleanups in one block, each with a call (EH on)
+  cleanup_min  N active cleanups in one block, each with an empty action
+               (the pair of records is about 5 bytes; counted depth 1)
+  gland        a unit with no function body: COPIES globals `int gK = b && (b &&
+               (...))`, N deep, dynamic initializers (cir.global ctor regions)
+  gtern        the same with a ?: nest
+  cxx_gotos    SEC-D3-2: a block with N destructor locals and COPIES gotos out
+  switch_first SEC-D3-5 (run 16): f = N nested do-loops with one switch innermost,
+               g = 300 do-loops with COPIES switches
+  do_switch    SEC-D3-5: N nested do-loops with COPIES switches innermost
+  gblocks      SEC-D3-1 (a): COPIES static initializers, each N nested BLOCKs with
+               one store innermost; gternt: (b) `c ? (c ? (...) : 0) : 0`, the
+               nest in the TRUE arm, COPIES globals (no function in either)
 
 C++ kinds (ECIL v1, header08_cxx; T has a constructor and a destructor that
 count and check the order, so main verifies the result at run time):
   cxx_locals       N locals with destructors in one block (N nested cleanup
-                   scopes)
+                   scopes; measured as `cleanup_chain` by depth-curves.py)
   cxx_temps        N temporaries with destructors in one full expression
   cxx_blocks       N nested blocks, each with a local with a destructor
   cxx_meminit      a constructor with N MEMINIT groups (a class of N fields)
@@ -40,6 +67,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HEADER = os.path.join(HERE, "..", "test", "cirgen", "Inputs", "header.txt")
 HEADER_CXX = os.path.join(HERE, "..", "test", "cirgen", "Inputs",
                           "header08_cxx.txt")
+HEADER_EH = os.path.join(HERE, "..", "test", "cirgen", "Inputs",
+                         "header12_cxx_eh.txt")
 
 
 def cxx_unit(body, extra_decls=(), n_classes=1, funcs=None, globals_=()):
@@ -133,6 +162,269 @@ def gen(kind, n):
         ln += ["LREF 2", "LREF %d" % (10 + n - 1), "LOAD 0", "STORE 0 0"]
         ln += ["BLOCK_END"] * n
         out = body_func(ln)
+    elif kind == "if_nest":
+        # an IF directly in an IF (no else, no blocks): N brackets
+        ln = []
+        for i in range(n):
+            ln += ["LREF 1", "LOAD 0", "CONST_INT 1 %d" % i, "CMP 4",
+                   "IF_BEGIN 0"]
+        ln += ["LREF 2", "CONST_INT 1 1", "STORE 0 0"]
+        ln += ["IF_END"] * n
+        out = body_func(ln)
+    elif kind == "do_nest":
+        ln = ["DO_BEGIN"] * n
+        for i in range(n):
+            ln += ["DO_COND", "CONST_INT 1 0", "TO_BOOL", "DO_END"]
+        out = body_func(ln)
+    elif kind == "do_switch":
+        # SEC-D3-5 PoCs: N nested do-loops, COPIES switches innermost (f: 4095
+        # and 1; g: 300 and 18000).  The first listed switch is the innermost.
+        ln = ["DO_BEGIN"] * n
+        for i in range(COPIES):
+            ln += ["LREF 1", "LOAD 0", "SWITCH_BEGIN", "CASE_VALUE 0",
+                   "LREF 2", "CONST_INT 1 1", "STORE 0 0", "BREAK_STMT",
+                   "SWITCH_END"]
+        for i in range(n):
+            ln += ["DO_COND"] + (["LREF 1", "LOAD 0"] if NONCONST
+                                 else ["CONST_INT 1 0"]) + ["TO_BOOL", "DO_END"]
+        out = body_func(ln)
+    elif kind == "switch_first":
+        # SEC-D3-5 (the auditor's run 16): f has N nested do-loops with one
+        # switch innermost, g has 300 nested do-loops with COPIES switches in
+        # them.  The first listed switch of the module is f's, at depth N: the
+        # CIRSimplify driver climbs from there over every switch of g (129 s of
+        # CIR passes at -O2 for 4095, 300, 18000).
+        sw = ["LREF 1", "LOAD 0", "SWITCH_BEGIN", "CASE_VALUE 0", "BREAK_STMT",
+              "SWITCH_END"]
+        close = ["DO_COND", "CONST_INT 1 0", "TO_BOOL", "DO_END"]
+        out = ["frame DECLS", '  STR 10 "f"', '  STR 11 "g"',
+               "  TY_FUNC 20 1 0 [1]", "  DECL_FUNC 30 20 0 1 10",
+               "  DECL_FUNC 31 20 0 1 11", "frame REGION"]
+        for gid, depth, count in ((30, n, 1), (31, 300, COPIES)):
+            b = ["FUNC_BEGIN %d 0" % gid, "PARAM 1 1 1 nil 0"]
+            b += ["DO_BEGIN"] * depth + sw * count + close * depth
+            b += ["LREF 1", "LOAD 0", "RETURN_STMT true", "FUNC_END 0"]
+            out += ["  " + x for x in b]
+        out += ["frame END", "  END auto 0"]
+    elif kind == "for_nest":
+        ln = ["FOR_BEGIN", "FOR_COND false", "FOR_STEP false",
+              "FOR_BODY"] * n
+        ln += ["BREAK_STMT"] + ["FOR_END"] * n
+        out = body_func(ln)
+    elif kind == "switch_nest":
+        # a switch in a case of a switch
+        ln = []
+        for i in range(n):
+            ln += ["LREF 1", "LOAD 0", "SWITCH_BEGIN", "CASE_VALUE 0"]
+        ln += ["LREF 2", "CONST_INT 1 1", "STORE 0 0", "BREAK_STMT"]
+        ln += ["SWITCH_END"] * n
+        out = body_func(ln)
+    elif kind == "bottom_op":
+        # N empty blocks with one statement only at the innermost level and
+        # nothing before the nest: the first listed op of the CIR passes is
+        # the innermost one (cubic in CIRCanonicalize before M6.1d's D1 and
+        # for the nests D1 cannot erase).  No leading statement, no main.
+        out = ["frame DECLS", '  STR 10 "f"', "  TY_FUNC 20 1 0 []",
+               "  DECL_FUNC 30 20 0 1 10", "frame REGION", "  FUNC_BEGIN 30 0",
+               "  LOCAL 2 1 nil 4 0"]
+        out += ["  BLOCK_BEGIN"] * n
+        out += ["  LREF 2", "  CONST_INT 1 1", "  STORE 0 0"]
+        out += ["  BLOCK_END"] * n
+        out += ["  LREF 2", "  LOAD 0", "  RETURN_STMT true", "  FUNC_END 0",
+                "frame END", "  END auto 0"]
+    elif kind == "mixed":
+        # round-robin of block, if, while, do, for and switch (in a case),
+        # N brackets in all; the C kinds (try, ternary and cleanup need the
+        # C++ header and are measured by their own kinds)
+        opens, closes, ln = [], [], []
+        for i in range(n):
+            k = i % 6
+            if k == 0:
+                opens.append(["BLOCK_BEGIN"]); closes.append(["BLOCK_END"])
+            elif k == 1:
+                opens.append(["LREF 1", "LOAD 0", "CONST_INT 1 %d" % i,
+                              "CMP 4", "IF_BEGIN 0"])
+                closes.append(["IF_END"])
+            elif k == 2:
+                opens.append(["WHILE_BEGIN", "LREF 1", "LOAD 0",
+                              "CONST_INT 1 0", "CMP 2", "WHILE_BODY"])
+                closes.append(["WHILE_END"])
+            elif k == 3:
+                opens.append(["DO_BEGIN"])
+                closes.append(["DO_COND", "CONST_INT 1 0", "TO_BOOL", "DO_END"])
+            elif k == 4:
+                opens.append(["FOR_BEGIN", "FOR_COND false", "FOR_STEP false",
+                              "FOR_BODY"])
+                closes.append(["FOR_END"])
+            else:
+                opens.append(["LREF 1", "LOAD 0", "SWITCH_BEGIN",
+                              "CASE_VALUE 0"])
+                closes.append(["SWITCH_END"])
+        for o in opens: ln += o
+        ln += ["LREF 2", "CONST_INT 1 1", "STORE 0 0"]
+        for c in reversed(closes): ln += c
+        out = body_func(ln)
+    elif kind in ("tries", "mixed7"):
+        # tries: N nested try blocks (C++ EH header).  mixed7: N brackets,
+        # round-robin of block, if, while, switch, try, with a ternary
+        # statement and an (empty) cleanup scope after every one of them: the
+        # seven kinds of the plan's mixed nest.
+        opens, closes = [], []
+        for i in range(n):
+            k = 4 if kind == "tries" else i % 5
+            if k == 0:
+                opens.append(["BLOCK_BEGIN"]); closes.append(["BLOCK_END"])
+            elif k == 1:
+                opens.append(["CONST_INT 1 1", "IF_BEGIN 0"])
+                closes.append(["IF_END"])
+            elif k == 2:
+                opens.append(["WHILE_BEGIN", "CONST_INT 1 0", "CMP 2" if False
+                              else "TO_BOOL", "WHILE_BODY"])
+                closes.append(["WHILE_END"])
+            elif k == 3:
+                opens.append(["CONST_INT 1 0", "SWITCH_BEGIN", "CASE_VALUE 0"])
+                closes.append(["SWITCH_END"])
+            else:
+                opens.append(["TRY_BEGIN 0"])
+                closes.append(["CATCH_BEGIN nil", "BLOCK_BEGIN", "BLOCK_END",
+                               "TRY_END"])
+            if kind == "mixed7":
+                if i % 2 == 0:
+                    opens[-1] += ["CONST_INT 1 0", "TO_BOOL", "TERN_BEGIN 1",
+                                  "CONST_INT 1 1", "TERN_ELSE",
+                                  "CONST_INT 1 2", "TERN_END", "DROP"]
+                else:
+                    opens[-1] += ["CLEANUP_BEGIN 3 nil 0", "CLEANUP_BODY"]
+        ln = ["FUNC_BEGIN 30 0", "LOCAL 2 1 nil 4 0"]
+        for o in opens: ln += o
+        ln += ["LREF 2", "CONST_INT 1 1", "STORE 0 0"]
+        for c in reversed(closes): ln += c
+        ln += ["LREF 2", "LOAD 0", "RETURN_STMT true", "FUNC_END 0"]
+        out = ["frame DECLS", '  STR 10 "f"', "  TY_FUNC 20 1 0 []",
+               "  DECL_FUNC 30 20 0 1 10", "frame REGION"]
+        out += ["  " + x for x in ln] + ["frame END", "  END auto 0"]
+    elif kind in ("type_nest", "type_nest_global", "type_nest_local"):
+        # N record types, each holding the previous one (struct S1 { S0 a; }
+        # ...), a variable of the outermost type with a zero initializer (a
+        # global, a local, or both), and a store through the whole member
+        # chain.  The nesting is in the TYPE, not in the initializer.
+        base = 100
+        out = ["frame DECLS", '  STR 10 "g"', '  STR 11 "f"',
+               "  TY_FUNC 20 1 0 []"]
+        for i in range(n + 1):
+            out.append("  TY_RECORD_DECL %d 0 nil" % (base + i))
+        for i in range(n, -1, -1):
+            inner = base + i + 1 if i < n else 1
+            out.append("  TY_RECORD_BODY %d 4 4 4 0 1" % (base + i))
+            out.append("  REC_FIELD %d 0 nil nil nil 0" % inner)
+        want_global = kind != "type_nest_local"
+        want_local = kind != "type_nest_global"
+        if want_global:
+            out += ["  DECL_VAR 30 %d 0 1 4 10" % base,
+                    "  C_AGG_BEGIN %d" % base, "  C_AGG_END", "  VAR_INIT 30"]
+        out += ["  DECL_FUNC 31 20 0 1 11", "frame REGION", "  FUNC_BEGIN 31 0"]
+        if want_local:
+            out.append("  LOCAL 1 %d nil 4 0" % base)
+        for tgt in (["GREF 30"] if want_global else []) + \
+                   (["LREF 1"] if want_local else []):
+            out.append("  " + tgt)
+            out += ["  FIELD %d 0" % (base + i) for i in range(n + 1)]
+            out += ["  CONST_INT 1 1", "  STORE 0 0"]
+        out += ["  CONST_INT 1 0", "  RETURN_STMT true", "  FUNC_END 0",
+                "frame END", "  END auto 0"]
+    elif kind == "throws":
+        # N THROWs, each in the initializer of the one before (THROW_BEGIN
+        # .. THROW_END pairs nest like brackets); needs header12_cxx_eh.
+        out = ["frame DECLS", '  STR 10 "f"', '  STR 122 "_ZTIi"',
+               "  TY_FUNC 20 1 0 []", "  DECL_FUNC 30 20 0 1 10",
+               "  DECL_ABI_DATA 123 2 1 0 0 122",
+               "  TYPEINFO_DEF 123 0 0 nil nil", "frame REGION",
+               "  FUNC_BEGIN 30 0", "  LOCAL 2 1 nil 4 0", "  FULLEXPR_BEGIN"]
+        out += ["  THROW_BEGIN 1"] * n
+        out += ["  CONST_INT 1 5", "  STORE 2 0", "  THROW_END 123 nil"] * n
+        out += ["  FULLEXPR_END", "  CONST_INT 1 0", "  RETURN_STMT true",
+                "  FUNC_END 0", "frame END", "  END auto 0"]
+    elif kind == "cleanup_call":
+        # SEC-D3-3 (the auditor's call form): N active cleanups in one block,
+        # each `CLEANUP_BEGIN 3 nil 0; CALL h; CLEANUP_BODY` (about 10 bytes
+        # per level), exceptions on.  Counted depth N.
+        out = body_func(["CLEANUP_BEGIN 3 nil 0", "CALL 32 21 0 0", "DROP",
+                         "CLEANUP_BODY"] * n)
+        k = out.index("  DECL_FUNC 31 21 0 9 11")
+        out.insert(k + 1, '  STR 12 "h"')
+        out.insert(k + 2, "  DECL_FUNC 32 21 0 0 12")
+    elif kind == "cleanup_min":
+        # N active cleanups in one block, each with an empty action: the
+        # stream form is two records (about 5 bytes) per cleanup, and the
+        # emitter nests one cleanup scope in the previous one's region (the
+        # validator's bracket depth stays 1: K1 closes the pair at
+        # CLEANUP_BODY).  Audit candidate C2.
+        out = body_func(["CLEANUP_BEGIN 3 nil 0", "CLEANUP_BODY"] * n)
+    elif kind == "gblocks":
+        # SEC-D3-1 shape (a): DECLS and GLOBALS only; COPIES STATIC_INITs, each
+        # with N nested BLOCKs and one store innermost (counted depth N + 1).
+        out = ["frame DECLS", '  STR 10 "b"', "  DECL_VAR 301 1 0 1 4 10",
+               "  C_INT 1 1", "  VAR_INIT 301"]
+        for c in range(COPIES):
+            out += ['  STR %d "g%d"' % (11 + c, c),
+                    "  DECL_VAR %d 1 0 1 4 %d" % (302 + c, 11 + c)]
+        out += ["frame GLOBALS"]
+        for c in range(COPIES):
+            out += ["  STATIC_INIT_BEGIN %d 0" % (302 + c)]
+            out += ["  BLOCK_BEGIN"] * n
+            out += ["  GREF %d" % (302 + c), "  CONST_INT 1 7", "  STORE 2 0"]
+            out += ["  BLOCK_END"] * n
+            out += ["  STATIC_INIT_END"]
+        out += ["frame END", "  END auto 0"]
+    elif kind == "gternt":
+        # SEC-D3-1 shape (b): `int gK = c ? (c ? (... 7 ...) : 0) : 0;` with
+        # the ?: nest in the TRUE arm, no function (COPIES globals).
+        e = []
+        for i in range(n):
+            e += ["GREF 301", "LOAD 0", "TO_BOOL", "TERN_BEGIN 1"]
+        e += ["CONST_INT 1 7"]
+        e += ["TERN_ELSE", "CONST_INT 1 0", "TERN_END"] * n
+        # c is `extern bool c;` (the front end's form: TY_BOOL, no initializer,
+        # TO_BOOL of a bool); a defined int c does not show the cost.
+        out = ["frame DECLS", '  STR 10 "c"', "  TY_BOOL 60 1 1",
+               "  DECL_VAR 301 60 0 0 0 10"]
+        for c in range(COPIES):
+            out += ['  STR %d "g%d"' % (11 + c, c),
+                    "  DECL_VAR %d 1 0 1 0 %d" % (302 + c, 11 + c)]
+        out += ["frame GLOBALS"]
+        for c in range(COPIES):
+            out += ["  STATIC_INIT_BEGIN %d 0" % (302 + c),
+                    "  GREF %d" % (302 + c)]
+            out += ["  " + x for x in e]
+            out += ["  STORE 0 0", "  STATIC_INIT_END"]
+        out += ["frame END", "  END auto 0"]
+    elif kind in ("gland", "gtern"):
+        # M6.1d R1 finding 1: the nest is in the dynamic initializer of a
+        # namespace-scope variable (a cir.global ctor region), and the unit
+        # has no function body.  int g0 = b && (b && (...)); / ?: nest.
+        e = []
+        for i in range(n):
+            if kind == "gland":
+                e += ["GREF 301", "LOAD 0", "TO_BOOL", "LAND_BEGIN"]
+            else:
+                e += ["GREF 301", "LOAD 0", "CONST_INT 1 %d" % i, "CMP 4",
+                      "TERN_BEGIN 1", "CONST_INT 1 %d" % i, "TERN_ELSE"]
+        if kind == "gland":
+            e += ["CONST_INT 1 1", "TO_BOOL"] + ["LAND_END"] * n + ["CAST 4 1"]
+        else:
+            e += ["CONST_INT 1 -1"] + ["TERN_END"] * n
+        out = ["frame DECLS", '  STR 10 "b"', "  DECL_VAR 301 1 0 1 4 10",
+               "  C_INT 1 1", "  VAR_INIT 301"]
+        for c in range(COPIES):
+            out += ['  STR %d "g%d"' % (11 + c, c),
+                    "  DECL_VAR %d 1 0 1 4 %d" % (302 + c, 11 + c)]
+        out += ["frame GLOBALS"]
+        for c in range(COPIES):
+            out += ["  STATIC_INIT_BEGIN %d 0" % (302 + c),
+                    "  GREF %d" % (302 + c)]
+            out += ["  " + x for x in e]
+            out += ["  STORE 2 0", "  STATIC_INIT_END"]
+        out += ["frame END", "  END auto 0"]
     elif kind == "flat":
         ln = ["LREF 2", "DUP", "LOAD 0", "CONST_INT 1 1", "ADD 1",
               "STORE 0 0"] * n
@@ -223,6 +515,19 @@ def gen_cxx(kind, n):
         for i in range(n):
             ln += ["LOCAL %d 41 nil 4 0" % (1 + i)] + t_ctor(1 + i) + \
                   t_clean(1 + i)
+        return cxx_unit(ln + ret0)
+    if kind == "cxx_gotos":
+        # SEC-D3-2: one block with N destructor locals (N cleanup scopes) and
+        # COPIES gotos to a label after it (each leaves all N scopes).
+        label = n + 1
+        ln = ["BLOCK_BEGIN"]
+        for i in range(n):
+            ln += ["LOCAL %d 41 nil 4 0" % (1 + i)] + t_ctor(1 + i) + \
+                  t_clean(1 + i)
+        for e in range(COPIES):
+            ln += ["CONST_INT 1 1", "TO_BOOL", "IF_BEGIN false", "BLOCK_BEGIN",
+                   "GOTO_STMT %d 0" % label, "BLOCK_END", "IF_END"]
+        ln += ["BLOCK_END", "LABEL %d nil" % label]
         return cxx_unit(ln + ret0)
     if kind == "cxx_temps":
         ln = ["FULLEXPR_BEGIN"]
@@ -349,9 +654,18 @@ def gen_cxx_funcs(n):
     return cxx_unit(body, decls, funcs=funcs, globals_=globals_)
 
 
+NONCONST = False  # do_switch: the loop conditions load the parameter (argv[4])
+COPIES = 1      # gland, gtern: the number of globals (argv[3])
+
+
 def main():
+    global COPIES, NONCONST
     kind, n = sys.argv[1], int(sys.argv[2])
-    sys.stdout.write(open(HEADER_CXX if kind.startswith("cxx_")
+    NONCONST = len(sys.argv) > 4
+    if len(sys.argv) > 3:
+        COPIES = int(sys.argv[3])
+    sys.stdout.write(open(HEADER_EH if kind in ("throws", "tries", "mixed7", "cleanup_call") else
+                          HEADER_CXX if kind.startswith("cxx_") or kind in ("gland", "gtern", "gblocks", "gternt", "cleanup_min", "cxx_gotos")
                           else HEADER).read())
     sys.stdout.write("\n".join(gen(kind, n)) + "\n")
 

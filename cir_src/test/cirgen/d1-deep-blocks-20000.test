@@ -1,0 +1,9 @@
+; D1 (SEC-1-5, M6.1d): 20000 nested empty blocks (the gen-deep-blocks.py
+; reproducer, with the depth limit lifted) used to run for hours in the CIR
+; passes (cubic).  No cir.scope is left, so the whole run, destruction included,
+; takes a fraction of a second; the time bound only makes a regression fail
+; instead of hang.
+; RUN: python3 %scripts/gen-deep-blocks.py 20000 > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: sh -c 'ulimit -s 256; timeout 120 %edg-cir --max-depth=0 --emit=obj -o %t.o %t.ecil'
+; RUN: sh -c 'ulimit -s 256; timeout 120 %edg-cir --max-depth=0 --emit=obj -O2 -o %t2.o %t.ecil'

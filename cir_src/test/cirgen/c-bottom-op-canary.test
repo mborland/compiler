@@ -1,0 +1,11 @@
+; Route C canary (M6.1d): 4000 nested blocks with one statement only at the
+; innermost level and nothing before the nest.  The CIR passes of the pinned
+; CIR put every listed op of the module in one list and climb from the first
+; one: with that op the innermost one the time is cubic in the nesting (62 s
+; at 4000 deep).  The library plants a dead constant first in the module
+; before the passes and erases it after, so the run takes a fraction of a
+; second; the bound makes a regression fail instead of hang.
+; RUN: python3 %scripts/ecil-stress-gen.py bottom_op 4000 > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: sh -c 'ulimit -s 256; timeout 30 %edg-cir --max-depth=0 --emit=obj -o %t.o %t.ecil'
+; RUN: sh -c 'ulimit -s 256; timeout 30 %edg-cir --max-depth=0 --emit=obj -O2 -o %t2.o %t.ecil'

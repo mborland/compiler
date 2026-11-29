@@ -35,6 +35,7 @@ finish_entities as before):
 #include "abi_facts.h"
 #include "ecil_abi_decode.h"
 #include "emitter.h"
+#include "erase_tree.h"
 #include "symbol_uses.h"
 
 namespace edg_cir {
@@ -598,7 +599,7 @@ internal error.  Runs at the end of finish_entities, when the names are final.
       } else {
         session_.stats.lazy_vars += 1;
       }
-      entity->op->erase();
+      erase_op_tree(entity->op);
       entity->op = nullptr;
     }
   }

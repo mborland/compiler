@@ -30,8 +30,9 @@ against eager emission over both corpora and the pinned units) with the C++,
 ABI, EH, optimization, attribute, chunking and support-sweep steps.
 
 Baselines: the steps compare with baselines in ~/edg-cir-config (the defaults
-of the --*-baseline options: m61c-base-asm, m61c-base-cpp-asm (the M6.1c
-gate's assembly; m61b-base-* are the M6.1b one's), m6r-base-status,
+of the --*-baseline options: m61d-base-asm (the M6.1d gate's C assembly: the
+M6.1c one plus the P-20 alignment raises of four tests), m61c-base-cpp-asm
+(the M6.1c gate's C++ assembly; m61b-base-* are the M6.1b one's), m6r-base-status,
 m61c-base-perf.json, m5a-base-perf.json for
 --perf-targets, identity-m61c, day-base).  A missing, empty or unreadable
 baseline is a failure, never a silent skip: before the first step the gate
@@ -4412,7 +4413,7 @@ def main() -> None:
                       help = 'run only these suites in the day step (for '
                              'trying the script; the gate run has none)')
   parser.add_argument('--asm-baseline',
-                      default = '~/edg-cir-config/m61c-base-asm',
+                      default = '~/edg-cir-config/m61d-base-asm',
                       help = 'directory of the corpus assembly of the '
                              'baseline commit (step asm-diff)')
   parser.add_argument('--asm-new', default = '',

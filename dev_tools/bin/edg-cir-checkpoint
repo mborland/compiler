@@ -61,8 +61,8 @@ The default steps are:
   cpp-writer-stress crash-sweep ctest
 
 that is the C smoke and corpus (statuses against the recorded expectations),
-the C assembly against the M6.1c baseline (--asm-baseline, default
-~/edg-cir-config/m61c-base-asm: every difference is listed with its class and
+the C assembly against the M6.1d baseline (--asm-baseline, default
+~/edg-cir-config/m61d-base-asm: every difference is listed with its class and
 cause; the frame description directives (.cfi_*) are ignored from S1 on,
 when every function gets unwind tables: --no-asm-normalize-cfi shows them;
 personality, lsda and escape directives stay visible), the ASan
@@ -434,7 +434,7 @@ def main() -> None:
   parser.add_argument('--no-sync', action = 'store_true',
                       help = 'do not rsync (the tree is up to date)')
   parser.add_argument('--asm-baseline', default = '~/edg-cir-config/'
-                      'm61c-base-asm')
+                      'm61d-base-asm')
   parser.add_argument('--cpp-asm-baseline', default = '~/edg-cir-config/'
                       'm61c-base-cpp-asm')
   parser.add_argument('--asm-normalize-cfi', action = 'store_true',

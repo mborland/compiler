@@ -1013,7 +1013,9 @@ day-base and `m61c-base-perf.json`; 35 steps.
 - **Green, 32 of 35:** build, identity (720 files identical), isolation,
   smoke (40/40 per configuration), cir-suite (984/984 in both
   configurations, 0 cancelled), corpus (1701/2561, 0 crashes; `pr78468`
-  PASS to not-PASS is the known stack-alignment case of §5), modes,
+  PASS to not-PASS against `m6r-base-status` is the M6.1a diagnosis of
+  `__builtin_alloca_with_align` above 16 bytes; its compile outcome is
+  unchanged since M6.1c), modes,
   stress (the ladder sized from `--stats` at 4,096: 15 s), writer-stress,
   rss, day and day32, ctest (5 presets with lit), cpp-smoke, cpp-corpus
   (0 PASS to not-PASS), cpp-modes, cpp-writer-stress, poison,

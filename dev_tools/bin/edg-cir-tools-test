@@ -1426,12 +1426,13 @@ class CheckpointTest(unittest.TestCase):
       text = (BIN / tool).read_text()
       self.assertNotIn('m61a-base', text, tool)
       self.assertNotIn('m61b-base', text.replace('m61b-base-*', ''), tool)
-      self.assertIn('m61c-base-asm', text)
+      self.assertIn('m61d-base-asm', text)
+      self.assertNotIn('m61c-base-asm', text)
       self.assertIn('m61c-base-cpp-asm', text)
 
   def test_default_baselines_are_the_current_ones(self) -> None:
     text = (BIN / 'edg-cir-checkpoint').read_text()
-    for name in ('m61c-base-asm', 'm61c-base-cpp-asm', 'm61c-base-perf.json',
+    for name in ('m61d-base-asm', 'm61c-base-cpp-asm', 'm61c-base-perf.json',
                  'm5a-base-perf.json', 'day-base/baseline-64'):
       self.assertIn(name, text)
     self.assertNotIn('m6r-base-asm', text)
@@ -1439,7 +1440,7 @@ class CheckpointTest(unittest.TestCase):
     self.assertNotIn('m5p-base', text)
     self.assertNotIn('m4-base', text)
     gate_text = (BIN / 'edg-cir-gate-evidence').read_text()
-    for name in ('m61c-base-perf.json', 'm6r-base-status', 'm61c-base-asm',
+    for name in ('m61c-base-perf.json', 'm6r-base-status', 'm61d-base-asm',
                  'm61c-base-cpp-asm', 'm5a-base-perf.json',
                  'day-base/baseline-64'):
       self.assertIn(f"~/edg-cir-config/{name}", gate_text)

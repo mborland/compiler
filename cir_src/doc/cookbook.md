@@ -107,9 +107,10 @@ state, decisions and process are in `project.md`.
   `lower_name.c` and `macro.c` entries with the move to `identity-m51b`).
 - Baselines (clang4, `~/edg-cir-config`; the tool defaults since M6.R, taken 2026-11-08 from the M6.R gate evidence
   `m6r-int/.tmp/checkpoint-20261107-222821` on the rebased tree; each has `<name>.images.txt` except the raw data):
-  `m61c-base-asm` (`--asm-baseline`) and `m61c-base-cpp-asm` (copies of the M6.1c gate's asm evidence
-  `m6r-int/.tmp/gate-{asm,cpp-asm}/checkpoint-20261113-141426`, 2026-11-13, with `--record-images`; against
-  `m61b-base-*` they differ only by the newly translated floating tests and the signaling-NaN constant bytes),
+  `m61d-base-asm` (`--asm-baseline`; a copy of the M6.1d gate's asm evidence
+  `m6r-int/.tmp/gate-asm/checkpoint-20261129-113445`, 2026-11-29, with `--record-images`; against `m61c-base-asm` it
+  differs only by P-20's raised alignment in four C files) and `m61c-base-cpp-asm` (a copy of the M6.1c gate's cpp-asm
+  evidence `m6r-int/.tmp/gate-cpp-asm/checkpoint-20261113-141426`, 2026-11-13; M6.1d's was identical to it),
   `m6r-base-status` (`c_*`, `cpp_*`; `--status-baseline`,
   `--opt-baseline-status`), `m61c-base-perf.json` (`--perf-baseline`, regression; cut from the M6.1c gate, +4 to +12% library instructions over `m6r-base-perf.json` accepted by the user, decision 62; never skip the perf step), `m5a-base-perf.json`
   (`--perf-targets-baseline`, S1 targets, built from the M5a code); raw data `m6r-base-rss.txt`,

@@ -9,8 +9,9 @@ state, decisions and process are in `project.md`.
 - `ssh -o BatchMode=yes -i ~/.ssh/id_rsa matt@clang4.cpp.al`; rsync `-e 'ssh -o BatchMode=yes -i ~/.ssh/id_rsa'`
 - `kernel.randomize_va_space=0` (no ASLR): stack-alignment-dependent results are stable per environment but move
   with its size (project.md §5, `pr78468`).
-- Ubuntu 26.04, 172 cores, 251 GB RAM, 149 GB free on 2026-11-27 (about 430 GB on 2026-11-05); matt is in `docker`, no sudo; shared host,
-  often loaded (load average 81 on 2026-11-27): time with pinned cores and the best of several runs, never a single run.
+- Ubuntu 26.04, 172 cores, 251 GB RAM, 443 GB free and a quota of 122 of 290 GB on 2026-12-07; matt is in `docker`, no sudo; shared host,
+  often loaded (load average 81 on 2026-11-27, about 200 on 2026-12-07): time with pinned cores and decide on the minimum
+  ("Measuring protocol" below).
 - Never touch `~/cerastes-m4.5d1` or other people's containers. Old box 192.168.1.167: retired for CIR.
 - Trees `~/edg-cir-{config,writer,lib}`; checkpoint trees `~/edg-cir-config/<tree>`; `~/edg-cir-config/llvm-project` at the pin.
 - Settings: `EDG_CIR_HOST` (default `matt@clang4.cpp.al`), `EDG_CIR_SSH_KEY` (default `~/.ssh/id_rsa`); optional ControlPath socket
@@ -27,7 +28,8 @@ state, decisions and process are in `project.md`.
 - Mac-only loops: `macos-arm-clang-debug-cir` (writer, aarch64 triple, not authoritative), `cir-format-only` (no LLVM).
 - Sync a tree: `rsync -a --checksum --no-times` (what `edg-cir-checkpoint` does); see §7 for why.
 - `cir_src/scripts/box.sh ssh|sync|run JOB CMD|chown|test JOB` (`EDG_CIR_HOST`, `EDG_CIR_SSH_KEY`, optional `EDG_CIR_SSH_SOCKET`, `EDG_CIR_JOBS` (default 48; ninja and lit), `EDG_CIR_SG_DOCKER`, `EDG_BOX_TREE`; run names `cir-lib-JOB-pid`)
-- cir-security sandbox (M6.1a; `security.md` §3, project.md decision 58): `dev_tools/bin/edg-cir-sandbox` is installed at
+- cir-security sandbox (M6.1a; `security.md` §3, project.md decision 58; used only in a Mythos window, decision 65: the
+  sessions M6.S2, M6.S3 and M6.12): `dev_tools/bin/edg-cir-sandbox` is installed at
   `/home/matt/cir-sec/bin/` (mode 0555; to reinstall, `chmod 755` the directory, copy, `chmod 555`, record the sha256) and is
   the only way the auditor runs anything on clang4. Scratch is `~/cir-sec-scratch/AUDIT/{snap,work,scripts}`; usage in the
   audit snapshot's `overlay/SANDBOX.md`. Seed a snapshot: `git archive` the audited commit, stream it gzipped, compare the
@@ -36,7 +38,8 @@ state, decisions and process are in `project.md`.
 - The Mac-side guard: `~/.claude/hooks/cir-security-guard.py` (fixtures `test_cir_security_guard.py`, log
   `cir-security-guard.log`), run by the cir-security PreToolUse entry of `~/.claude/settings.json` and the agent's
   frontmatter. The clang4 sandbox is open only while `~/.claude/hooks/cir-security-sandbox.enabled` exists: create it after
-  the wrapper is reviewed and installed, delete it when the audit ends. Prove the guard with the canaries before each audit.
+  the wrapper is reviewed and installed, delete it when the audit ends; outside a Mythos window it never exists. Prove the
+  guard with the canaries before each audit.
 - `cir_src/test/writer/tools/box.sh ssh|sync|run LOG SCRIPT|wait LOG [N]|fetch REMOTE DIR` (same variables plus `BOX_TREE`; detached via nohup + `~/LOG.exit`; `run` sets `TMPDIR=$HOME/tmp` and `nice -n 10`)
 - `cmp_run.sh`, `rt_run.sh`, `cmp_box.sh`, `rt_box.sh` read `BOX_TREE` (default edg-cir-writer)
 
@@ -170,7 +173,7 @@ state, decisions and process are in `project.md`.
   `cir_ir` is the cachegrind total of `edg-cir -O0 --emit=asm` on the stream that the release `cpfe-cir` writes through
   `util/eccp.sh -S --c++17 -w` (`EDG_USE_SYSTEM_HEADERS=1`, `EDG_CPFE_DEFAULT_OPTIONS=--ecil_output=x.ecil`); to profile, make the
   stream once that way and run callgrind on `edg-cir`. Reference (million instructions, iostream / circular_buffer): M6.R 466.9 / 486.9,
-  M6.1c 518.5 / 543.8 (the two extra walks of `finish_entities`; M6.1d item L1).
+  M6.1c 518.5 / 543.8 (the two extra walks of `finish_entities`; item L1, which M6.1d did not start: M6.1e).
 - `edg-cir-abi-diff batch [--vbases]`, `edg-cir-symbols [--also g++]`, `edg-cir-mixed-tu`, `edg-cir-fe-facts`, `edg-cir-run-diff` (g++ execution differential, `-O<N>`), `edg-cir-attr-diff`, `edg-cir-codequality`, `edg-cir-opt-triage`, `edg-cir-lazy-identity`, `edg-cir-chunk-identity`, `edg-cir-chunk-rss`, `edg-cir-chunk-ir`, `edg-cir-names-check`.
 - cir_src/scripts: `box_stress.sh cxx_locals:2000 ...` (kinds in `ecil-stress-gen.py`), `box_m4_stress.sh`, `box_attrdiff2.sh TAG`, `box_chunk_identity.sh TAG --sets pinned`, `box_chunk_o2.py DIR 2`, `box_diff.sh`/`box_side.sh`/`box_diff_m4.sh` (clang shape diff), `box_realfe.sh`, `box_runall.py`/`box_corpus.py`/`box_ccorpus.py`, `box_reasons.py`, `cir-compare.py [--cxx]`, `cir-op-compare.py`, `cir-diff-classify.py`, `ecil-m4-stress-gen.py`.
 - Writer tools: `stream_sweep.py [--body-hash|--reasons]`, `cg_writer.py`, `gen_perf_tus.py`, `cmp_cxx_box.sh` (`FE_BUILD=gcc-release-cir`), `cmp_cxx_multi_box.sh`, `unit/run_unit.sh`; fixtures `cir_src/test/format/gen_v12_fixtures.py`, `cir_src/test/cirgen/Inputs/gen_eh.py`.
@@ -185,12 +188,12 @@ state, decisions and process are in `project.md`.
 
 ## 2. Lean gates: area → steps
 
-Read from `AREA_STEPS` in `edg-cir-gate-evidence` (about line 455); `build` is added to every area except `tooling`.
+Read from `AREA_STEPS` in `edg-cir-gate-evidence` (about line 470); `build` is added to every area except `tooling`.
 
 | Area | Steps added |
 | --- | --- |
-| writer | cir-suite corpus cpp-corpus asm-diff cpp-asm-diff modes cpp-modes poison opt-corpus writer-stress cpp-writer-stress symbols mixed-tu support-sweep |
-| library | ctest cir-suite corpus cpp-corpus asm-diff cpp-asm-diff opt-corpus modes cpp-modes support-sweep |
+| writer | cir-suite corpus cpp-corpus asm-diff cpp-asm-diff modes cpp-modes poison opt-corpus writer-stress cpp-writer-stress symbols mixed-tu support-sweep perf (lean) |
+| library | ctest cir-suite corpus cpp-corpus asm-diff cpp-asm-diff opt-corpus modes cpp-modes support-sweep perf (lean) |
 | fe-options / linkage | release-smoke / symbols mixed-tu |
 | eccp / support | cir-suite corpus cpp-corpus opt-corpus mixed-tu support-sweep / support-sweep |
 | tests / tests-triage / tests-crashes | cir-suite corpus cpp-corpus / opt-corpus / crash-sweep |
@@ -202,7 +205,28 @@ Read from `AREA_STEPS` in `edg-cir-gate-evidence` (about line 455); `build` is a
 | lazy / chunk / names / attr / crashes | lazy-identity / chunk-identity chunk-rss slow-below-threshold / names-check / attr-diff codequality / crash-sweep |
 | speed / perf | perf rss stress cpp-stress m4-stress crash-sweep / perf |
 Declared, not derived: lazy speed perf crashes attr chunk names. The `prebuild.py` scripts map to `tooling` (the IMAGES
-check catches a rebuilt image). Expensive steps (crash-sweep perf rss stress cpp-stress m4-stress) run at toolchain and milestone gates only; say in the report why a slice cannot affect them. File -> area rules: `AREA_RULES`; an unmapped file fails the check (add a rule). Step lists: `--with-cpp` = CPP_STEPS, `--with-m4` = M4_STEPS, `--milestone` = both.
+check catches a rebuilt image). Since M6.1d (T1) the writer and library areas run `perf` in its lean form (the real-world units
+at -O0, 12 rows, about 2 minutes); the full step (about 95 minutes) runs only with `toolchain`, `speed` or `perf`
+(`FULL_PERF_AREAS`), and `--skip perf` needs `--skip-reason`. The other expensive steps (crash-sweep rss stress cpp-stress
+m4-stress) run at toolchain and milestone gates or when their area is declared; say in the report why a slice cannot affect
+them. M6.1e plans a lean `shared-src` (no day or day32 when `identity` is identical) and a `stress` area that does not force the
+full perf step (its T2 and T3): update this table when they land. File -> area rules: `AREA_RULES`; an unmapped file fails the check (add a rule). Step lists: `--with-cpp` = CPP_STEPS, `--with-m4` = M4_STEPS, `--milestone` = both.
+
+### Measuring protocol (every timing that decides something)
+
+From the M6.1d plan, whose runner is `cir_src/scripts/depth-curves.py`. Single runs on clang4 move by 2x with the load, so:
+
+- **Runs.** Each point in a container pinned to one physical core (`--cpuset-cpus`, both hyperthreads reserved, chosen among
+  idle cores), `nice -n 10`, `ulimit -s 256`, a 24 GiB cap, killed at 600 s. Five runs where the value decides something near
+  its bar, one run otherwise (project.md §7.4). Report the minimum and the maximum, the peak RSS and the load. A decision
+  uses the minimum.
+- **What is timed.** `edg-cir --emit=obj` at -O0 and at -O2. -O0 gates; at -O2 the costs of CIR's own passes gate and LLVM's
+  optimizer time is reported (project.md decision 64). `--emit=cir` is reported only.
+- **A nest at depth C** is a stream whose maximum counted depth, as `edg-cir --stats` prints it, is exactly C.
+- **A packed stream** is 200,000 bytes (±5%) of independent functions, each at the limit under test in its smallest encoding
+  (constant conditions, no locals the kind does not need). If one function is larger, the stream is one function.
+- **Kinds.** The generator kinds of `cir_src/scripts/ecil-stress-gen.py`, and front-end streams from source (`real_*`); the
+  release front end's own time on those is reported beside the library's and is not CIR's to bound.
 
 ## 3. Host hygiene and lessons
 

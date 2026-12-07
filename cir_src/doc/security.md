@@ -35,7 +35,10 @@ Each finding gets a CWE id where one fits.
 ## 3. Audits
 
 The auditor is the agent `cir-security` (`~/.claude/agents/cir-security.md`,
-on the Mythos model; the user supplies the model id). Its scope:
+on the Mythos model; the user supplies the model id). Mythos is not
+generally available: since project.md decision 65 (user, 2026-12-07) the
+agent runs only in the three **Mythos windows** of the table below, and
+no other session starts it. Its scope:
 
 - It reads a frozen `build/review-snap-*` and never edits anything.
 - It may build and run proof-of-concept inputs only in a throwaway
@@ -79,17 +82,22 @@ on the Mythos model; the user supplies the model id). Its scope:
   - It documents how the snapshot reaches clang4.
 - It reports each finding confirmed, with its reproducer.
 
-If Mythos is unavailable, cir-review runs the audit with the same brief,
-and the register marks that audit "non-Mythos". SEC-4 must run on Mythos.
+**The windows.** A window is a session of its own, with no feature work:
+the audit on a frozen snapshot, its fixes, and a Mythos re-check of those
+fixes, all inside the window (at most two full runs and the re-check).
+If Mythos is missing when a window is due, the window moves: ask the
+user. cir-review does not stand in for a scheduled audit, and SEC-4 must
+run on Mythos.
 
 | Audit | When | Scope |
 | --- | --- | --- |
 | SEC-1 Baseline | At the start of M6.1a, on a snapshot of the rebased tree (after M6.R); triaged in M6.1b | The whole surface: the reader and validator; the C API (lifetime, dlclose); crash recovery (decision 15: audit it, do not change it); file I/O and environment hooks; trusted facts; the FE writer on untrusted source (count truncation, recursion); `util/eccp.sh` and `cpfe-cir-2p`; the gate tooling on clang4; the supply chain |
-| SEC-2 Semantics | At the start of M6.4a | The builtins and facts of M6.2 and M6.3 (`llvm.is.constant`, `llvm.objectsize`, memory orders, `__builtin_clear_padding`); the M6.1c reader and validator changes (M6.1b's are reviewed in M6.1c, `delta-m61b`); M6.1d's reader, validator, C API and pipeline changes made after the snapshot of its closure audit (`close-m61d`, below: the sentinel function, the registered-cleanup count, the slice checks); the fuzzer's findings |
-| SEC-3 Format | At the start of M6.11 | The reader delta of ECIL 1.4 (builtins, atomics, must-understand facts, the C gaps, debug supp keys); the M6.10 validator; the M6.4b hardening output; DWARF privacy (paths, prefix maps) |
-| SEC-4 Release | M6.12; it blocks the M6 gate | Everything since SEC-1; the security claims in the docs; the supply chain again |
+| SEC-2 Semantics | Mythos window 1: the session M6.S2, after M6.3 | The queue below; the builtins and facts of M6.2 and M6.3 (`llvm.is.constant`, `llvm.objectsize`, memory orders, `__builtin_clear_padding`); the M6.1c reader and validator changes (M6.1b's are reviewed in M6.1c, `delta-m61b`); M6.1d's reader, validator, C API and pipeline changes made after the snapshot of its closure audit (`close-m61d`: the sentinel function, the registered-cleanup count, the slice checks); the fuzzer's findings |
+| SEC-3 Format | Mythos window 2: the session M6.S3, after M6.10 | The queue since M6.S2; the reader delta of ECIL 1.4 (builtins, atomics, must-understand facts, the C gaps, debug supp keys); the M6.10 validator; the M6.4b hardening output; DWARF privacy (paths, prefix maps) |
+| SEC-4 Release | Mythos window 3: M6.12; it blocks the M6 gate | Everything since SEC-1; every "closure at SEC-n" row of §5; the security claims in the docs; the supply chain again |
 
-**Standing trigger.** These areas get a delta review by cir-security:
+**Between windows: the standing trigger.** These areas are the standing
+trigger:
 
 - the reader and validator;
 - the C API;
@@ -97,24 +105,37 @@ and the register marks that audit "non-Mythos". SEC-4 must run on Mythos.
 - file I/O;
 - the stream header.
 
-A session gets at most one Mythos review. A delta made in the same session
-as a scheduled audit is reviewed at the start of the next session, or
-folded into the next scheduled audit.
+A session outside a window that changes one of them gives one of its
+cir-review reviews a security part, the *interim delta review*: the
+auditor's questions on that delta, read statically from the review
+snapshot, with no sandbox. Its findings enter §5 as `SEC-I<n>-k`, marked
+"non-Mythos (interim)". At its gate the session appends the delta to the
+queue below (the commit, the files, what the interim review did and did
+not cover). A critical or high finding fixed between windows reads
+"Fixed (M6.x; non-Mythos; closure at SEC-n)" until the window confirms
+it.
 
-**The M6.1d closure audit `close-m61d`** (project.md decision 63). M6.1d
-changes the reader's default (`max_depth`) and the C API (version 3),
-both standing-trigger areas, and closes SEC-1-5. Its one Mythos review is
-a closure audit on the session's first code-complete snapshot, in this
-order:
+**The queue for M6.S2 (SEC-2).** Not yet read by Mythos:
 
-- the cap on the library, writer and option sides (the two counts must
-  agree, and nothing in a stream may raise the limit);
-- the time a stream of at most 200 KB can take under the cap;
-- the scope and destruction changes;
-- the constant-array changes for P-15, if they are in the snapshot.
+- M6.1c's reader and validator changes (`27fd29d4c6`; decision 61);
+- M6.1d's reader, validator, C API and pipeline changes made after the
+  snapshot of `close-m61d` (tree `f680f72de4`; in `171fe849bf`): the
+  sentinel function, the registered-cleanup count, the slice checks
+  (the fixes of SEC-D3-1, -3, -4 and -5 among them; reviews R2 and R3 of
+  M6.1d covered them);
+- what `close-m61d` did not cover: the gate-tooling diffs,
+  `scripts/depth-curves.py`, a build without LLVM assertions, chunked
+  lowering of sliced chains, a denser throws encoding; and what review
+  R3 of M6.1d left unchecked: the alignment of byval arguments, and
+  whether chunked lowering keeps the attributes of globals;
+- M6.1e's delta (appended at its gate): the exit budget in the
+  validator, the writer's mirror, the option and C API 4; the
+  conditional-scope reuse; the decision-12 block after L1; the
+  throw-scope fix, if there is one;
+- M6.2 and M6.3, each appended at its gate.
 
-Reader, validator or C API changes made after that snapshot are reviewed
-by SEC-2. If the audit is cut, SEC-2's scope gains all of M6.1d's delta.
+The earlier Mythos reports (SEC-1, `delta-m61a`, `delta-m61b`,
+`close-m61d`) are the window's input; their findings are in §5.
 
 **Policy.**
 
@@ -129,7 +150,8 @@ by SEC-2. If the audit is cut, SEC-2's scope gains all of M6.1d's delta.
   - Every M6.x gate needs 0 open critical or high findings without a
     scheduled disposition.
   - The milestone gate (M6.12, the full gate) needs 0 open critical or
-    high findings at all.
+    high findings at all, and every "closure at SEC-n" confirmed by a
+    window.
 - **Medium findings** need a disposition the user accepts.
 - Every fix gets a regression test, normally the reproducer turned into a
   test by the owning implementer.
@@ -155,7 +177,7 @@ cir-review). They are input for SEC-1, not findings.
 
 SEC-1 ran on Mythos (`claude-mythos-5-1`) on 2026-11-08 against the M6.R
 tree (`70b1a2e326`); its line numbers are those of the audited tree. Its
-report is `.tmp/m6/s5/inputs/sec-1.md` in the `cir` checkout (carried
+report is `.tmp/m6/s6/inputs/sec-1.md` in the `cir` checkout (carried
 from session to session), beside the probe reproducers for P-1, P-2 and
 P-4; its proof-of-concept runs (clang4
 `~/cir-sec-scratch/sec1`, runs 1 to 4) became tests in M6.1b, and the
@@ -177,7 +199,7 @@ The M6.1c delta review `delta-m61b` (standing trigger; project.md decision
 61) ran on `claude-mythos-5-2` on 2026-11-13 against M6.1b (`82c454e70b`;
 the delta from `40c1a4a04a` in the library and the writer), statically and
 then with sandbox runs 1 to 10 (clang4 `~/cir-sec-scratch/delta-m61b`,
-pruned after M6.1c); its report is `.tmp/m6/s5/inputs/sec-delta-m61b.md`.
+pruned after M6.1c); its report is `.tmp/m6/s6/inputs/sec-delta-m61b.md`.
 Its findings are the `SEC-D2-k` rows; its line numbers are those of
 `82c454e70b`. The
 reader and validator changes of M6.1c itself (the `FBITS` length rule,
@@ -187,13 +209,15 @@ for SEC-2 that `a_vcall_offset_map::add` and `find` (`abi_vtable.cpp`) are
 linear, so the vcall offsets of one vtable cost O(n^2) in its slots (up to
 65535) while the group budget charges n.
 
-The M6.1d closure audit `close-m61d` (plan, Phase 3) ran on
+The M6.1d closure audit `close-m61d` (project.md decision 63) ran on
 `claude-mythos-5-2` on 2026-11-28 against the first code-complete snapshot
 (index tree `f680f72de4`, the delta from `ac97af438e`), statically and then
 with sandbox runs 1 to 24 (clang4 `~/cir-sec-scratch/delta-close-m61d`; the
 wrapper accepts only `sec*` and `delta-*` names), about 0.75 core-hours on
-a build with LLVM assertions on. Its report is `.tmp/m6/s5/sec-close-m61d.md`
-(scratch). Its findings are the `SEC-D3-k` rows (no Critical); its line
+a build with LLVM assertions on (that scratch was pruned after M6.1d; the
+audit's own streams and sources are gone). Its report is
+`.tmp/m6/s6/inputs/sec-close-m61d.md` (scratch, carried from session to
+session). Its findings are the `SEC-D3-k` rows (no Critical); its line
 numbers are those of `f680f72de4`. The fixes made after the snapshot (the
 sentinel function and its name, the registered-cleanup count, the slice
 checks, the P-19 fix) were reviewed by R2 and R3 of M6.1d and go to SEC-2
@@ -232,7 +256,7 @@ for security.
 | P-20 | High | — | Generated code | A global or static local of a type with an explicit `alignas` (on the type or on a member) and no alignment of its own got the alignment of its CIR type, not the declared one, in every form (P-16 and P-19 were two cases of it): `struct alignas(16) V { float x, y, z, w; }; V v = {1,2,3,4};` was aligned to 8 (g++ 16; a g++ object that loads it with `movaps` faults), `struct alignas(64) S { int x; };` globals, zero-initialized globals and static locals to 16, a record with an `alignas(32)` member to 16. The writer sends `DECL_VAR` align 0 for a type's alignment and the library set none. Pre-existing; found by review R3 of M6.1d, confirmed by cir-lib | Fixed (M6.1d): a definition with align 0 gets the declared type's alignment when it exceeds what the x86 back end gives the CIR type (`set_declared_alignment`; it replaces the P-16 and P-19 special cases); 6 C corpus files change, only by raised alignments | M6.1d | `cir_src/test/cirgen/cxx-overalign-globals.test` (run; with P-16's and P-19's tests) |
 | P-21 | Low | — | Generated code | `THROW_BEGIN` assumes alignment max(type alignment, 16) for the `__cxa_allocate_exception` result (`eh.cpp:453-454`), but the runtime guarantees 16 (clang assumes 16, `getExnObjectAlignment`): an exception object of a type aligned above 16 may be accessed with instructions that assume more alignment than it has. Pre-existing; found by review R3 of M6.1d | Open; scheduled M6.1e | | |
 | SEC-D3-1 | High | CWE-407 | Library | The Route C sentinel was planted only in the first function with a body, so a stream of global dynamic initializers (nested blocks in `STATIC_INIT`, or `?:` nested in the true arm) kept the canonicalizer's cubic climb: 24 nests of 4,095 blocks (197 KB) ran past 330 s (closure audit `close-m61d`; also review R1) | Fixed (M6.1d): the sentinels live in a private function first in the module under a name no module symbol has, erased after the passes (unconditionally: a use check walked the whole module, +3% instructions; a reference a pass might create would fail the verifier) | M6.1d | `c-global-init-blocks-canary`, `c-global-init-ternary-true-canary` |
-| SEC-D3-2 | High | CWE-407 | Library (upstream CIR lowering) | Exits that leave cleanup scopes (`goto`, early `return`, `break` past N objects with destructors) cost about (N x E)^2 in `CIRFlattenCFG`'s cleanup-scope flattening: an 8.7 KB stream at depth 2 runs past 330 s; 200 destructor locals and 200 gotos in C++ take 28 s; the pinned `clang -fclangir` the same, classic clang 0.03 s. Not bounded by the depth cap (`close-m61d`) | Open, High; scheduled M6.1e (one fix with SEC-D3-3's site; a budget on exits x scopes would reject valid code, so it is the user's choice there) | | |
+| SEC-D3-2 | High | CWE-407 | Library (upstream CIR lowering) | Exits that leave cleanup scopes (`goto`, early `return`, `break` past N objects with destructors) cost about (N x E)^2 in `CIRFlattenCFG`'s cleanup-scope flattening: an 8.7 KB stream at depth 2 runs past 330 s; 200 destructor locals and 200 gotos in C++ take 28 s; the pinned `clang -fclangir` the same, classic clang 0.03 s. Not bounded by the depth cap (`close-m61d`) | Open, High; scheduled M6.1e: a per-function exit budget, work per byte of the function, with a writer mirror and a trusted-side override (user, 2026-12-07, project.md decision 65; upstream's commit subjects show no fix through 2026-12-01, and the library cannot reroute the jumps in place). Its fix will be verified without Mythos and closed by SEC-2 | | |
 | SEC-D3-3 | High | CWE-407 | Validator, K1 | Active cleanups nest (one `cir.cleanup.scope` each) but were not counted: 19,900 cleanups with a call in each (199 KB, depth 1) ran past 330 s (`close-m61d`) | Fixed (M6.1d): registered cleanups count toward the depth (validator and an exact writer mirror, `ECIL_SCOPE_REGIONS`); packed at 4,096: 170-189 s; the corpus's highest counted depth is 80 | M6.1d | `cleanup-depth-cap.test`, `writer-depth-dtor-block-*`, `writer-depth-temporaries-*` |
 | SEC-D3-4 | High | CWE-694, CWE-843 | Library (P2) | P2's helper globals were found again by name, so a global named like one (`__asm__("__edg_slice.A.0.0")`) was read and erased instead: a silent miscompile (A lost 1,024 elements), or an assertion or crash (`close-m61d`) | Fixed (M6.1d): unique names and a check of every helper before it is read or erased | M6.1d | `c-array-chain-slice-asm-label.test`, `c-array-chain-slice-name-clash.test` (also chunked) |
 | SEC-D3-5 | Medium | CWE-407 | Library | The CIRSimplify work estimate did not bound the pass when the first listed op is deep: 193 KB took 129.5 s of CIR passes at -O2 (`close-m61d`) | Fixed (M6.1d): dead select, ternary and switch ops in the sentinel function: 1.0 s | M6.1d | `c-simplify-first-switch-canary` |

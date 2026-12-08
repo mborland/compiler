@@ -42,7 +42,9 @@ on 2026-11-12, when the shared worktree was switched away and back).
 | (GH #536), M6.1c | `b822310afb` `27fd29d4c6` | The user's fix for SEC-D1-2, cherry-picked. `_Float16`, `bfloat16` and `_Float128` constants and the suffixed `inf`/`nan`/`huge_val` builtins encoded; the `FBITS` rule; the ABI against g++ and clang (12 mixed-TU cases); 71 of 120 libstdc++ headers `yes`; the Mythos delta review `delta-m61b` and its fixes (SEC-D2-1 to -6: the constant-leaves and vtable-group budgets with writer mirrors); P-14 fixed; front-end defects P-9 to P-13 reported; the depth theme split off to M6.1d |
 | (M6.1d plan) | `ac97af438e` | The M6.1d plan, written on 2026-11-27, with the answers of decision 63; the handoff tidy (the M6.1c plan, scratch and review snapshots deleted) |
 | M6.1d | `171fe849bf` (docs follow-up `dfa64056fa`) | The nesting limit: a default of 4,096 on the counted depth (brackets, THROW, registered cleanups) by decisions 63 and 64, with its override (`--cir_max_depth`, `edg-cir --max-depth`, C API 3), exact in the writer; no scope for an empty block, sentinel ops, the library's array lowering, non-recursive destruction, a CIRSimplify guard; P-15 (chain slicing, zero-tail trim) and the over-aligned globals (P-16, P-19, P-20) fixed; W1 to W5; T1 to T3; the Mythos closure audit `close-m61d` (SEC-D3-1, -3, -4, -5 fixed; SEC-D3-2 to M6.1e) |
-| (M6.1e plan) | (the commit that adds this row) | The M6.1e plan (`plans/`), written on 2026-12-07, with the answers of decision 65 (the exit budget; Mythos only in the windows M6.S2, M6.S3 and M6.12; the `cir` worktree); the handoff tidy (the M6.1d plan, scratch, review snapshots and patch copies deleted) |
+| (M6.1e plan) | `cd6d8023fe` | The M6.1e plan (`plans/`), written on 2026-12-07, with the answers of decision 65 (the exit budget; Mythos only in the windows M6.S2, M6.S3 and M6.12; the `cir` worktree); the handoff tidy (the M6.1d plan, scratch, review snapshots and patch copies deleted) |
+| (features first) | (the commit that adds this row) | Decision 66 (user, 2026-12-07): the roadmap is re-ordered to raise the three headline numbers first (§6); M6.1e is shelved as the hardening session before the first Mythos window; a high finding that is only slow compilation of hostile input no longer preempts |
+| (M6.2 plan) | (the commit that adds this row) | The M6.2 plan (`plans/M6.2-builtins.md`), written on 2026-12-07, with the answers of decision 67 (`__builtin_va_arg_pack` by a spike, the cheap GNU builtins and P-4's compact form below the cut line); P-21, the throw-scope measurement and the tooling items T2 and T3 struck from the shelved M6.1e plan |
 
 M6.R rebased every commit above onto `main` and ended each subject with
 ` []` (main's commit policy; user, 2026-11-07), so their hashes changed.
@@ -72,11 +74,27 @@ Library instructions at or below M6.1c on the real-world units (-0.97% to
 F-format core-hours, 0 findings; F-full 1 core-hour, no sanitizer report.
 
 **Now:** M6.1d is done (2026-11-29; the table above, §9, and the register
-in `security.md` §5). Next is **M6.1e**, planned on 2026-12-07: run it
-from `plans/M6.1e-cleanup-exits-finish-walks.md` (SEC-D3-2 by an exit
-budget, the conditional-scope reuse, L1, the writer's zero-tail mirror
-and P-21). It has no Mythos review: from now on `cir-security` runs only
-in the windows M6.S2, M6.S3 and M6.12 (decision 65; `security.md` §3).
+in `security.md` §5). **Next is M6.2** (builtins the optimizer evaluates;
+ECIL 1.4 opens; §6), planned on 2026-12-07: run it from
+`plans/M6.2-builtins.md` (decision 67). It may split into M6.2 and M6.2b.
+The order is features first (decision 66, user, 2026-12-07): M6.2, M6.3,
+M6.6a, M6.6b, M6.G, M6.7, M6.4a, M6.4b, and only then the hardening
+session M6.1e, whose plan (`plans/M6.1e-cleanup-exits-finish-walks.md`,
+written on 2026-12-07) is shelved until just before the first Mythos
+window. `cir-security` runs only in the windows M6.S2, M6.S3 and M6.12
+(decision 65; `security.md` §3).
+
+**The three headline numbers** (decision 66; every gate reports them):
+support rows `yes` 294 of 428 (69%; about 30 rows are outside M6, so at
+most about 93%); C corpus 1701 of 2561 (66%; 481 also fail in the reference
+configuration, so at most 81%); C++ corpus 1481 of 1823 (81%; about 190
+also fail in the reference, so at most 89%). Beside them: 6 of the 15
+real-world units compile (`dev_tools/cir-realworld/`). M6.2 moves mostly
+the rows and the units (at most 322 rows and 11 units); of the 379
+CIR-specific C corpus failures and 154 C++ ones at M6.1d, inline
+assembly, vector types, `_Complex` and VLAs are the large buckets (M6.G,
+M6.6a, M6.6b), and the builtins of M6.2 about 25 and 6 tests (the M6.2
+plan, "Corpus candidates").
 
 ## 1. Map
 
@@ -104,7 +122,9 @@ needs from them is in `.tmp/m6/s6/inputs/` of the `cir` worktree (the
 Mythos reports of SEC-1, `delta-m61b` and `close-m61d`, which are also
 the input of SEC-2; the probe reproducers; the profile of SEC-D3-2's
 site, the cap table and the curve data; the perf attribution of L1; the
-plan lists them). A citation of older scratch anywhere in the tree or in
+plan lists them). `s6/inputs/` is carried until M6.1e and SEC-2 have run:
+M6.2 reads it (the P-4 probe) and keeps its own notes in `.tmp/m6/s7/`.
+A citation of older scratch anywhere in the tree or in
 the archive is historical; what later sessions need is in this file, the
 cookbook or the current plan.
 
@@ -291,7 +311,12 @@ decision.
       - A critical or high finding that matches a scheduled gap (a
         support row or a §4 observation with `planned`) takes that gate
         as its disposition.
-      - Any other critical or high finding preempts the next session.
+      - Any other critical finding, and any other high finding of
+        memory safety or of wrong generated code, preempts the next
+        session. A high finding that is only slow compilation or memory
+        use on hostile or extreme input does not preempt: its
+        disposition is the hardening session before the next Mythos
+        window (decision 66).
       - Every M6.x gate needs 0 unscheduled open critical or high
         findings; M6.12 needs 0 at all.
       - A medium finding needs a user-accepted disposition.
@@ -301,13 +326,15 @@ decision.
 54. A GNU item enters M6 only if standard headers need it (the builtins,
     atomics, visibility) or it is silent today. A silent item must stop
     being silent: implement it where that is cheap, otherwise diagnose
-    it. Other GNU items wait for the extensions phase (`Ext`).
+    it. Other GNU items wait for the extensions phase (`Ext`), except
+    vector types and inline assembly, which decision 66 brings forward,
+    and the cheap builtins of decision 67.
 55. M6 scope and order:
     - builtins first;
     - full debug info and the hardening flags are in M6;
     - coroutines and C++20 modules move to after M7 (they stay diagnosed
       or rejected);
-    - the sub-milestones are in §6.
+    - the sub-milestones are in §6; their order is decision 66's.
 56. The §8 answers (user, 2026-11-07):
     - **Rebase onto `main` first,** as M6.R before M6.1a.
     - **Changes.** The older CIR entries already in `src/Changes` (gates
@@ -443,7 +470,7 @@ decision.
 65. The answers of the M6.1e planning session (user, 2026-12-07):
     - **Mythos only in named windows.** Mythos is not generally
       available. `cir-security` runs only in three audit sessions of
-      their own: **M6.S2** (after M6.3: SEC-2), **M6.S3** (after M6.10:
+      their own: **M6.S2** (SEC-2; after M6.1e, decision 66), **M6.S3** (after M6.10:
       SEC-3) and **M6.12** (SEC-4). A window holds the audit on a frozen
       snapshot, its fixes, and a Mythos re-check of those fixes (at most
       two full runs and the re-check). Outside a window no session
@@ -481,6 +508,75 @@ decision.
     - **Checkout.** `cir` has its own worktree, `.tmp/agent-cir` (§0).
       The planning result is committed (signed, never pushed), as the
       earlier planning sessions' were.
+
+66. Features first (user, 2026-12-07, before M6.1e was run):
+    - **The goal.** "We only have 69% of features covered, 66% pass
+      rate of the C corpus and 81% of the C++ corpus. I would prefer
+      that we focus on maximizing this before digging into the weeds."
+      M6.1a to M6.1d were mostly hardening sessions (from M5.1 to
+      M6.1d the C corpus rose from 1663 to 1701 passes and the C++
+      corpus from 1472 to 1481), and M6.1e would have moved none of the
+      three.
+    - **The order of M6** (the §6 table is in this order): M6.2
+      builtins, M6.3 atomics, M6.6a `_Complex`, M6.6b other C gaps,
+      M6.G GNU vector types and inline assembly, M6.7 standard C++ gaps
+      (the user expects it to be a large session, so it comes after the
+      others; it may split), M6.4a nothing silent, M6.4b hardening
+      codegen; then M6.1e (the hardening session) and the Mythos window
+      M6.S2; then M6.5, M6.8, M6.9, M6.10, M6.S3, M6.11, M6.12.
+    - **M6.1e is shelved,** not dropped: its plan stays in `plans/` and
+      runs just before M6.S2, after a short re-check of its facts
+      against the tree of that day. Three of its items move to M6.2,
+      because they are small or pay off at once: P-21, the measurement
+      of the throw-scope hole (§5), and the gate-tooling items T2 and T3
+      (no day or day32 when `identity` is identical; a `stress` area
+      without the full perf step).
+    - **SEC-D3-2 is deferred** with it: "slow on hostile input isn't as
+      big a deal as miss compilation" (user). So a high finding that is
+      only slow compilation or memory use on hostile or extreme input no
+      longer preempts the next session; memory safety and wrong code
+      still do (decision 53).
+    - **Vector types and inline assembly come forward** from the
+      extensions phase, as M6.G: they are the two largest reasons for
+      CIR-specific corpus failures (126 and 101 tests at M5.1, nearly
+      half of the C gap). This is an exception to decision 54 and to
+      the brief's "standard C++ first", confirmed by the user: "Yes
+      accelerate vector types and inline ASM so that we can have a
+      higher pass rate. Perhaps after M6.6 before going down the big
+      gaps in 6.7". M6.G starts with a spike against the pinned
+      lowering; if the spike fails, the items go back to `Ext` and the
+      user hears about it.
+    - **Every gate reports the three headline numbers** and what the
+      session moved (§0 has the values and the reachable ceilings).
+    - **A session that would move none of them** (hardening, tooling,
+      performance) is named as such when it is planned, and the user is
+      asked before it is planned ahead of feature work.
+
+67. The answers of the M6.2 planning session (user, 2026-12-07):
+    - **`__builtin_va_arg_pack`.** glibc's fortified printf, sprintf and
+      open wrappers use it, and neither clang nor LLVM at the pin has
+      any mechanism for it. M6.2 spikes CIR's own expansion and lands it
+      if it is contained; otherwise it moves to a split session M6.2b,
+      and `hardening.fortify` gates as `partial` (the printf family).
+    - **Cheap GNU builtins come forward,** below M6.2's cut line, as a
+      further exception to decision 54, because the pin has the ops and
+      the corpora have the tests: `__builtin_prefetch`,
+      `__builtin___clear_cache`, `__builtin_assume_aligned`,
+      `__builtin_frame_address` and `__builtin_return_address`, the
+      `finite`, `powi`, `pow10` and `lfloor` families, and
+      `__builtin_setjmp` and `__builtin_longjmp` if their spike passes.
+      The planning added a plain `signbit` call (one corpus test). The
+      list is closed; what does not land stays `Ext`.
+    - **P-4's compact volatile form** stays in M6.2, below the cut line,
+      design first; it moves to M6.2b with a split.
+    - **Ownership** (granted with the plan; §7.1): the CIR-gated
+      `__builtin_constant_p` fold flag in `src/target.c` is cir-writer's;
+      the one re-record of every dump golden for the 1.4 version line is
+      cir-config's, across the usual owners.
+    - (Planning.) ECIL 1.4 opens with builtin ids only: C API stays 3,
+      and no header field or feature bit is added. The FORTIFY bar is
+      the image's gcc for which wrappers protect (`cpfe-cir` takes
+      glibc's gcc path) and clang for the object-size answers.
 
 ### 2.1 Retired
 
@@ -616,8 +712,8 @@ cited notes. A milestone id on an item is where §6 schedules it.
 ### 4.3 Approximations
 
 - `__builtin_object_size` and `__builtin_dynamic_object_size` fold to the
-  "unknown" value (`ecil_code.c:3220-3240`; needs an object-size builtin
-  and inlining) (H1 §4).
+  "unknown" value (`ecil_code.c:3602-3621`; the front end never folds
+  them; M6.2 sends them as `llvm.objectsize`) (H1 §4).
 - `-fwrapv` is not plumbed: only the `EDG_CIR_WRAPV` environment variable
   (`ecil_write.c:249-258`) (H1 §4).
 - No debug info; with chunking it will need one `DICompileUnit` per TU
@@ -839,8 +935,8 @@ that need -O0 folding fail on the reference too (H2 §4, H3 §5).
 - A throw's cleanup scope (`materialize_throws`, `eh.cpp`) stays open
   after THROW_END while the validator stops counting the THROW: many
   throw statements in a row in one block may nest scopes that the depth
-  cap does not count (found by reading, at the M6.1e planning; M6.1e
-  measures it first and fixes it if it is real).
+  cap does not count (found by reading, at the M6.1e planning; M6.2
+  measures it, and M6.1e fixes it if it is real: decision 66).
 
 **Tests and gates**
 - `writer-cxx-constexpr-ctor-array-under` takes 47 to 56 s of its 180 s
@@ -916,6 +1012,9 @@ the meta session M6.0. The scope and order are decision 55.
     depth limit is a consumer setting, which no stream field may raise
     (decision 63).
   - It freezes at M6.12.
+- **Order** (decision 66): features first. The rows below from M6.2 on
+  are in running order. Each gate reports the three headline numbers of
+  §0 and what it moved.
 - **Rebase first** (decision 56). M6.R rebases `cir` onto `main`
   before any other M6 work. Its re-derived baselines replace
   `m51-base-*`.
@@ -928,7 +1027,7 @@ the meta session M6.0. The scope and order are decision 55.
   appends its standing-trigger delta to the queue in `security.md` §3,
   which also holds the policy (decision 53).
 
-Done (what each added is the §0 table): M5.1 (2026-11-06), M6.0 (2026-11-07), M6.R and M6.1a (2026-11-08), M6.1b (2026-11-12), M6.1c (2026-11-13), M6.1d (2026-11-29; §9). Next: M6.1e.
+Done (what each added is the §0 table): M5.1 (2026-11-06), M6.0 (2026-11-07), M6.R and M6.1a (2026-11-08), M6.1b (2026-11-12), M6.1c (2026-11-13), M6.1d (2026-11-29; §9). Next: M6.2. The rows from M6.2 on are in the order they run (decision 66).
 
 | Id | Theme | Items | Exit |
 | --- | --- | --- | --- |
@@ -938,17 +1037,18 @@ Done (what each added is the §0 table): M5.1 (2026-11-06), M6.0 (2026-11-07), M
 | M6.1b | SEC-1 triage, housekeeping, fuzzing | Done 2026-11-12 (`82c454e70b`). Left for later: SEC-1-5's downstream time and R3's follow-ups (M6.1c), the compact volatile aggregate form (M6.2), four array-copy shapes (M6.7), the F-full buckets (M6.10) | Met (4 clean F-format core-hours; the register is triaged) |
 | M6.1c | Extended floating types; delta review | Done 2026-11-13 (`27fd29d4c6`). Left for later: the depth theme (M6.1d), the suffixed libm builtins (M6.2), the front-end defects P-9 to P-13 (the user; M6.7), P-15 (M6.1d) | Met (the sweep no longer fails on a floating constant; the delta review triaged) |
 | M6.1d | Nesting depth (SEC-1-5); constant arrays (P-15) | Done 2026-11-29 (`171fe849bf`). Left for later: SEC-D3-2, the conditional-scope reuse, L1, the writer's zero-tail mirror and P-21 (M6.1e); P-17 (the user, `main`); P-18 (accepted, decision 64) | Met (a 200 KB stream packed at the limit compiles within 300 s at -O0; P-15 fixed) |
-| M6.1e | Exits through cleanup scopes; finish walks | Planned on 2026-12-07: `plans/M6.1e-cleanup-exits-finish-walks.md`. SEC-D3-2 (High) by a per-function exit budget, work per byte of the function (decision 65): K1 in `ecil_format.h`, the validator, the writer's exact mirror, `--cir_exit_work_per_byte` and C API 4, measured first (the exit curves and a profile of real code); a possible hole in the depth cap (throw scopes, §5), measured first. The reuse of one conditional cleanup scope per full expression (`research/m6_cond_seq_design.md`: 217 s at 4,096 today). L1 (one shared liveness walk at `finish`, the M6.1c perf residue). The writer's zero-tail mirror (it over-charges trimmed tails). P-21. Gate tooling (a lean `shared-src`, a `stress` area). The upstream report for the user to file. No Mythos: cir-review's interim review, and the delta joins SEC-2's queue. May split: the scope reuse and L1 then become M6.1f | SEC-D3-2 "Fixed (M6.1e; non-Mythos; closure at SEC-2)" with no real code within 8x of the default; `cxx_cond_seq` at 4,096 under 60 s at -O0; iostream and circular_buffer within 1% of M6.R; P-21 fixed |
 | (M6.Pb) | Dropped (user, 2026-11-12; decision 60) | No bump: the M6.1b inventory (`research/m6_pin_inventory.md`) found that the pin has what M6.2 to M6.9 need, and stack protectors and debug info are missing upstream too. A milestone whose spike fails against the pinned lowering bumps once first | Gate against the new baselines |
-| M6.2 | Builtins the optimizer evaluates | ECIL 1.4 opens. First the 1.4 float items (M6.1c's F5): the suffixed libm builtins of the extended floating types (`builtins.float_libm_suffixed`), as calls where glibc has the symbol and as operations for `f16`/`f16b`. `__builtin_constant_p` → `llvm.is.constant`. `__builtin_object_size` and `__builtin_dynamic_object_size` → `llvm.objectsize`. FORTIFY probes (`__builtin___*_chk`, `__builtin_va_arg_pack`, `gnu_inline`). The placement-new form Boost container needs. | The sort kernel builds; the FORTIFY probes abort; the real-world unit count rises (6/15) |
-| M6.3 | Atomics | `__atomic_*`, `__sync_*`, C11 `_Atomic`, memory orders. `__builtin_clear_padding`. The x86 add-with-carry builtins. | `<atomic>`, `<memory>` and `<regex>` pass the sweep; Boost format and multiprecision build |
-| M6.S2 | Mythos window 1: SEC-2 | A session of its own, with no feature work (decision 65). The semantics audit on Mythos, on a frozen snapshot: the builtins and facts of M6.2 and M6.3, and the queue of `security.md` §3 (the reader, validator, C API and pipeline changes since the `close-m61d` snapshot: M6.1c's, M6.1d's later ones, M6.1e's exit budget and C API 4, ECIL 1.4 as opened; what `close-m61d` did not cover; the fuzzer's findings). Then its fixes and a Mythos re-check of them, inside the window. Its planning session adds the id to `make_support.py`; the sandbox wrapper accepts the audit names `sec2` and, for the re-check, `delta-*` | The audit triaged; every "closure at SEC-2" row confirmed; 0 open critical or high findings without a scheduled disposition |
-| M6.4a | Nothing silent | `section`, visibility and `transparent_union`: implement where cheap, otherwise diagnose; must-understand in 1.4. Diagnose `ms_abi`. `returns_twice` for the setjmp family and `vfork`. `-fwrapv` and `-fno-strict-overflow` as options. eccp warns on every gcc codegen flag it ignores (CIR-gated), for example `-g` until M6.8 and `-p`/`-pg`. | 0 `ignored` |
-| M6.4b | Hardening codegen | `-fstack-protector*`, `-fstack-clash-protection`, `-fcf-protection`, `-ftrivial-auto-var-init`. If auto-var-init does not fit, ask the user about M7. | Hardening rows green, or diagnosed |
-| M6.5 | Code quality, attributes, mangling | `llvm.mem*` intrinsics (revisits decision 35). GNU `nonnull` into the mask. `memcmp` facts. `FINAL`. The 27 `_ZdlPvm`/`_ZdlPv` cases and `_ZdaPvm`. Destructor NOTHROW under `--no_exceptions`. Extern `thread_local` purity. Clang-mode `sr`. The §4.8 mangler defects, fixed for every back end unless `main` already has them (decision 56). Route B of M6.1d (no `cir.scope` op for a block at all; it changes assembly, so it was left out there). If real code reaches M6.1e's exit budget and upstream has not fixed its cleanup-scope flattening: the library's own flattening (decision 65). | Fewer attr-diff checked rows; codequality 1.00× |
+| M6.2 | Builtins the optimizer evaluates | Planned on 2026-12-07: `plans/M6.2-builtins.md` (decision 67). ECIL 1.4 opens with builtin ids only (C API stays 3). **Must land:** `__builtin_constant_p` expressible; `__builtin_object_size` and `__builtin_dynamic_object_size` → `llvm.objectsize`; the FORTIFY probes for `mem*`/`str*` (the `__*_chk` functions are plain calls already); `__builtin_alloca_with_align` with its alignment; the suffixed libm builtins of the extended floating types (calls where glibc has the symbol, computed in `float` for `f16`/`f16b`); the placement-new form Boost container needs (a class-type placement operand); P-21; the measurement of the throw-scope hole of §5; the tooling items T1 to T4 (the lean `shared-src`, the `stress` area, `GATES` in running order, the M6.G rows re-planned from `Ext`). **Should land,** else M6.2b, which then runs before M6.3: `__builtin_constant_p` left to the optimizer (`llvm.is.constant`); the subobject object sizes; `__builtin_va_arg_pack` (spike first); P-4's compact volatile form; the cheap GNU builtins of decision 67 | Ceilings, measured in the plan's Phase 1 (a header's recording shows only its first blocker): 25 support rows, 18 of them libstdc++ headers (`<vector>`, `<string>`, `<algorithm>`, `<memory>`), and 3 `Ext` rows; 11 of 15 real-world units; the sort kernel builds; the FORTIFY probes abort |
+| M6.3 | Atomics | `__atomic_*`, `__sync_*`, C11 `_Atomic`, memory orders. `__builtin_clear_padding`. The x86 add-with-carry builtins. | The 12 headers planned M6.3 pass the sweep (`<atomic>`, `<thread>`, `<future>`, ...; `<regex>` also needs M6.7 items); the real-world units libstdc++ memory, Boost format and multiprecision build |
 | M6.6a | `_Complex` | Arithmetic, conversions, the SysV ABI through CallConvLowering | `_Complex` rows green |
 | M6.6b | Other C gaps | `#pragma STDC FENV_ACCESS ON` (diagnosed since M6.1b, P-1; row `c99.fenv_access`), VLAs, `_BitInt` parameters and bit-fields, a wide string followed by elements, address constants through casts, the `va_list` role. Optional: the "unsequenced" diagnostic. GNU range designators and flexible-array initializers are `Ext`. | Those rows green |
+| M6.G | GNU vector types and inline assembly (brought forward from `Ext`, decision 66) | A spike first, against the pinned lowering: what upstream CIR has for vector types, their operators and builtins, and for inline assembly, and what ECIL 1.4 must carry. Then GNU vector types (`vector_size`, element access, operators, `__builtin_shuffle` and the conversions the corpus uses) and inline assembly (basic and extended `asm`, constraints, clobbers). The x86 intrinsic headers stay `Ext` unless the spike shows they come with the vector types. If the spike fails, both go back to `Ext` and the user hears about it | The spike's verdict; the rows `gnu_lang.vector_types`, `builtins.vector_ops` and `gnu_lang.inline_asm` green; the CIR-specific corpus failures for these two reasons (126 and 101 tests at M5.1) gone or diagnosed for a narrower reason |
 | M6.7 | Standard C++ gaps | Namespace-scope `thread_local` with dynamic initialization, `std::source_location`, `__builtin_bit_cast`. The writer gaps the header sweep found: a class conditional that does not initialize a variable (`std::map`), a delegating constructor that does not call a constructor (`chrono`), an anonymous-union member with a destructor (`std::format`), an assignment to a class with reusable tail padding (`std::regex`). The gaps in `new (std::nothrow)` and array destroying delete (M6.1b fixed the common array-of-class copies, P-5; four rarer shapes stay diagnosed: a structured binding whose element copy constructor has default arguments or whose source is not a glvalue, the GNU explicit array copy, a lambda capture of an array that is not a local). Constant initialization of a `[[no_unique_address]]` member. (The extended floating types moved to M6.1c.) | Those rows green |
+| M6.4a | Nothing silent | `section`, visibility and `transparent_union`: implement where cheap, otherwise diagnose; must-understand in 1.4. Diagnose `ms_abi`. `returns_twice` for the setjmp family and `vfork`. `-fwrapv` and `-fno-strict-overflow` as options. eccp warns on every gcc codegen flag it ignores (CIR-gated), for example `-g` until M6.8 and `-p`/`-pg`. | 0 `ignored` |
+| M6.4b | Hardening codegen | `-fstack-protector*`, `-fstack-clash-protection`, `-fcf-protection`, `-ftrivial-auto-var-init`. If auto-var-init does not fit, ask the user about M7. | Hardening rows green, or diagnosed |
+| M6.1e | Hardening: exits through cleanup scopes; finish walks | **Shelved** (decision 66): it runs just before M6.S2, after a re-check of its plan against the tree of that day. P-21, the throw-scope measurement and the tooling items T2 and T3 moved to M6.2 and were struck from its plan. Planned on 2026-12-07: `plans/M6.1e-cleanup-exits-finish-walks.md`. SEC-D3-2 (High) by a per-function exit budget, work per byte of the function (decision 65): K1 in `ecil_format.h`, the validator, the writer's exact mirror, `--cir_exit_work_per_byte` and C API 4, measured first (the exit curves and a profile of real code); the fix of the throw-scope hole of §5, if M6.2's measurement finds it real. The reuse of one conditional cleanup scope per full expression (`research/m6_cond_seq_design.md`: 217 s at 4,096 today). L1 (one shared liveness walk at `finish`, the M6.1c perf residue). The writer's zero-tail mirror (it over-charges trimmed tails). The upstream report for the user to file. No Mythos: cir-review's interim review, and the delta joins SEC-2's queue. May split: the scope reuse and L1 then become M6.1f | SEC-D3-2 "Fixed (M6.1e; non-Mythos; closure at SEC-2)" with no real code within 8x of the default; `cxx_cond_seq` at 4,096 under 60 s at -O0; iostream and circular_buffer within 1% of M6.R |
+| M6.S2 | Mythos window 1: SEC-2 | A session of its own, with no feature work (decision 65). The semantics audit on Mythos, on a frozen snapshot: the builtins and facts of the feature sessions before it (M6.2, M6.3, M6.6a, M6.6b, M6.G, M6.7, M6.4a, M6.4b), and the queue of `security.md` §3 (the reader, validator, C API and pipeline changes since the `close-m61d` snapshot: M6.1c's, M6.1d's later ones, M6.1e's exit budget and C API 4, ECIL 1.4 as opened; what `close-m61d` did not cover; the fuzzer's findings). Then its fixes and a Mythos re-check of them, inside the window. Its planning session adds the id to `make_support.py`; the sandbox wrapper accepts the audit names `sec2` and, for the re-check, `delta-*` | The audit triaged; every "closure at SEC-2" row confirmed; 0 open critical or high findings without a scheduled disposition |
+| M6.5 | Code quality, attributes, mangling | `llvm.mem*` intrinsics (revisits decision 35). GNU `nonnull` into the mask. `memcmp` facts. `FINAL`. The 27 `_ZdlPvm`/`_ZdlPv` cases and `_ZdaPvm`. Destructor NOTHROW under `--no_exceptions`. Extern `thread_local` purity. Clang-mode `sr`. The §4.8 mangler defects, fixed for every back end unless `main` already has them (decision 56). Route B of M6.1d (no `cir.scope` op for a block at all; it changes assembly, so it was left out there). If real code reaches M6.1e's exit budget and upstream has not fixed its cleanup-scope flattening: the library's own flattening (decision 65). | Fewer attr-diff checked rows; codequality 1.00× |
 | M6.8 | Debug info I | Design first (library work; skippable supp keys; chunk identity, decision 13). Then `-g` in the stream header, line tables, one `DICompileUnit` per TU, `-fdebug-prefix-map`. | gdb steps through the smoke tests |
 | M6.9 | Debug info II | Types, variables, scopes; a gdb harness | gdb prints locals and classes |
 | M6.10 | Correctness and robustness | Csmith or YARPGen differential runs against gcc at -O0 and -O2. The C initializer differential fuzz (§5). Operand types in the validator; the M6.1b F-full buckets it closes: `type G-id N has no type object`, the "Cannot get layout of incomplete records" assertion, `IntType` `verifyInvariants`, two external entities with the same final name, F-full run 1's "no data layout for `!cir.func`" (its input was not kept), and from the final F-full run the "invalid bits set in bit enum" and `cast<Ty>` incompatible-type assertions. The F-full bucket of M6.1d, "function defined by the stream, no body emitted" (the decision-12 internal error; 8 hits in 1 core-hour). The SimplifyCFG assertion of §5. Whether the fuzz harness (`cir_src/fuzz/`) becomes a gate step. | No unexplained differences |
@@ -990,7 +1090,7 @@ tool; it takes no parameters and reads the orchestrator's transcript.
 | --- | --- |
 | orchestrator | `cir_src/doc/{brief,project,design,ecil_format}.md`, `cir_src/doc/archive/**`, `cir_src/doc/{research/README.md,cookbook.md}`, the contracts `cir_src/include/edg_cir/{ecil_format.h,edg_cir.h}`, `cir_src/LLVM_REVISION`; outside the repo `~/.claude/agents/cir-*.md` and the memory notes |
 | cir-config | `dev_tools/bin/{cpfe-cir-2p,edg-cir-*}`, the CIR files in `tests/.edgy/**`, `tests/expectations/edg_x86_64_cir*/**` and any non-CIR `tests/expectations/edg_x86_*` re-recording an approved ungated FE change needs, `bases/docker/cir-env/**`, `dev_tools/docker/{llvm-cir,cir-env}/**`, the CIR helpers in `dev_tools/pylibs/edgdocker/__init__.py`, the CIR hunks of `util/eccp.sh`, the CIR options in `src/cmd_line.{c,h}`, the clang4 trees and images, the pin inventory `cir_src/doc/research/m6_pin_inventory.md` (M6.1b) |
-| cir-writer | `src/ecil_*`, `src/cir_be.*`, the CIR-gated FE hooks (`mem_manage.c`, `scope_stk.c`, `fe_wrapup.c`, `error.c`, `class_decl.c`, `decl_spec.c`, `decls.c`, `symbol_tbl.{h,c}`, `mem_tables.h`, the CIR helpers in `lower_name.c`, the triple call in `fe_init.c`, the `FENV_ACCESS` warning in `preproc.c` (M6.1b)); in M5.1 also `attribute.c`, the `lower_name.c` mangler, the `macro.c` `__has_builtin` values (ungated) and the CWG2387 macro in `templates.c`; `dev_tools/builtins/generate-libc-builtins.py` and `src/builtin_libc_attrs.h`; `cir_src/test/writer/**`, `tests/tests/cir/writer/**`, the new mangling test under `tests/tests/edg/`, `cir_src/doc/writer.md` |
+| cir-writer | `src/ecil_*`, `src/cir_be.*`, the CIR-gated FE hooks (`mem_manage.c`, `scope_stk.c`, `fe_wrapup.c`, `error.c`, `class_decl.c`, `decl_spec.c`, `decls.c`, `symbol_tbl.{h,c}`, `mem_tables.h`, the CIR helpers in `lower_name.c`, the triple call in `fe_init.c`, the `FENV_ACCESS` warning in `preproc.c` (M6.1b), the `__builtin_constant_p` fold flag in `target.c` (M6.2, decision 67)); in M5.1 also `attribute.c`, the `lower_name.c` mangler, the `macro.c` `__has_builtin` values (ungated) and the CWG2387 macro in `templates.c`; `dev_tools/builtins/generate-libc-builtins.py` and `src/builtin_libc_attrs.h`; `cir_src/test/writer/**`, `tests/tests/cir/writer/**`, the new mangling test under `tests/tests/edg/`, `cir_src/doc/writer.md` |
 | cir-lib | `cir_src/**` except the orchestrator's files, `cir_src/test/writer/**` and the M6 carve-outs below (this includes the fuzz harness `cir_src/fuzz/**` and the UBSan preset, M6.1b; `research/m6_pin_inventory.md` is cir-config's); `tests/tests/cir/cirgen/**` |
 
 M6 carve-outs (user, 2026-11-07; the `features/` split and the sandbox, 2026-11-08):
@@ -1001,6 +1101,7 @@ M6 carve-outs (user, 2026-11-07; the `features/` split and the sandbox, 2026-11-
   - `doc/source/cir_*.rst`, `doc/source/_static/cir_support.css`, and the CIR lines in `doc/source/{conf.py,index.rst}`.
   - `tests/tests/cir/features/libstdcxx/**` and `cir_src/doc/support/libstdcxx.json` (user, 2026-11-08).
   - `dev_tools/bin/edg-cir-sandbox` and its install and scratch on clang4 (`~/cir-sec/`, `~/cir-sec-scratch/`).
+  - In M6.2 only (decision 67): the one re-record of every dump golden under `tests/tests/cir/` for the ECIL 1.4 version line, across the usual owners.
 - **cir-writer:** `cir_src/doc/support/cxx.json`; `tests/tests/cir/features/cxx/**` (user, 2026-11-08).
 - **cir-lib:** the other `cir_src/doc/support/*.json`; `tests/tests/cir/features/{c,gnu,builtins,codegen,hardening,platforms}/**` (user, 2026-11-08).
 - **cir-security** (read-only, Mythos; only in a Mythos window): nothing.
@@ -1065,7 +1166,8 @@ entries move into pending files in M6.R; their tags stay open (decision
   advisor is called at the points the plan names, with the deciding facts
   stated in the conversation first.
 - From M6, scratch notes go to `.tmp/m6/s<N>/` in the `cir` checkout
-  (M6.1e is `s6`). They are deleted when the next session is planned
+  (M6.2 is `s7`; `s6` is the shelved M6.1e's and holds the carried
+  `inputs/`, §1). They are deleted when the next session is planned
   (decision 59): what must survive goes into a tracked doc at the gate.
 - When context runs low: write `.tmp/<milestone>/s<N>/resume.md` (state, running
   jobs, next steps) and an "in progress" line in §0 first.
@@ -1080,12 +1182,17 @@ entries move into pending files in M6.R; their tags stay open (decision
 
 ## 8. Open questions for the user
 
-None is open. The M6.1e planning session answered SEC-D3-2 and the Mythos
+None is open. The M6.2 planning session answered M6.2's scope (decision
+67); its plan lists what stops the session and comes back to the user (a
+correct program that aborts under FORTIFY and cannot be fixed in two
+rounds; a front-end defect of every configuration). The M6.1e planning
+session answered SEC-D3-2 and the Mythos
 schedule (decision 65). M6.1e may bring two back (its plan, "Risks and
 stop conditions"): real code within 8x of the exit budget's default, or a
 realistic probe rejected at it; and the throw-scope hole of §5, if
 neither of its fixes fits inside the ECIL 1.3 freeze. When the user can
-arrange Mythos, the next window is M6.S2 (after M6.3).
+arrange Mythos, the next window is M6.S2, after the feature sessions
+and M6.1e (decision 66).
 
 ## 9. Latest gate evidence
 

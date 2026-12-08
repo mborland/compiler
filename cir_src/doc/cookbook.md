@@ -173,7 +173,17 @@ state, decisions and process are in `project.md`.
   `cir_ir` is the cachegrind total of `edg-cir -O0 --emit=asm` on the stream that the release `cpfe-cir` writes through
   `util/eccp.sh -S --c++17 -w` (`EDG_USE_SYSTEM_HEADERS=1`, `EDG_CPFE_DEFAULT_OPTIONS=--ecil_output=x.ecil`); to profile, make the
   stream once that way and run callgrind on `edg-cir`. Reference (million instructions, iostream / circular_buffer): M6.R 466.9 / 486.9,
-  M6.1c 518.5 / 543.8 (the two extra walks of `finish_entities`; item L1, which M6.1d did not start: M6.1e).
+  M6.1c 518.5 / 543.8 (the two extra walks of `finish_entities`; item L1, which M6.1d did not start: it is in the shelved M6.1e plan).
+- Count the real-world units that compile (15 in `dev_tools/cir-realworld/`, C++17; no gate step counts them, and
+  `PINNED_UNITS` in `edg-cir-perf` are only the ones measured): the A/B command above without `--units` and with
+  `--levels 0,2` (read from the tool on 2026-12-07, not yet run that way); a unit that fails prints "CIR cannot compile
+  it (...)". Run `edg-cir-run-diff` at -O2 on a unit that newly compiles before counting it.
+- CIR-specific corpus failures by reason: a gate's `corpus/edg_x86_64_cir.json` and `cpp-corpus/edg_x86_64_cir.json`
+  hold one entry per test (`path`, `bucket`, `message`, `ref_fail`); count `message` over the entries whose `bucket` is
+  not `PASS` and whose `ref_fail` is false. At M6.1d: 379 of the 860 C failures and 154 of the 342 C++ ones (inline
+  assembly 92 and 15, vector types 88 and 16 plus 15 vector builtin operations, `_Complex` 26 and 6, VLAs 13 and 7;
+  messages are cut at 160 characters, so count by substring). The totals and the
+  `reference:` line are in `summary-edg_x86_64_cir.txt` beside them; `edg-cir-summary <run> --top 50` buckets a run.
 - `edg-cir-abi-diff batch [--vbases]`, `edg-cir-symbols [--also g++]`, `edg-cir-mixed-tu`, `edg-cir-fe-facts`, `edg-cir-run-diff` (g++ execution differential, `-O<N>`), `edg-cir-attr-diff`, `edg-cir-codequality`, `edg-cir-opt-triage`, `edg-cir-lazy-identity`, `edg-cir-chunk-identity`, `edg-cir-chunk-rss`, `edg-cir-chunk-ir`, `edg-cir-names-check`.
 - cir_src/scripts: `box_stress.sh cxx_locals:2000 ...` (kinds in `ecil-stress-gen.py`), `box_m4_stress.sh`, `box_attrdiff2.sh TAG`, `box_chunk_identity.sh TAG --sets pinned`, `box_chunk_o2.py DIR 2`, `box_diff.sh`/`box_side.sh`/`box_diff_m4.sh` (clang shape diff), `box_realfe.sh`, `box_runall.py`/`box_corpus.py`/`box_ccorpus.py`, `box_reasons.py`, `cir-compare.py [--cxx]`, `cir-op-compare.py`, `cir-diff-classify.py`, `ecil-m4-stress-gen.py`.
 - Writer tools: `stream_sweep.py [--body-hash|--reasons]`, `cg_writer.py`, `gen_perf_tus.py`, `cmp_cxx_box.sh` (`FE_BUILD=gcc-release-cir`), `cmp_cxx_multi_box.sh`, `unit/run_unit.sh`; fixtures `cir_src/test/format/gen_v12_fixtures.py`, `cir_src/test/cirgen/Inputs/gen_eh.py`.
@@ -209,8 +219,8 @@ check catches a rebuilt image). Since M6.1d (T1) the writer and library areas ru
 at -O0, 12 rows, about 2 minutes); the full step (about 95 minutes) runs only with `toolchain`, `speed` or `perf`
 (`FULL_PERF_AREAS`), and `--skip perf` needs `--skip-reason`. The other expensive steps (crash-sweep rss stress cpp-stress
 m4-stress) run at toolchain and milestone gates or when their area is declared; say in the report why a slice cannot affect
-them. M6.1e plans a lean `shared-src` (no day or day32 when `identity` is identical) and a `stress` area that does not force the
-full perf step (its T2 and T3): update this table when they land. File -> area rules: `AREA_RULES`; an unmapped file fails the check (add a rule). Step lists: `--with-cpp` = CPP_STEPS, `--with-m4` = M4_STEPS, `--milestone` = both.
+them. Planned: a lean `shared-src` (no day or day32 when `identity` is identical) and a `stress` area that does not force the
+full perf step (T2 and T3 of the M6.2 plan, `plans/M6.2-builtins.md`): update this table when they land. File -> area rules: `AREA_RULES`; an unmapped file fails the check (add a rule). Step lists: `--with-cpp` = CPP_STEPS, `--with-m4` = M4_STEPS, `--milestone` = both.
 
 ### Measuring protocol (every timing that decides something)
 

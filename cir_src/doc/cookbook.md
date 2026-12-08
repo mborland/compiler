@@ -108,14 +108,14 @@ state, decisions and process are in `project.md`.
 - `cir-identity-allowed.txt`: preprocessed-output differences allowed in the `identity` step (an approved ungated change
   that `day` covers); delete the entries when the identity baseline moves past them (M5.1 session 3 deleted the M5.1b
   `lower_name.c` and `macro.c` entries with the move to `identity-m51b`).
-- Baselines (clang4, `~/edg-cir-config`; the tool defaults since M6.R, taken 2026-11-08 from the M6.R gate evidence
-  `m6r-int/.tmp/checkpoint-20261107-222821` on the rebased tree; each has `<name>.images.txt` except the raw data):
-  `m61d-base-asm` (`--asm-baseline`; a copy of the M6.1d gate's asm evidence
-  `m6r-int/.tmp/gate-asm/checkpoint-20261129-113445`, 2026-11-29, with `--record-images`; against `m61c-base-asm` it
-  differs only by P-20's raised alignment in four C files) and `m61c-base-cpp-asm` (a copy of the M6.1c gate's cpp-asm
-  evidence `m6r-int/.tmp/gate-cpp-asm/checkpoint-20261113-141426`, 2026-11-13; M6.1d's was identical to it),
-  `m6r-base-status` (`c_*`, `cpp_*`; `--status-baseline`,
-  `--opt-baseline-status`), `m61c-base-perf.json` (`--perf-baseline`, regression; cut from the M6.1c gate, +4 to +12% library instructions over `m6r-base-perf.json` accepted by the user, decision 62; never skip the perf step), `m5a-base-perf.json`
+- Baselines (clang4, `~/edg-cir-config`; each has `<name>.images.txt` except the raw data). The asm and status
+  defaults since M6.2, cut 2026-12-07 from the M6.2 lean gate on tree `860831a631` (`m6r-int/.tmp/gate-asm/lean`,
+  `gate-cpp-asm/lean` and `gate-860831a6…/lean/{corpus,cpp-corpus}`): `m62-base-asm` (`--asm-baseline`; 2564
+  files; against M6.1d's it adds the object-size folds and the tests that newly compile), `m62-base-cpp-asm`
+  (`--cpp-asm-baseline`; 1958) and `m62-base-status` (`c_*`, `cpp_*`; `--status-baseline`,
+  `--opt-baseline-status`; C 1710/2561, C++ 1487/1823). Superseded and removed by the user's prune script
+  (`.tmp/agent-cir-plan/prune-m62.sh`): `m61d-base-asm`, `m61c-base-cpp-asm`; `m6r-base-status` stays (the M6.R
+  status). The others are the defaults since M6.R or M6.1c: `m61c-base-perf.json` (`--perf-baseline`, regression; cut from the M6.1c gate, +4 to +12% library instructions over `m6r-base-perf.json` accepted by the user, decision 62; never skip the perf step), `m5a-base-perf.json`
   (`--perf-targets-baseline`, S1 targets, built from the M5a code); raw data `m6r-base-rss.txt`,
   `m6r-base-chunk-rss.json`, `m6r-base-attr-diff/`; `identity-m61c` (`--identity-baseline`; M6.1c cut it from a
   clean `git archive b822310afb`, the GH #536 cherry-pick, which changed `decls.h`; `identity-m61b` from
@@ -175,9 +175,13 @@ state, decisions and process are in `project.md`.
   stream once that way and run callgrind on `edg-cir`. Reference (million instructions, iostream / circular_buffer): M6.R 466.9 / 486.9,
   M6.1c 518.5 / 543.8 (the two extra walks of `finish_entities`; item L1, which M6.1d did not start: it is in the shelved M6.1e plan).
 - Count the real-world units that compile (15 in `dev_tools/cir-realworld/`, C++17; no gate step counts them, and
-  `PINNED_UNITS` in `edg-cir-perf` are only the ones measured): the A/B command above without `--units` and with
-  `--levels 0,2` (read from the tool on 2026-12-07, not yet run that way); a unit that fails prints "CIR cannot compile
-  it (...)". Run `edg-cir-run-diff` at -O2 on a unit that newly compiles before counting it.
+  `PINNED_UNITS` in `edg-cir-perf` are only the ones measured), as M6.2's gate did (10 of 15): in the gate tree
+  `edg-exec --img cir-env -- "python3 dev_tools/bin/edg-cir-perf -j 12 --json .tmp/DIR/rw.json --only realworld --levels 0,2 --boost-include .tmp/boost-inc --no-clang"`;
+  a unit that fails prints "CIR cannot compile it (...)" (edg-cir exit status 4). Then run `edg-cir-run-diff` at -O2
+  on every unit that compiled before counting it: copy each unit that compiled at -O2 to `.tmp/DIR/units/` with the
+  first line `//options: --c++17 -O2 -w -I/edg/workspace/.tmp/boost-inc` and run
+  `edg-exec --img cir-env -- "CPLUS_INCLUDE_PATH=/edg/workspace/.tmp/boost-inc python3 dev_tools/bin/edg-cir-run-diff --timeout 120 .tmp/DIR/units/*.cpp"`
+  (M6.2's scripts: `.tmp/m6/s7/gate/gate-run.sh` and `s1/s1-rundiff.sh` of the `cir` worktree, until the next tidy).
 - CIR-specific corpus failures by reason: a gate's `corpus/edg_x86_64_cir.json` and `cpp-corpus/edg_x86_64_cir.json`
   hold one entry per test (`path`, `bucket`, `message`, `ref_fail`); count `message` over the entries whose `bucket` is
   not `PASS` and whose `ref_fail` is false. At M6.1d: 379 of the 860 C failures and 154 of the 342 C++ ones (inline
@@ -211,16 +215,15 @@ Read from `AREA_STEPS` in `edg-cir-gate-evidence` (about line 470); `build` is a
 | tooling / pylibs / twop | tools-test / smoke day day32 / smoke cpp-smoke modes cpp-modes |
 | goldens / summary | cir-suite / smoke cpp-smoke cir-suite corpus cpp-corpus |
 | toolchain | ctest smoke cpp-smoke cir-suite corpus cpp-corpus opt-corpus asm-diff cpp-asm-diff mixed-tu symbols eh-probes m4-stress cpp-stress crash-sweep perf rss stress release-smoke support-sweep (TOOLCHAIN_SKIPS for the rest) |
-| shared-src | identity isolation day day32 |
+| shared-src | identity isolation (M6.2, T2: day and day32 come only with `tests-reference` or `pylibs`; without them a lean gate whose `identity` is not IDENTICAL fails, the allow-list included) |
 | lazy / chunk / names / attr / crashes | lazy-identity / chunk-identity chunk-rss slow-below-threshold / names-check / attr-diff codequality / crash-sweep |
-| speed / perf | perf rss stress cpp-stress m4-stress crash-sweep / perf |
-Declared, not derived: lazy speed perf crashes attr chunk names. The `prebuild.py` scripts map to `tooling` (the IMAGES
+| speed / perf / stress | perf rss stress cpp-stress m4-stress crash-sweep / perf / stress cpp-stress m4-stress (M6.2, T3; not in `FULL_PERF_AREAS`) |
+Declared, not derived: lazy speed perf stress crashes attr chunk names. The `prebuild.py` scripts map to `tooling` (the IMAGES
 check catches a rebuilt image). Since M6.1d (T1) the writer and library areas run `perf` in its lean form (the real-world units
 at -O0, 12 rows, about 2 minutes); the full step (about 95 minutes) runs only with `toolchain`, `speed` or `perf`
 (`FULL_PERF_AREAS`), and `--skip perf` needs `--skip-reason`. The other expensive steps (crash-sweep rss stress cpp-stress
 m4-stress) run at toolchain and milestone gates or when their area is declared; say in the report why a slice cannot affect
-them. Planned: a lean `shared-src` (no day or day32 when `identity` is identical) and a `stress` area that does not force the
-full perf step (T2 and T3 of the M6.2 plan, `plans/M6.2-builtins.md`): update this table when they land. File -> area rules: `AREA_RULES`; an unmapped file fails the check (add a rule). Step lists: `--with-cpp` = CPP_STEPS, `--with-m4` = M4_STEPS, `--milestone` = both.
+them; a slice that needs only the stress ladders declares `stress`, which keeps perf lean. File -> area rules: `AREA_RULES`; an unmapped file fails the check (add a rule). Step lists: `--with-cpp` = CPP_STEPS, `--with-m4` = M4_STEPS, `--milestone` = both.
 
 ### Measuring protocol (every timing that decides something)
 

@@ -10,7 +10,7 @@ What the ClangIR (CIR) back end supports, one table per language standard or fea
 - **No**: fails loudly (diagnosed, rejected, or a build error); never miscompiled
 - **Ignored**: accepted and silently ignored, or silently wrong output: a safety gap
 
-428 rows: 294 Yes, 27 Partial, 0 Unverified, 93 No, 14 Ignored.
+428 rows: 317 Yes, 24 Partial, 0 Unverified, 75 No, 12 Ignored.
 
 ## C++ core language
 
@@ -35,7 +35,7 @@ The C++ core-language features of each standard, in the order of cppreference's 
 | Static storage duration, dynamic initialization, function-local statics |  |  | **Yes** · M3 |  |
 | Static data members and static member functions |  |  | **Yes** · M3 |  |
 | new and delete expressions, array cookies, class operator new and delete |  |  | **Yes** · M3 |  |
-| Placement new |  |  | **Yes** · M3 |  |
+| Placement new |  |  | **Yes** · M3 | Since M6.2 a placement operand of a class type that is trivially copyable with a trivial destructor (Boost.Container's boost_container_new_t tag) is kept for the placement delete that runs if the constructor throws; a class with a copy constructor or a destructor, or an array, as a placement operand of a new expression that has an operator delete is diagnosed. |
 | new (std::nothrow), the allocation function may return null |  |  | **Yes** · M6.1a |  |
 | Named return value optimization |  |  | **Yes** · M3 |  |
 | Anonymous unions and structs |  |  | Partial · ≤M5.1 | Members of anonymous unions and structs work. A member whose path through the unnamed member cannot be built (for example an initializer with a destructor in one) is diagnosed and the function is dropped. |
@@ -176,7 +176,7 @@ The C++ core-language features of each standard, in the order of cppreference's 
 | Multidimensional subscript operator | P2128R6 | `__cpp_multidimensional_subscript` (202110L) | **Yes** · ≤M5.1 | The front end claims 202211L only. |
 | static operator\[\] | P2589R1 | `__cpp_multidimensional_subscript` (202211L) | **Yes** · M6.1a | The front end claims this value. |
 | Range-based for temporary lifetime extension | P2644R1, P2718R0, CWG2659 | `__cpp_range_based_for` (202211L) | **Yes** · M6.1a |  |
-| Extended floating-point types (std::float32_t, float64_t, float16_t, bfloat16_t and others) | P1467R9 |  | Partial · ≤M5.1 | \_Float16, \_Float32, \_Float64, \_Float128 and std::bfloat16_t work: arithmetic, conversions, parameters, returns, members and variadic arguments (ABI probes against g++ and clang, F6), and constants, which are sent with their exact IEEE bits (half and quad as the front end stores them, a bfloat16 as the round-to-nearest-even of the binary32 the front end holds); infinities and NaNs through \_\_builtin_huge_val\*, inf\*, nan\*("") and nans\*("") with the f16, f32, f64, f128, f32x, f64x, q and f16b suffixes. Still diagnosed: a hexadecimal std::float32_t or std::bfloat16_t constant that reaches the writer (P-9: the front end stores 0; a use that the front end folds first, such as (float)0x1.8p0bf16, is 0.0f and stays silent), a NaN with a payload (\_\_builtin_nan\*("1")), and the suffixed libm builtins (\_\_builtin_sqrtf128, fabsf16, ...: M6.2). Residue, front-end defects reported for main: P-9 (also a hexadecimal half literal at a subnormal tie, 0x1.ffcp-15f16), P-10 (bfloat16 conversions of constants are not rounded, half and bfloat16 folded from a wider constant round twice), P-11 (an infinite or out-of-range constant converted to \_Float16 becomes 0), P-12 (a floating constant converted to \_\_int128 loses bits for large values), P-13 (a signaling NaN is quieted by a constant conversion to another floating type). Documented difference from gcc and clang: CIR rounds every \_Float16 and bfloat16 operation to its type (FLT_EVAL_METHOD 0, as our front end and g++ advertise; equal to clang -ffloat16-excess-precision=none), while gcc and clang compute in float by default: (int)((\_Float16)1100\*(\_Float16)1100/(\_Float16)1100) is 1100 in gcc and clang and INT_MIN in CIR (cir-lib-evalmethod.md). Complete in M6.7. |
+| Extended floating-point types (std::float32_t, float64_t, float16_t, bfloat16_t and others) | P1467R9 |  | Partial · ≤M5.1 | \_Float16, \_Float32, \_Float64, \_Float128 and std::bfloat16_t work: arithmetic, conversions, parameters, returns, members and variadic arguments (ABI probes against g++ and clang, F6), and constants, which are sent with their exact IEEE bits (half and quad as the front end stores them, a bfloat16 as the round-to-nearest-even of the binary32 the front end holds); infinities and NaNs through \_\_builtin_huge_val\*, inf\*, nan\*("") and nans\*("") with the f16, f32, f64, f128, f32x, f64x, q and f16b suffixes. A NaN with a payload (\_\_builtin_nan\*("1")) is a call of glibc's nanf128 and the like. The suffixed libm builtins (M6.2, L1): the f32, f64, f128, f32x and f64x forms (\_\_builtin_sqrtf128, floorf64x, ...) are plain calls of glibc's functions of that name, with the facts of the unsuffixed function; the f16 forms of fabs and copysign are bit operations on the 16-bit pattern (a signaling NaN keeps its pattern), and those of sqrt, floor, ceil, trunc, round, roundeven, rint, nearbyint, fmax and fmin are computed in float and converted back (exact; checked on all 65536 values), so std::sqrt of std::float128_t and std::float16_t works. Still diagnosed: a hexadecimal std::float32_t or std::bfloat16_t constant that reaches the writer (P-9: the front end stores 0; a use that the front end folds first, such as (float)0x1.8p0bf16, is 0.0f and stays silent), the other f16 libm builtins (fma, sin, ldexp, ...) and the q forms (\_\_builtin_fabsq: libquadmath). Residue, front-end defects reported for main: P-9 (also a hexadecimal half literal at a subnormal tie, 0x1.ffcp-15f16), P-10 (bfloat16 conversions of constants are not rounded, half and bfloat16 folded from a wider constant round twice), P-11 (an infinite or out-of-range constant converted to \_Float16 becomes 0), P-12 (a floating constant converted to \_\_int128 loses bits for large values), P-13 (a signaling NaN is quieted by a constant conversion to another floating type). Documented difference from gcc and clang: CIR rounds every \_Float16 and bfloat16 operation to its type (FLT_EVAL_METHOD 0, as our front end and g++ advertise; equal to clang -ffloat16-excess-precision=none), while gcc and clang compute in float by default: (int)((\_Float16)1100\*(\_Float16)1100/(\_Float16)1100) is 1100 in gcc and clang and INT_MIN in CIR (cir-lib-evalmethod.md). Complete in M6.7. |
 | \[\[assume\]\] | P1774R8 |  | **Yes** · M6.1a |  |
 | char8_t compatibility and portability | P2513R4 | `__cpp_char8_t` (202207L) | **Yes** · M6.1a | The front end claims this value. |
 | consteval needs to propagate up | P2564R3 | `__cpp_consteval` (202211L) | **Yes** · M6.1a | The front end claims this value. |
@@ -211,7 +211,7 @@ The C language by standard. A row is Yes only when a program compiled by cpfe-ci
 | Enumerations |  |  | **Yes** · ≤M5.1 |  |
 | long double (x87 80-bit) and the other floating types |  |  | **Yes** · ≤M5.1 | \_Float16, \_Float128 and other float formats are diagnosed (see c23.float_types). |
 | volatile accesses |  |  | **Yes** · ≤M5.1 |  |
-| Volatile initialization |  |  | Partial · M6.1b | A volatile scalar (an integer, floating or pointer value, a pointer to a data member; a local, a static, a member, new, zero, an address) is initialized by a volatile store. A volatile aggregate, or one with volatile members, that a constant initializes is stored element by element with volatile stores when it is an automatic object, a temporary, a new or a member initializer and has at most 256 volatile elements; static storage keeps its static initialization. These keep plain stores, and the CIR back end warns that it does not support them: more than 256 volatile elements, zero-filled elements ({} or a partial initializer), a character array initialized by a string, an aggregate with a union, pointer to member, vector, complex or bit-precise volatile element, and a volatile object of a class, complex, vector, bit-precise or member function pointer type stored as a whole (volatile struct S s2 = s1;). A volatile class object built by a constructor call is not stored by the back end (P-4). The compact form (a volatile flag on INIT_CONST, a volatile memcpy) is planned for ECIL 1.4. Complete in M6.2. |
+| Volatile initialization |  |  | Partial · M6.1b | A volatile scalar (an integer, floating or pointer value, a pointer to a data member; a local, a static, a member, new, zero, an address) is initialized by a volatile store. A volatile aggregate, or one with volatile members, that a constant initializes is stored element by element with volatile stores when it is an automatic object, a temporary, a new or a member initializer and has at most 256 volatile elements; static storage keeps its static initialization. These keep plain stores, and the CIR back end warns that it does not support them: more than 256 volatile elements, zero-filled elements ({} or a partial initializer), a character array initialized by a string, an aggregate with a union, pointer to member, vector, complex or bit-precise volatile element, and a volatile object of a class, complex, vector, bit-precise or member function pointer type stored as a whole (volatile struct S s2 = s1;). A volatile class object built by a constructor call is not stored by the back end (P-4). The compact form (one VOLATILE_NEXT prefix record for the sites above) was designed in M6.2 and moved out: the four corpus tests that need it (pr88598-1, -2, -4, -5) are vector tests, which wait for M6.G; the user places it at the gate (M6.2b, or with M6.G). Complete in M6.2b. |
 | Variable argument lists (\<stdarg.h>) |  |  | **Yes** · ≤M5.1 |  |
 | \<setjmp.h>: setjmp, longjmp |  |  | Ignored · M6.4a | Calls of the libc functions are ordinary calls: the caller is not marked returns_twice, so an optimizing build may keep a value across setjmp in a register. \_\_builtin_setjmp and \_\_builtin_longjmp are diagnosed. |
 | K&R (old-style) function definitions |  |  | **Yes** · ≤M5.1 | The probe runs in GNU C89 mode (--c89 --gcc) because the harness directive lines are // comments. |
@@ -300,8 +300,8 @@ GNU C and C++ extensions that the CIR back end meets in standard headers and rea
 | Range designators in initializers (\[0 ... 3\] = x) |  |  | Partial · ≤M5.1 | Work in general; a range designator followed by more initializers is diagnosed. Ext (project.md §6). |
 | Statement expressions (({ ... })) |  |  | No · Ext | The function that uses one is dropped with a named reason. |
 | Labels as values and computed goto |  |  | No · Ext | The function is dropped with a named reason. |
-| Inline assembly (asm, \_\_asm\_\_) |  |  | No · Ext | The function is dropped with a named reason; header inline functions that use it stay declarations. |
-| Vector types (vector_size) |  |  | No · Ext | A vector type drops the function or variable that uses it (143 of the 528 C++ drop notes in H3). |
+| Inline assembly (asm, \_\_asm\_\_) |  |  | No · M6.G | The function is dropped with a named reason; header inline functions that use it stay declarations. |
+| Vector types (vector_size) |  |  | No · M6.G | A vector type drops the function or variable that uses it (143 of the 528 C++ drop notes in H3). |
 | GCC loop pragmas (unroll, ivdep, novector) |  |  | Ignored · M6.4a | Accepted and dropped: they are hints only, and the generated code is the same as without them. Covers C and C++. M6.4a decides between honoring them (clang lowers them to llvm.loop metadata) and documenting them as ignored by design; either way the row must stop being silent. |
 
 ### GNU and clang attributes
@@ -344,8 +344,8 @@ GCC and clang builtins, by family. A builtin the writer has no mapping for is di
 | --- | --- | --- | --- | --- |
 | libc and libm builtins (\_\_builtin_memcpy, strlen, printf, sqrt, ...) |  |  | **Yes** · ≤M5.1 | Emitted as ordinary calls of the library function (decision 35); facts such as pure, const and nothrow come from clang's table. llvm.mem\* intrinsics arrive in M6.5. |
 | Floating-point classification and comparison (isnan, isinf, isfinite, signbit, fpclassify, isless, ...) |  |  | Partial · ≤M5.1 | fpclassify with a non-constant result operand and classification of a non-arithmetic value are diagnosed. The type-generic classification builtins also accept \_Float16, bfloat16 and \_Float128 values (writer-cxx-float-special-bits). |
-| \_\_builtin_huge_val, \_\_builtin_inf, \_\_builtin_nan and \_\_builtin_nans (all float types and suffixes) |  |  | **Yes** · ≤M5.1 | The plain, f and l forms are folded by the front end; since M6.1c the suffixed forms (f16, f32, f64, f128, f32x, f64x and the bfloat16 suffix f16b) are sent as constants by the writer, as g++ 15 gives them, also through std::numeric_limits. A NaN with a payload string (\_\_builtin_nan("1"), \_\_builtin_nanf128("1")) stays diagnosed by name (see the negative test). A bfloat16 signaling NaN keeps its bits (0x7fa0) in the stream and at -O2 but prints 0x7fe0 at -O0: the pinned LLVM's x86 -O0 code generation passes a bfloat through float and libgcc's \_\_truncsfbf2, which quiets it (upstream; \_Float16 and \_Float128 signaling NaNs keep their bits). A signaling NaN converted to another floating type by the front end's own constant conversion is quieted before the back end (P-13, front end, scheduled M6.7). |
-| Suffixed libm builtins of the extended floating types (\_\_builtin_sqrtf128, \_\_builtin_fabsf128, \_\_builtin_sqrtf16, ...) |  |  | No · M6.2 | The builtins with an f16, f32, f64, f128, f32x, f64x or f16b suffix that compute a value (the libm functions std::sqrt of std::float128_t and the like call them) are diagnosed by name ("the builtin function ...") and the function that uses them is dropped. The glibc of the cir-env image exports the f128, f32, f64, f32x and f64x functions (fabsf128, sqrtf128, nanf128, fabsf32x, ...) but none for \_Float16 or bfloat16, so the f16 and bf16 ones need an operation of their own (M6.2, the first ECIL 1.4 float items). The constant builtins (huge_val, inf, nan, nans) are translated (builtins.huge_val_nan); a payload NaN string stays diagnosed. |
+| \_\_builtin_huge_val, \_\_builtin_inf, \_\_builtin_nan and \_\_builtin_nans (all float types and suffixes) |  |  | **Yes** · ≤M5.1 | The plain, f and l forms are folded by the front end; since M6.1c the suffixed forms (f16, f32, f64, f128, f32x, f64x and the bfloat16 suffix f16b) are sent as constants by the writer, as g++ 15 gives them, also through std::numeric_limits. A NaN with a payload string (\_\_builtin_nan("1"), \_\_builtin_nanf128("1")) is a call of the libm function (nan, nanf128), which builds the payload at run time (builtins-float-libm-suffixed.sft.cpp checks it); the negative test shows what stays diagnosed of the suffixed forms (half fma, sin and the like, the q forms). A bfloat16 signaling NaN keeps its bits (0x7fa0) in the stream and at -O2 but prints 0x7fe0 at -O0: the pinned LLVM's x86 -O0 code generation passes a bfloat through float and libgcc's \_\_truncsfbf2, which quiets it (upstream; \_Float16 and \_Float128 signaling NaNs keep their bits). A signaling NaN converted to another floating type by the front end's own constant conversion is quieted before the back end (P-13, front end, scheduled M6.7). |
+| Suffixed libm builtins of the extended floating types (\_\_builtin_sqrtf128, \_\_builtin_fabsf128, \_\_builtin_sqrtf16, ...) |  |  | **Yes** · M6.2 | The builtins with an f32, f64, f128, f32x or f64x suffix are plain calls of glibc's functions (sqrtf128, fabsf64x, ...) with the facts of the unsuffixed function: std::sqrt, fabs, floor, frexp, ldexp, fma, copysign of std::float128_t and the like work. The f16 ones are bit operations or computed in float: fabs and copysign are bit operations on the half's 16 bits (no conversion), and sqrt, floor, ceil, trunc, round, roundeven, rint, nearbyint, fmax and fmin are computed in float and converted back, which is exact for a half; the bfloat16 suffix has only nans and nextafter in the front end. glibc exports no \_Float16 or bfloat16 function; half fma, sin and the like, and the q forms (\_\_builtin_fabsq), stay diagnosed. |
 | \_\_builtin_bswap16, 32, 64, 128 |  |  | **Yes** · ≤M5.1 |  |
 | \_\_builtin_popcount, parity and ffs |  |  | **Yes** · ≤M5.1 |  |
 | \_\_builtin_clz, ctz, clrsb, clzg and ctzg |  |  | **Yes** · ≤M5.1 | clzg and ctzg with a non-constant second argument are diagnosed. |
@@ -353,23 +353,23 @@ GCC and clang builtins, by family. A builtin the writer has no mapping for is di
 | \_\_builtin_expect |  |  | **Yes** · ≤M5.1 |  |
 | \_\_builtin_unreachable and \_\_builtin_trap |  |  | **Yes** · ≤M5.1 |  |
 | \_\_builtin_alloca |  |  | **Yes** · ≤M5.1 |  |
-| \_\_builtin_alloca_with_align |  |  | Partial · M6.1a | Alignments up to 128 bits (16 bytes) work: the library aligns the block to 16 bytes. An alignment above 128 bits, or one that is not a constant, is diagnosed: the function is dropped (a reference to it is a library error). Honoring larger alignments needs the writer to send the alignment and the library to use it (M6.2). tests/tests/imported/gnu/c/pr78468.sft.c now fails to compile (loud). Complete in M6.2. |
+| \_\_builtin_alloca_with_align |  |  | **Yes** · M6.2 | A constant alignment that is a power of two up to 2^28 bytes works: up to 128 bits (16 bytes) the block is the library's alloca, which is aligned to 16; above that the writer sends the ECIL 1.4 aligned alloca and the library emits an alloca with that alignment (tested at 32, 64 and 4,096 bytes at -O0 and -O2). An alignment that is not a constant is diagnosed: the function is dropped (a reference to it is a library error). |
 | Compile-time builtins (choose_expr, types_compatible_p, offsetof, classify_type) |  |  | **Yes** · ≤M5.1 | Folded by the front end. |
-| \_\_builtin_constant_p |  |  | Partial · ≤M5.1 | Outside constexpr functions the front end folds the call: 1 for a constant expression, 0 for anything else (GCC at -O2 also answers 1 for values that inlining makes constant; llvm.is.constant comes in M6.2). In a C++ constexpr function the call reaches the writer, is diagnosed, and the function dropped; it blocks libstdc++ algorithms, Boost algorithm and range, and the codequality sort kernel. Complete in M6.2. |
-| \_\_builtin_object_size and \_\_builtin_dynamic_object_size |  |  | Ignored · M6.2 | Always folds to the unknown answer ((size_t)-1, or 0 for the minimum kinds), so no bound is ever checked. Becomes llvm.objectsize. |
+| \_\_builtin_constant_p |  |  | **Yes** · M6.2 | Outside constexpr functions the front end folds the call: 1 for a constant expression, 0 for anything else. A call that survives (the body of a C++ constexpr function or constructor, a lambda in one, a function template) reaches the back end as the constant 0, the answer g++ gives when it does not inline the call or the operand has side effects; g++ -O2 can answer 1 for a value that inlining makes constant, so the tests accept both there. The function is no longer dropped: the libstdc++ headers that needed it compile and run. |
+| \_\_builtin_object_size and \_\_builtin_dynamic_object_size |  |  | Partial · M6.2 | The writer sends the pointer and the kind (a constant 0 to 2, plus the dynamic flag) and the library emits cir.objsize, which becomes llvm.objectsize: types 0 and 2 and the dynamic forms answer as clang does (the M6.2 S2 table: a local or global array, a member array of a known object, a constant or variable offset into them, a malloc whose size the optimizer sees at -O2, a pointer parameter or null: unknown). The gap: type 1 gives the whole object's bound and type 3 answers 0, where clang's front end folds the member subobject (and gcc answers it after inlining); cir.objsize has no subobject. Type 3, a kind that is not a constant 0 to 3 and a pointer whose evaluation has side effects keep the unknown answer or are diagnosed (the kind). Complete in M6.2b. |
 | va_start, va_arg, va_end and va_copy |  |  | **Yes** · ≤M5.1 |  |
-| \_\_builtin_va_arg_pack and \_\_builtin_va_arg_pack_len |  |  | No · M6.2 | A gnu_inline wrapper that uses it (glibc's fortified printf, open, ...) cannot be written; it stays an inline-only declaration and the call goes to the library function. |
+| \_\_builtin_va_arg_pack and \_\_builtin_va_arg_pack_len |  |  | No · M6.2b | A gnu_inline wrapper that uses it (glibc's fortified printf, open, ...) cannot be written; it stays an inline-only declaration and the call goes to the library function. |
 | \_\_builtin_launder | P0137R1 |  | **Yes** · ≤M5.1 | The writer treats it as the identity on the pointer. |
 | \_\_atomic\_\* builtins and \_\_atomic\_\*\_lock_free |  |  | No · M6.3 | Diagnosed and the function dropped; \<atomic>, \<memory> and \<regex> need them. |
 | \_\_sync\_\* builtins |  |  | No · M6.3 | Diagnosed and the function dropped. |
 | \_\_builtin_clear_padding |  |  | No · M6.3 | \<atomic> needs it for compare-exchange on padded types. |
 | \_\_builtin_ia32_addcarryx_u64 and \_sbb_u64 |  |  | No · M6.3 | Needed by Boost multiprecision. |
 | Other \_\_builtin_ia32\_\* builtins (SSE, AVX, \<immintrin.h>) |  |  | No · Ext | No mapping, and they need vector types, which are diagnosed. |
-| Vector builtins (\_\_builtin_shuffle, \_\_builtin_shufflevector, \_\_builtin_convertvector) |  |  | No · Ext | Vector types are diagnosed (22 of the 528 C++ drop notes in H3). |
+| Vector builtins (\_\_builtin_shuffle, \_\_builtin_shufflevector, \_\_builtin_convertvector) |  |  | No · M6.G | Vector types are diagnosed (22 of the 528 C++ drop notes in H3). |
 | setjmp, \_setjmp, sigsetjmp and vfork (returns_twice functions) |  |  | Ignored · M6.4a | No returns_twice is set anywhere, and the calls are not diagnosed: an optimizing build may miscompile a function that calls them. |
 | \_\_builtin_setjmp and \_\_builtin_longjmp |  |  | No · Ext | No mapping: diagnosed and the function dropped. |
-| \_\_builtin_prefetch, \_\_builtin_assume_aligned, \_\_builtin_expect_with_probability, \_\_builtin_unpredictable |  |  | No · Ext | No mapping: diagnosed and the function dropped. The M6.1a header sweep decides whether a standard header needs one (then it moves to M6.2). |
-| \_\_builtin_return_address and \_\_builtin_frame_address |  |  | No · Ext | Not in the writer's name table: a call is diagnosed and the function dropped. |
+| \_\_builtin_prefetch, \_\_builtin\_\_\_clear_cache and \_\_builtin_assume_aligned |  |  | **Yes** · M6.2 | \_\_builtin_prefetch with constant rw (0 or 1) and locality (0 to 3) becomes cir.prefetch (ECIL 1.4 id 22, llvm.prefetch), with the omitted operands 0 and 3; \_\_builtin\_\_\_clear_cache becomes cir.clear_cache (id 23, a nop on x86); \_\_builtin_assume_aligned is dropped, as the writer may always drop an assumption. A constant rw or locality out of range is clamped to zero with a warning, as gcc does (the corpus test builtin-prefetch-1 passes); a non-constant one is diagnosed and the function dropped. |
+| \_\_builtin_return_address and \_\_builtin_frame_address |  |  | **Yes** · M6.2 | A constant level from 0 to 255 becomes cir.return_address or cir.frame_address (ECIL 1.4 ids 24 and 25, llvm.returnaddress and llvm.frameaddress); a level that is not a constant in range is diagnosed (gcc requires a constant; the bound is 255 because each level costs one load in the x86 lowering). Levels above 0 walk the frame pointers of the callers, as in gcc, and are only as good as they are there. |
 | \_\_builtin_apply, \_\_builtin_apply_args and \_\_builtin_return |  |  | No · Ext | No mapping: diagnosed and the function dropped. |
 
 ## Code generation and options
@@ -406,7 +406,7 @@ Flags that make generated code harder to exploit. A flag that eccp does not know
 | --- | --- | --- | --- | --- |
 | PIC code generation |  |  | **Yes** · ≤M5.1 | Code is always generated as PIC (Reloc::PIC\_). PIE linking relies on gcc's default (the gcc driver links a PIE); not verified on the cir-env image. |
 | -fPIC, -fPIE and -fno-pic options |  |  | No · M6.4b | Rejected by eccp as unknown options; the choice is fixed to PIC. |
-| \_FORTIFY_SOURCE |  |  | Ignored · M6.2 | The macro is accepted and glibc picks its \_\_\*\_chk wrappers, but \_\_builtin_object_size is always unknown, so no overflow aborts. |
+| \_FORTIFY_SOURCE |  |  | Partial · M6.2 | With -D_FORTIFY_SOURCE=1, 2 or 3 at -O2 glibc's wrappers pass \_\_builtin_object_size (level 3: the dynamic form) of the destination to \_\_memcpy_chk and the other \_\_\*\_chk functions, which abort on an overflow: memcpy, memmove, memset, strcpy, strncpy, strcat and stpcpy abort where g++ and gcc abort (the M6.2 S3 table; level 3 also for a heap block whose size is a run-time value), and the calls in bounds run, as do in-bounds sprintf, snprintf and open. Three documented gaps. (1) The member-array cases of levels 2 and 3: the string wrappers ask for the closest subobject (type 1) of their own parameter inside the always_inline wrapper, which gcc answers after inlining and cir.objsize (whole objects only) cannot, so a strcpy past a member array inside the object aborts under gcc and not here. (2) The printf family (sprintf, snprintf, ...) and open: their wrappers use \_\_builtin_va_arg_pack, so the wrapper bodies are dropped (silently: they are in a system header, so there is no warning) and the calls go to the plain functions; an overflow is not checked (M6.2b, theme V). (3) The alias wrappers read, getcwd, gethostname, readlink and mbstowcs (and the others that call their own symbol) stay declarations: in-bounds calls run, but an overflow does not abort, where gcc and clang abort; fread, fgets and recv do abort (hardening-fortify-alias-gap.sft.c pins both). Complete in M6.2b. |
 | -fwrapv and -fno-strict-overflow |  |  | No · M6.4a | No option: eccp rejects it as unknown. Only a CHECKING build of the front end honors the environment variable EDG_CIR_WRAPV. Signed overflow is undefined (nsw), as in gcc without the flag. |
 | -fstack-protector, -fstack-protector-strong and -all |  |  | No · M6.4b | Rejected by eccp; no ssp attributes are generated. |
 | -fstack-clash-protection |  |  | No · M6.4b | Rejected by eccp; no probe-stack attribute is generated. |
@@ -432,7 +432,7 @@ What the back end targets and links with. The library supports x86-64 Linux only
 | Linking with clang-compiled objects |  |  | **Yes** · M4 | The same gate step with clang as the other half. |
 | libc++ as the C++ library |  |  | No · M7 | cir-env tests only libstdc++; eccp rejects -stdlib= as an unknown option. |
 | Two-process ECIL files (cpfe-cir to .ecil, then edg-cir) |  |  | **Yes** · M2 | ECIL 1.3 is frozen; the library rejects a stream with a newer major version. |
-| libstdc++ as the C++ library |  |  | Partial · M6.1a | libstdc++ 15.3.1 header sweep (120 headers, C++23 at -O0 and -O2, self-checking): 71 yes, 4 partial (stdfloat: a hexadecimal float32 or bfloat16 literal is diagnosed; iomanip, ostream and sstream work at -O0 and need \_\_builtin_constant_p at -O2), 44 no (\_\_builtin_constant_p M6.2, the \_\_atomic builtins and \_\_builtin_ia32_pause M6.3, \_Complex M6.6a, no_unique_address M6.7, constructs that no milestone covers yet, coroutines after M7), 1 ignored (csetjmp). Per-header rows: libstdcxx.json. Complete in M6.7. |
+| libstdc++ as the C++ library |  |  | Partial · M6.1a | libstdc++ 15.3.1 header sweep (120 headers, C++23 at -O0 and -O2, self-checking): 89 yes, 1 partial (stdfloat: a hexadecimal float32 or bfloat16 literal is diagnosed), 29 no (the \_\_atomic builtins and \_\_builtin_ia32_pause M6.3, \_Complex M6.6a, no_unique_address M6.7, constructs that no milestone covers yet, coroutines after M7), 1 ignored (csetjmp). Per-header rows: libstdcxx.json. Complete in M6.7. |
 | macOS (Mach-O, arm64 and x86-64) |  |  | No · M7 | The library accepts the x86-64 Linux triple only; macOS universal and -static builds are M7. |
 | AArch64 targets |  |  | No · M7 | The writer sends an aarch64 triple; the library rejects it. Waits on upstream CallConvLowering for the target. |
 | 32-bit x86 (ilp32) |  |  | No · after M7 | The writer sends an i386 triple; the library rejects it. |
@@ -440,19 +440,19 @@ What the back end targets and links with. The library supports x86-64 Linux only
 
 ## libstdc++ headers
 
-One row per header that the g++ 15.3.1 libstdc++ of the cir-env image ships (the C++ headers, the \<c...> wrappers, the deprecated headers and the C-compatibility headers). The header sweep (M6.1a) builds one self-checking usage test per header with C++23 (C++26 for the headers that only exist there) at -O0 and -O2. A header that fails is diagnosed by a negative test; where the header works in C++20 the row is partial and a C++20 test proves it. In C++23 most headers include \<numbers> through the ranges support; its \_Float16, bfloat16 and \_Float128 constants are encoded since M6.1c. A header that still fails needs \_\_builtin_constant_p (M6.2), the \_\_atomic builtins (M6.3), a \_Complex constant (M6.6a), or one of a few constructs that M6.7 or no milestone covers; iomanip, ostream and sstream work at -O0 and fail only at -O2.
+One row per header that the g++ 15.3.1 libstdc++ of the cir-env image ships (the C++ headers, the \<c...> wrappers, the deprecated headers and the C-compatibility headers). The header sweep (M6.1a) builds one self-checking usage test per header with C++23 (C++26 for the headers that only exist there) at -O0 and -O2. A header that fails is diagnosed by a negative test; where the header works in C++20 the row is partial and a C++20 test proves it. In C++23 most headers include \<numbers> through the ranges support; its \_Float16, bfloat16 and \_Float128 constants are encoded since M6.1c. Since M6.2 \_\_builtin_constant_p is expressible (a call that survives answers 0 until the optimizer evaluates it), which cleared 18 headers at both levels. A header that still fails needs the \_\_atomic builtins (M6.3), a \_Complex constant (M6.6a), or one of a few constructs that M6.7 or no milestone covers.
 
 ### libstdc++ headers
 
 | Feature | Paper(s) | Macro (value) | CIR | Notes |
 | --- | --- | --- | --- | --- |
-| \<algorithm> |  |  | No · M6.2 | In C++23 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails. |
+| \<algorithm> |  |  | **Yes** · M6.2 |  |
 | \<any> |  |  | **Yes** · M6.1a |  |
 | \<array> |  |  | **Yes** · M6.1a |  |
 | \<atomic> |  |  | No · M6.3 | In C++23 it needs the \_\_atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails. |
 | \<barrier> |  |  | No · M6.3 | In C++23 it needs the \_\_atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails. |
 | \<bit> |  |  | **Yes** · M6.1a |  |
-| \<bitset> |  |  | No · M6.2 | In C++23 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails. |
+| \<bitset> |  |  | **Yes** · M6.2 |  |
 | \<cassert> |  |  | **Yes** · M6.1a |  |
 | \<ccomplex> |  |  | No · M6.6a | In C++23 it needs a \_Complex constant (M6.6a), which the CIR back end cannot express: the definitions are dropped and the build fails. |
 | \<cctype> |  |  | **Yes** · M6.1a |  |
@@ -489,47 +489,47 @@ One row per header that the g++ 15.3.1 libstdc++ of the cir-env image ships (the
 | \<cwchar> |  |  | **Yes** · M6.1a |  |
 | \<cwctype> |  |  | **Yes** · M6.1a |  |
 | \<cxxabi.h> |  |  | **Yes** · M6.1a |  |
-| \<deque> |  |  | No · M6.2 | In C++23 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails. |
+| \<deque> |  |  | **Yes** · M6.2 |  |
 | \<exception> |  |  | **Yes** · M6.1a |  |
-| \<execution> |  |  | No · M6.3 | In C++23 it needs \_\_builtin_constant_p (M6.2) and the \_\_atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails. |
+| \<execution> |  |  | No · M6.3 | In C++23 it needs the \_\_atomic builtins (M6.3: \_\_atomic_load_1 and \_\_atomic_store_1 are the first), which the CIR back end cannot express: the definitions are dropped and the build fails. |
 | \<expected> |  |  | **Yes** · M6.1a |  |
 | \<fenv.h> |  |  | **Yes** · M6.1a | The environment calls work; arithmetic under a changed rounding mode is not covered because FENV_ACCESS is not honored (see c99.fenv_access). |
 | \<filesystem> |  |  | No · M6.3 | In C++23 it needs the \_\_atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails. Before M6.1b W4 it also failed to link in C++20 at -O0 (the defaulted copy constructor of std::\_\_shared_ptr was referenced but not emitted); that constructor is now emitted and the two atomic errors are the ones the negative test records. |
-| \<flat_map> |  |  | No · M6.2 | In C++23 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails. |
-| \<flat_set> |  |  | No · M6.2 | In C++23 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails. |
-| \<format> |  |  | No · M6.7 | In C++23 it needs \_\_builtin_constant_p (M6.2), a \[\[no_unique_address\]\] member initialization (M6.7) and an anonymous-union member with a destructor (unscheduled), which the CIR back end cannot express: the definitions are dropped and the build fails. |
+| \<flat_map> |  |  | **Yes** · M6.2 |  |
+| \<flat_set> |  |  | **Yes** · M6.2 |  |
+| \<format> |  |  | No · M6.7 | In C++23 it needs an initializer of a member of an anonymous union or struct that has a destructor (the first drop; unscheduled) and a \[\[no_unique_address\]\] member initialization (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails. |
 | \<forward_list> |  |  | **Yes** · M6.1c |  |
 | \<fstream> |  |  | **Yes** · M6.1c |  |
 | \<functional> |  |  | **Yes** · M6.1c |  |
-| \<future> |  |  | No · M6.3 | In C++23 it needs \_\_builtin_constant_p (M6.2) and the \_\_atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails. |
+| \<future> |  |  | No · M6.3 | In C++23 it needs the \_\_atomic builtins (M6.3: \_\_atomic_fetch_add_4 is the first; also load, exchange, fetch_or and test_and_set), which the CIR back end cannot express: the definitions are dropped and the build fails. |
 | \<generator> |  |  | No · after M7 | The cpfe-cir configuration disables coroutines, so the header stops with its own #error (std::generator is not declared); --set_flag=coroutines is a command-line error from the CIR back end. |
 | \<initializer_list> |  |  | **Yes** · M6.1a |  |
-| \<iomanip> |  |  | Partial · M6.1c | Works at -O0 (hdr-iomanip). At -O2 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails. Complete in M6.2. |
+| \<iomanip> |  |  | **Yes** · M6.2 |  |
 | \<ios> |  |  | **Yes** · M6.1c |  |
 | \<iosfwd> |  |  | **Yes** · M6.1a |  |
 | \<iostream> |  |  | **Yes** · M6.1c |  |
 | \<istream> |  |  | **Yes** · M6.1c |  |
-| \<iterator> |  |  | No · M6.2 | In C++23 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails. |
+| \<iterator> |  |  | **Yes** · M6.2 |  |
 | \<latch> |  |  | No · M6.3 | In C++23 it needs the \_\_atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails. |
 | \<limits> |  |  | **Yes** · M6.1a |  |
 | \<list> |  |  | **Yes** · M6.1c |  |
-| \<locale> |  |  | No · M6.3 | In C++23 it needs \_\_builtin_constant_p (M6.2) and the \_\_atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails. |
+| \<locale> |  |  | No · M6.3 | In C++23 it needs the \_\_atomic builtins (M6.3: \_\_atomic_fetch_add_4), which the CIR back end cannot express: the definitions are dropped and the build fails. |
 | \<map> |  |  | No · M6.7 | In C++23 it needs a class conditional that does not initialize a variable (unscheduled), which the CIR back end cannot express: the definitions are dropped and the build fails. |
 | \<math.h> |  |  | **Yes** · M6.1a |  |
-| \<memory> |  |  | No · M6.2 | In C++23 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails. |
+| \<memory> |  |  | **Yes** · M6.2 |  |
 | \<memory_resource> |  |  | **Yes** · M6.1c |  |
 | \<mutex> |  |  | **Yes** · M6.1c |  |
 | \<new> |  |  | **Yes** · M6.1a |  |
 | \<numbers> |  |  | **Yes** · M6.1c |  |
 | \<numeric> |  |  | **Yes** · M6.1c |  |
 | \<optional> |  |  | **Yes** · M6.1a |  |
-| \<ostream> |  |  | Partial · M6.1c | Works at -O0 (hdr-ostream). At -O2 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails. Complete in M6.2. |
-| \<print> |  |  | No · M6.7 | In C++23 it needs \_\_builtin_constant_p (M6.2), a \[\[no_unique_address\]\] member initialization (M6.7) and an anonymous-union member with a destructor (unscheduled), which the CIR back end cannot express: the definitions are dropped and the build fails. |
-| \<queue> |  |  | No · M6.2 | In C++23 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails. |
-| \<random> |  |  | No · M6.2 | In C++23 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails. |
+| \<ostream> |  |  | **Yes** · M6.2 |  |
+| \<print> |  |  | No · M6.7 | In C++23 it needs an initializer of a member of an anonymous union or struct that has a destructor (the first drop; unscheduled) and a \[\[no_unique_address\]\] member initialization (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails. |
+| \<queue> |  |  | **Yes** · M6.2 |  |
+| \<random> |  |  | **Yes** · M6.2 |  |
 | \<ranges> |  |  | No · M6.7 | In C++23 it needs a \[\[no_unique_address\]\] member initialization (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails. |
 | \<ratio> |  |  | **Yes** · M6.1a |  |
-| \<regex> |  |  | No · M6.7 | In C++23 it needs \_\_builtin_constant_p (M6.2), the \_\_atomic builtins (M6.3), a class conditional that does not initialize a variable (unscheduled) and an assignment to a class with reusable tail padding (unscheduled), which the CIR back end cannot express: the definitions are dropped and the build fails. |
+| \<regex> |  |  | No · M6.7 | In C++23 it needs the \_\_atomic builtins (M6.3: \_\_atomic_load_8 is the first), then an assignment to a class with reusable tail padding and a class conditional that does not initialize a variable (both unscheduled, planned M6.7 as the later gate), which the CIR back end cannot express: the definitions are dropped and the build fails. |
 | \<scoped_allocator> |  |  | **Yes** · M6.1c |  |
 | \<semaphore> |  |  | No · M6.3 | In C++23 it needs the \_\_atomic builtins (M6.3) and \_\_builtin_ia32_pause (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails. |
 | \<set> |  |  | No · M6.7 | In C++23 it needs a class conditional that does not initialize a variable (unscheduled), which the CIR back end cannot express: the definitions are dropped and the build fails. |
@@ -537,8 +537,8 @@ One row per header that the g++ 15.3.1 libstdc++ of the cir-env image ships (the
 | \<source_location> |  |  | No · M6.7 | In C++23 it needs the source_location address constant (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails. |
 | \<span> |  |  | No · M6.7 | In C++23 it needs a \[\[no_unique_address\]\] member initialization (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails. |
 | \<spanstream> |  |  | No · M6.7 | In C++23 it needs a \[\[no_unique_address\]\] member initialization (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails. |
-| \<sstream> |  |  | Partial · M6.1c | Works at -O0 (hdr-sstream). At -O2 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails. Complete in M6.2. |
-| \<stack> |  |  | No · M6.2 | In C++23 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails. |
+| \<sstream> |  |  | **Yes** · M6.2 |  |
+| \<stack> |  |  | **Yes** · M6.2 |  |
 | \<stacktrace> |  |  | **Yes** · M6.1c |  |
 | \<stdatomic.h> |  |  | No · M6.3 | In C++23 it needs the \_\_atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails. |
 | \<stdbit.h> |  |  | **Yes** · M6.1a | Tested with C++26. |
@@ -548,11 +548,11 @@ One row per header that the g++ 15.3.1 libstdc++ of the cir-env image ships (the
 | \<stdlib.h> |  |  | **Yes** · M6.1a |  |
 | \<stop_token> |  |  | No · M6.3 | In C++23 it needs the \_\_atomic builtins (M6.3) and \_\_builtin_ia32_pause (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails. |
 | \<streambuf> |  |  | **Yes** · M6.1c |  |
-| \<string> |  |  | No · M6.2 | In C++23 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails. |
+| \<string> |  |  | **Yes** · M6.2 |  |
 | \<string_view> |  |  | **Yes** · M6.1c |  |
-| \<syncstream> |  |  | No · M6.2 | In C++23 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails. |
-| \<system_error> |  |  | No · M6.2 | In C++23 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails. |
-| \<text_encoding> |  |  | No · M6.2 | In C++26 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails. |
+| \<syncstream> |  |  | **Yes** · M6.2 |  |
+| \<system_error> |  |  | **Yes** · M6.2 |  |
+| \<text_encoding> |  |  | **Yes** · M6.2 |  |
 | \<tgmath.h> |  |  | No · M6.6a | In C++23 it needs a \_Complex constant (M6.6a), which the CIR back end cannot express: the definitions are dropped and the build fails. |
 | \<thread> |  |  | No · M6.3 | In C++23 it needs the \_\_atomic builtins (M6.3) and \_\_builtin_ia32_pause (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails. |
 | \<tuple> |  |  | **Yes** · M6.1c |  |
@@ -564,5 +564,5 @@ One row per header that the g++ 15.3.1 libstdc++ of the cir-env image ships (the
 | \<utility> |  |  | **Yes** · M6.1c |  |
 | \<valarray> |  |  | **Yes** · M6.1c |  |
 | \<variant> |  |  | **Yes** · M6.1a |  |
-| \<vector> |  |  | No · M6.2 | In C++23 it needs \_\_builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails. |
+| \<vector> |  |  | **Yes** · M6.2 |  |
 | \<version> |  |  | **Yes** · M6.1a | The macros that need coroutines (\_\_cpp_lib_generator) are not defined. |

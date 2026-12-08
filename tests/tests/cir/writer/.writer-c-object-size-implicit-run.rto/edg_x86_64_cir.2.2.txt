@@ -1,0 +1,2 @@
+./a.out
+max 1 min 1

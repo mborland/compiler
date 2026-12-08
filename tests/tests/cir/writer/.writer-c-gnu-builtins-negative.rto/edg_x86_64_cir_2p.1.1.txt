@@ -1,0 +1,37 @@
+fe_only -DTEST_NUMBER=1 --gcc --gnu_version=150000 Test_name.c
+"Test_name.c", line 9: warning: CIR back end: the body of "pre_rw" uses __builtin_prefetch with an rw or locality that is not a constant, which the CIR back end does not support; the function is dropped
+  void pre_rw(const void *p, int rw) { __builtin_prefetch(p, rw); }
+                                                                  ^
+
+"Test_name.c", line 10: warning: CIR back end: the body of "pre_locality" uses __builtin_prefetch with an rw or locality that is not a constant, which the CIR back end does not support; the function is dropped
+  void pre_locality(const void *p, int l) { __builtin_prefetch(p, 0, l); }
+                                                                         ^
+
+"Test_name.c", line 11: warning: CIR back end: the body of "ret_var" uses __builtin_return_address or __builtin_frame_address with a level that is not a constant from 0 to 255, which the CIR back end does not support; the function is dropped
+  void *ret_var(int n) { return __builtin_return_address(n); }
+                                                             ^
+
+"Test_name.c", line 12: warning: CIR back end: the body of "frame_var" uses __builtin_return_address or __builtin_frame_address with a level that is not a constant from 0 to 255, which the CIR back end does not support; the function is dropped
+  void *frame_var(int n) { return __builtin_frame_address(n); }
+                                                              ^
+
+"Test_name.c", line 13: warning: CIR back end: the body of "frame_big" uses __builtin_return_address or __builtin_frame_address with a level that is not a constant from 0 to 255, which the CIR back end does not support; the function is dropped
+  void *frame_big(void) { return __builtin_frame_address(65536); }
+                                                                 ^
+
+"Test_name.c", line 14: warning: CIR back end: the body of "frame_256" uses __builtin_return_address or __builtin_frame_address with a level that is not a constant from 0 to 255, which the CIR back end does not support; the function is dropped
+  void *frame_256(void) { return __builtin_frame_address(256); }
+                                                               ^
+
+"Test_name.c", line 15: warning: CIR back end: the body of "ret_256" uses __builtin_return_address or __builtin_frame_address with a level that is not a constant from 0 to 255, which the CIR back end does not support; the function is dropped
+  void *ret_256(void) { return __builtin_return_address(256); }
+                                                              ^
+
+edg-cir: error [1003]: the definition of 'pre_rw' was dropped: it uses a construct the CIR back end cannot express: __builtin_prefetch with an rw or locality that is not a constant
+edg-cir: error [1003]: the definition of 'pre_locality' was dropped: it uses a construct the CIR back end cannot express: __builtin_prefetch with an rw or locality that is not a constant
+edg-cir: error [1003]: the definition of 'ret_var' was dropped: it uses a construct the CIR back end cannot express: __builtin_return_address or __builtin_frame_address with a level that is not a constant from 0 to 255
+edg-cir: error [1003]: the definition of 'frame_var' was dropped: it uses a construct the CIR back end cannot express: __builtin_return_address or __builtin_frame_address with a level that is not a constant from 0 to 255
+edg-cir: error [1003]: the definition of 'frame_big' was dropped: it uses a construct the CIR back end cannot express: __builtin_return_address or __builtin_frame_address with a level that is not a constant from 0 to 255
+edg-cir: error [1003]: the definition of 'frame_256' was dropped: it uses a construct the CIR back end cannot express: __builtin_return_address or __builtin_frame_address with a level that is not a constant from 0 to 255
+edg-cir: error [1003]: the definition of 'ret_256' was dropped: it uses a construct the CIR back end cannot express: __builtin_return_address or __builtin_frame_address with a level that is not a constant from 0 to 255
+edg-cir: unsupported construct or target

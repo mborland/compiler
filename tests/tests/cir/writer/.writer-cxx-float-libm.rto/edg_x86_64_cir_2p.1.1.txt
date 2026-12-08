@@ -1,0 +1,1 @@
+cpfe -DTEST_NUMBER=1 --c++23 --g++ --gnu_version=150000 --diag_error=cir_warning Test_name.c

@@ -1,0 +1,32 @@
+; CAST bitcast between two integer types of different sizes.  The emitter checks it (spec 8.8: a bitcast is between two
+; pointers, or two integer, floating or vector types of the same size; the
+; pinned verifier accepts any bitcast and LLVM asserts on an invalid one): a
+; format error, exit status 2.  
+; RUN: sed 's/^ecil 1.0/ecil 1.4/' %S/Inputs/header.txt > %t.h
+; RUN: cat %t.h %s > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: %not %edg-cir --emit=llvm %t.ecil 2>&1 | %FileCheck %s
+; RUN: sh -c '%edg-cir --emit=llvm %t.ecil > /dev/null 2>&1; test $? -eq 2'
+
+; CHECK: CAST bitcast between types of different sizes
+
+frame DECLS
+  STR 10 "f"
+  STR 15 "A"
+  TY_RECORD_DECL 60 0 15
+  TY_RECORD_BODY 60 4 4 4 4 1
+  REC_FIELD 1 0 nil nil nil 0
+  TY_FUNC 21 11 0 [1]
+  DECL_FUNC 40 21 0 1 10
+frame REGION
+  FUNC_BEGIN 40 0
+  PARAM 1 1 1 nil 0
+  LOCAL 2 3 nil 8 0
+  LREF 2
+  LREF 1
+  LOAD 0
+  CAST 11 3
+  STORE 0 0
+  FUNC_END 0
+frame END
+  END auto 0

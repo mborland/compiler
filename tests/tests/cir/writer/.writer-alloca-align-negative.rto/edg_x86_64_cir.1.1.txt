@@ -1,8 +1,20 @@
 fe_only -DTEST_NUMBER=1 --c11 --gnu_version=140000 Test_name.c
-"Test_name.c", line 7: warning: CIR back end: the body of "wide" uses __builtin_alloca_with_align with an alignment above 128 bits (16 bytes), which the CIR back end does not support; the function is dropped
-  void wide(unsigned long n) { use(__builtin_alloca_with_align(n, 256)); }
-                                                                         ^
+"Test_name.c", line 13: warning: CIR back end: the body of "unknown" uses __builtin_alloca_with_align with a non-constant alignment, which the CIR back end does not support; the function is dropped
+  }
+  ^
 
-Error: CIR back end: the definition of 'wide' was dropped: it uses a construct the CIR back end cannot express: __builtin_alloca_with_align with an alignment above 128 bits (16 bytes)
+"Test_name.c", line 14: warning: CIR back end: the body of "odd" uses __builtin_alloca_with_align with an alignment that is not a power of two of bytes up to 2^28, which the CIR back end does not support; the function is dropped
+  void odd(unsigned long n) { use(__builtin_alloca_with_align(n, 136)); }
+                                                                        ^
 
-1 error detected in the compilation of "Test_name.c".
+"Test_name.c", line 15: warning: CIR back end: the body of "huge" uses __builtin_alloca_with_align with an alignment that is not a power of two of bytes up to 2^28, which the CIR back end does not support; the function is dropped
+  void huge(unsigned long n) { use(__builtin_alloca_with_align(n, 1UL << 32)); }
+                                                                               ^
+
+Error: CIR back end: the definition of 'unknown' was dropped: it uses a construct the CIR back end cannot express: __builtin_alloca_with_align with a non-constant alignment
+
+Error: CIR back end: the definition of 'odd' was dropped: it uses a construct the CIR back end cannot express: __builtin_alloca_with_align with an alignment that is not a power of two of bytes up to 2^28
+
+Error: CIR back end: the definition of 'huge' was dropped: it uses a construct the CIR back end cannot express: __builtin_alloca_with_align with an alignment that is not a power of two of bytes up to 2^28
+
+3 errors detected in the compilation of "Test_name.c".

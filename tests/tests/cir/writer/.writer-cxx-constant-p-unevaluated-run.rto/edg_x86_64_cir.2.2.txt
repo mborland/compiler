@@ -1,0 +1,11 @@
+./a.out
+with_call 0 g=0
+with_assign 0 g=0
+with_incr 0 x=5
+ctor 0 g=0
+lambda 0 g=0
+template 0 g=0
+pure 1
+pure_fp 1
+plain 0 1 g=0
+local 0 g=0

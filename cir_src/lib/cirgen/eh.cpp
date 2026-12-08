@@ -450,8 +450,11 @@ glvalue of the object is pushed for the initializer.
     entry.object = object;
     entry.slot = slot;
     throws_.push_back(entry);
-    push_glvalue(object, static_cast<uint32_t>(
-                             std::max<uint64_t>(type_align(t->cir), 16)));
+    /* __cxa_allocate_exception aligns the object to 16 bytes whatever the
+       type (ASTContext::getExnObjectAlignment, Itanium: an _Unwind_Exception
+       is double-word aligned); a stronger type alignment is not honored by
+       the runtime, so the stores must not claim it. */
+    push_glvalue(object, 16);
   }
   return ok;
 }  /* a_emitter::throw_begin_record */

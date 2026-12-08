@@ -1,0 +1,103 @@
+edg-cir-ecil-dump -DTEST_NUMBER=1 --gcc --gnu_version=150000 Test_name.c
+"Test_name.c", line 24: warning: CIR back end: the body of "a_effect" uses the builtin function __builtin_assume_aligned, which the CIR back end does not support; the function is dropped
+  }
+  ^
+
+ecil 1.4 features=0x00000012
+frame HEADER
+  STR 1 "x86_64-unknown-linux-gnu"
+  STR 2 ""
+  STR 3 "EDG C/C++ front end 7.0 (ECIL writer)"
+  STR 4 "Test_name.c"
+  TY_INT 1 32 true 4 4
+  TY_INT 2 64 false 8 8
+  TY_INT 3 64 true 8 8
+  HDR_TARGET 1 2 nil 64 64 6
+  HDR_LANG 0 202311 0
+  HDR_PRODUCER 3 4
+  HDR_TYPE_ROLE 3 1
+  HDR_TYPE_ROLE 1 2
+  HDR_TYPE_ROLE 2 3
+frame REGION
+  TY_INT 4 8 false 1 1
+  TY_PTR 5 4
+  TY_FUNC 6 5 0 [5]
+  STR 5 "a_two"
+  DECL_FUNC 7 6 0 0 5
+  DECL_FUNC 7 6 0 129 5
+  STR 6 "p"
+  TY_VOID 8
+  TY_PTR 9 8
+  FUNC_BEGIN 7 0
+  PARAM 1 5 5 6 0
+  BLOCK_BEGIN
+  LREF 1
+  LOAD 0
+  CAST 11 9
+  CAST 11 5
+  RETURN_STMT true
+  BLOCK_END
+  FUNC_END 0
+frame REGION
+  STR 7 "a_three"
+  DECL_FUNC 10 6 0 0 7
+  DECL_FUNC 10 6 0 129 7
+  FUNC_BEGIN 10 0
+  PARAM 1 5 5 6 0
+  BLOCK_BEGIN
+  LREF 1
+  LOAD 0
+  CAST 11 9
+  CAST 11 5
+  RETURN_STMT true
+  BLOCK_END
+  FUNC_END 0
+frame REGION
+  TY_FUNC 11 5 0 [5, 2]
+  STR 8 "a_var"
+  DECL_FUNC 12 11 0 0 8
+  DECL_FUNC 12 11 0 129 8
+  STR 9 "n"
+  FUNC_BEGIN 12 0
+  PARAM 1 5 5 6 0
+  PARAM 2 2 2 9 0
+  BLOCK_BEGIN
+  LREF 1
+  LOAD 0
+  CAST 11 9
+  CAST 11 5
+  RETURN_STMT true
+  BLOCK_END
+  FUNC_END 0
+frame REGION
+  TY_PTR 13 1
+  TY_FUNC 14 1 0 [13]
+  STR 10 "a_load"
+  DECL_FUNC 15 14 0 0 10
+  DECL_FUNC 15 14 0 129 10
+  STR 11 "q"
+  FUNC_BEGIN 15 0
+  PARAM 1 13 13 6 0
+  BLOCK_BEGIN
+  LOCAL 2 13 11 0 0
+  LREF 2
+  LREF 1
+  LOAD 0
+  CAST 11 9
+  CAST 11 13
+  STORE 0 0
+  LREF 2
+  LOAD 0
+  DEREF
+  LOAD 0
+  RETURN_STMT true
+  BLOCK_END
+  FUNC_END 0
+frame REGION supp
+  STR 12 "a_effect"
+  DECL_FUNC 16 6 0 0 12
+  DECL_FUNC 16 6 0 129 12
+  DECL_FUNC 16 6 0 160 12 supp{13: "the builtin function __builtin_assume_aligned"}
+frame GLOBALS
+frame END
+  END 7 0

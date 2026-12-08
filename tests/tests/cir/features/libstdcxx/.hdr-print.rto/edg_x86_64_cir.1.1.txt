@@ -1,15 +1,7 @@
 fe_only -DTEST_NUMBER=1 --c++23 --diag_suppress=cir_warning Test_name.c
-Error: CIR back end: the definition of '_ZN9__gnu_cxx11char_traitsIcE4moveEPcPKcm' was dropped: it uses a construct the CIR back end cannot express: the builtin function __builtin_constant_p (and it is referenced)
-
-Error: CIR back end: the definition of '_ZSt9__advanceIPKDilEvRT_T0_St26random_access_iterator_tag' was dropped: it uses a construct the CIR back end cannot express: the builtin function __builtin_constant_p (and it is referenced)
-
-Error: CIR back end: the definition of '_ZSt9__advanceIPKjlEvRT_T0_St26random_access_iterator_tag' was dropped: it uses a construct the CIR back end cannot express: the builtin function __builtin_constant_p (and it is referenced)
-
 Error: CIR back end: the definition of '_ZNSt8__format16_Optional_localeC1ERKSt6locale' was dropped: it uses a construct the CIR back end cannot express: the initializer of a member of an anonymous union or struct that has a destructor (and it is referenced)
 
 Error: CIR back end: the definition of '_ZNSt8__format16_Optional_localeC2ERKSt6locale' was dropped: it uses a construct the CIR back end cannot express: the initializer of a member of an anonymous union or struct that has a destructor (and it is referenced)
-
-Error: CIR back end: the definition of '_ZSt9__advanceIPKclEvRT_T0_St26random_access_iterator_tag' was dropped: it uses a construct the CIR back end cannot express: the builtin function __builtin_constant_p (and it is referenced)
 
 Error: CIR back end: the definition of '_ZNSt4spanIcLm18446744073709551615EEC1ILm256EEERAT__c' was dropped: it uses a construct the CIR back end cannot express: a constant initialization of a [[no_unique_address]] member (and it is referenced)
 
@@ -19,4 +11,4 @@ Error: CIR back end: the definition of '_ZNSt4spanIcLm18446744073709551615EEC1IL
 
 Error: CIR back end: the definition of '_ZNSt4spanIcLm18446744073709551615EEC2ILm12EEERAT__c' was dropped: it uses a construct the CIR back end cannot express: a constant initialization of a [[no_unique_address]] member (and it is referenced)
 
-10 errors detected in the compilation of "Test_name.c".
+6 errors detected in the compilation of "Test_name.c".

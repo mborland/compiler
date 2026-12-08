@@ -61,8 +61,8 @@ The default steps are:
   cpp-writer-stress crash-sweep ctest
 
 that is the C smoke and corpus (statuses against the recorded expectations),
-the C assembly against the M6.1d baseline (--asm-baseline, default
-~/edg-cir-config/m61d-base-asm: every difference is listed with its class and
+the C assembly against the M6.2 baseline (--asm-baseline, default
+~/edg-cir-config/m62-base-asm: every difference is listed with its class and
 cause; the frame description directives (.cfi_*) are ignored from S1 on,
 when every function gets unwind tables: --no-asm-normalize-cfi shows them;
 personality, lsda and escape directives stay visible), the ASan
@@ -74,7 +74,7 @@ have are gated, against the allowlist tests/.edgy/filters/
 cir-excused-crashes.txt), and the four cir_src presets from clean build
 directories.  About 25 minutes.  Day, stress, rss, perf, modes, cpp-corpus,
 cpp-modes and cpp-asm-diff (the C++ assembly against --cpp-asm-baseline,
-default ~/edg-cir-config/m61c-base-cpp-asm, made with the corpus filter
+default ~/edg-cir-config/m62-base-cpp-asm, made with the corpus filter
 that includes eh/ and rtti/) are left for the gates; name them
 with --steps (they exist in the gate tool).
 
@@ -434,9 +434,9 @@ def main() -> None:
   parser.add_argument('--no-sync', action = 'store_true',
                       help = 'do not rsync (the tree is up to date)')
   parser.add_argument('--asm-baseline', default = '~/edg-cir-config/'
-                      'm61d-base-asm')
+                      'm62-base-asm')
   parser.add_argument('--cpp-asm-baseline', default = '~/edg-cir-config/'
-                      'm61c-base-cpp-asm')
+                      'm62-base-cpp-asm')
   parser.add_argument('--asm-normalize-cfi', action = 'store_true',
                       default = True,
                       help = 'asm-diff steps ignore .cfi_* directives '

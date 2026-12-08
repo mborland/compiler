@@ -1889,6 +1889,44 @@ stored into it when it has been computed).
 }  /* setup_fp_call */
 
 
+static unsigned int builtin_nargs(unsigned int id)
+/*
+Return the nargs the table ECIL_BUILTINS gives the builtin id (0 if the id is
+not in it).
+*/
+{
+  unsigned int  nargs = 0;
+
+  switch (id) {
+#define ECIL_BUILTIN_NARGS_CASE(bname, bid, bnargs, bminor) \
+    case (unsigned int)(bid): nargs = (bnargs); break;
+    ECIL_BUILTINS(ECIL_BUILTIN_NARGS_CASE)
+#undef ECIL_BUILTIN_NARGS_CASE
+    default: break;
+  }  /* switch */
+  return nargs;
+}  /* builtin_nargs */
+
+
+static void emit_builtin_record(an_ecil_frame *frame, unsigned int id,
+                                uint32_t result)
+/*
+BUILTIN id with the operand count the table ECIL_BUILTINS gives it, and the
+result type (0: none).
+*/
+{
+  ecil_rec_begin(frame, eop_builtin);
+  ecil_arg_uint(frame, id);
+  ecil_arg_uint(frame, builtin_nargs(id));
+  if (result == 0) {
+    ecil_arg_nil(frame);
+  } else {
+    ecil_arg_uint(frame, result);
+  }  /* if */
+  ecil_rec_end(frame);
+}  /* emit_builtin_record */
+
+
 static void emit_fp_test(an_ecil_frame *frame, uint32_t lid,
                          unsigned int mask, a_boolean signbit_test)
 /*
@@ -1900,19 +1938,11 @@ Push the bool "the saved value is in the classes of mask" (or its sign bit).
   ecil_rec1(frame, eop_lref, lid);
   ecil_rec1(frame, eop_load, 0);
   if (signbit_test) {
-    ecil_rec_begin(frame, eop_builtin);
-    ecil_arg_uint(frame, (unsigned int)ebi_signbit);
-    ecil_arg_uint(frame, 1);
-    ecil_arg_uint(frame, bool_t);
-    ecil_rec_end(frame);
+    emit_builtin_record(frame, (unsigned int)ebi_signbit, bool_t);
   } else {
     ecil_rec2(frame, eop_const_int,
               ecil_target_int_type(frame), mask);
-    ecil_rec_begin(frame, eop_builtin);
-    ecil_arg_uint(frame, (unsigned int)ebi_is_fp_class);
-    ecil_arg_uint(frame, 2);
-    ecil_arg_uint(frame, bool_t);
-    ecil_rec_end(frame);
+    emit_builtin_record(frame, (unsigned int)ebi_is_fp_class, bool_t);
   }  /* if */
 }  /* emit_fp_test */
 
@@ -1958,11 +1988,7 @@ return an int built from a TERN chain over the saved operand.
     finish_bool_result(frame, node, it->flags);
   } else if (it->b == ECIL_SPECIAL_FP_SIGNBIT) {
     emit_fp_operand_conversion(frame, it, callee);
-    ecil_rec_begin(frame, eop_builtin);
-    ecil_arg_uint(frame, (unsigned int)ebi_signbit);
-    ecil_arg_uint(frame, 1);
-    ecil_arg_uint(frame, bool_t);
-    ecil_rec_end(frame);
+    emit_builtin_record(frame, (unsigned int)ebi_signbit, bool_t);
     finish_bool_result(frame, node, it->flags);
   } else if (it->b == ECIL_SPECIAL_FP_ISINF_SIGN ||
              it->b == ECIL_SPECIAL_FP_FPCLASSIFY) {
@@ -2008,11 +2034,7 @@ return an int built from a TERN chain over the saved operand.
     emit_fp_operand_conversion(frame, it, callee);
     ecil_rec2(frame, eop_const_int,
               ecil_target_int_type(frame), fp_mask(it->b));
-    ecil_rec_begin(frame, eop_builtin);
-    ecil_arg_uint(frame, (unsigned int)ebi_is_fp_class);
-    ecil_arg_uint(frame, 2);
-    ecil_arg_uint(frame, bool_t);
-    ecil_rec_end(frame);
+    emit_builtin_record(frame, (unsigned int)ebi_is_fp_class, bool_t);
     finish_bool_result(frame, node, it->flags);
   }  /* if */
 }  /* emit_fp_call */
@@ -2051,30 +2073,136 @@ value is stored when it has been computed) because it is used twice.
 }  /* setup_clzg_call */
 
 
-/* __builtin_alloca_with_align. */
-
-static void setup_alloca_align_call(an_expr_node_ptr callee)
+static a_boolean constant_through_cast(a_type_ptr           type,
+                                       a_host_large_integer *p_value)
 /*
-Check the alignment operand (in bits).  The library aligns the block to 16
-bytes whatever was asked, so an alignment above 128 bits, or one that is not
-a constant (gcc and clang reject it), is not translated.
+Convert an integer constant by a cast to an integer or bool type, as the cast
+does: a bool is 0 or 1, another type wraps to its width and signedness (at
+most 64 bits).  FALSE for a type that is not one of those.
 */
 {
-  an_expr_node_ptr  arg = (callee->next != NULL) ? callee->next->next : NULL;
+  a_boolean  ok = FALSE;
+  a_type_ptr t = skip_typerefs(type);
 
-  if (arg != NULL) arg = skip_parens(arg);
-  if (arg == NULL || arg->kind != (an_expr_node_kind)enk_constant ||
-      node_constant(arg)->kind != (a_constant_repr_kind)ck_integer) {
+  if (t->kind == tk_integer && is_bool_type(t)) {
+    *p_value = (*p_value != 0) ? 1 : 0;
+    ok = TRUE;
+  } else if (t->kind == tk_integer && t->size > 0 &&
+             t->size * targ_char_bit <= 64) {
+    unsigned int  bits = (unsigned int)(t->size * targ_char_bit);
+    uint64_t      mask = bits == 64 ? ~(uint64_t)0 :
+                                      (((uint64_t)1 << bits) - 1);
+    uint64_t      u = (uint64_t)*p_value & mask;
+
+    if (int_type_is_signed(t) && bits < 64 &&
+        (u & ((uint64_t)1 << (bits - 1))) != 0) {
+      *p_value = (a_host_large_integer)((int64_t)(u | ~mask));
+    } else if (int_type_is_signed(t) && bits == 64) {
+      *p_value = (a_host_large_integer)(int64_t)u;
+    } else {
+      *p_value = (a_host_large_integer)u;
+    }  /* if */
+    ok = TRUE;
+  }  /* if */
+  return ok;
+}  /* constant_through_cast */
+
+
+#define BUILTIN_MAX_CASTS 8u
+
+static a_boolean builtin_int_constant(an_expr_node_ptr node,
+                                      a_host_large_integer *p_value)
+/*
+Return TRUE if the operand is an integer constant (through parentheses and
+casts), with its value in *p_value, converted by each of the casts (a cast to
+bool of 2 is 1).  A chain of more than BUILTIN_MAX_CASTS casts, or a cast to a
+type that is not an integer type, is not a constant here.
+*/
+{
+  a_boolean         found = FALSE;
+  an_expr_node_ptr  casts[BUILTIN_MAX_CASTS];
+  unsigned int      num_casts = 0;
+  a_boolean         ok = TRUE;
+
+  for (;;) {
+    node = skip_parens(node);
+    if (node->kind == (an_expr_node_kind)enk_operation &&
+        node->variant.operation.kind == eok_cast &&
+        node->variant.operation.operands != NULL) {
+      if (num_casts == BUILTIN_MAX_CASTS) {
+        ok = FALSE;
+        break;
+      }  /* if */
+      casts[num_casts++] = node;
+      node = node->variant.operation.operands;
+    } else {
+      break;
+    }  /* if */
+  }  /* for */
+  if (ok && node->kind == (an_expr_node_kind)enk_constant &&
+      node_constant(node)->kind == (a_constant_repr_kind)ck_integer) {
+    a_boolean  ovflo = FALSE;
+
+    *p_value = value_of_integer_constant(node_constant(node), &ovflo);
+    found = !ovflo;
+    while (found && num_casts > 0) {
+      found = constant_through_cast(casts[--num_casts]->type, p_value);
+    }  /* while */
+  }  /* if */
+  return found;
+}  /* builtin_int_constant */
+
+
+static unsigned int builtin_operand_count(an_expr_node_ptr callee)
+/*
+Return the number of operands of a call.
+*/
+{
+  unsigned int      n = 0;
+  an_expr_node_ptr  a;
+
+  for (a = callee->next; a != NULL; a = a->next) n++;
+  return n;
+}  /* builtin_operand_count */
+
+
+/* __builtin_alloca_with_align. */
+
+static void setup_alloca_align_call(an_ecil_frame *frame, a_code_item *it,
+                                    an_expr_node_ptr callee)
+/*
+Check the size (an integer) and the alignment operand (in bits).  The library
+aligns BUILTIN alloca to 16 bytes, so an alignment of up to 128 bits is that
+(it->a is 0); a larger constant power of two of bytes, up to
+ECIL_ALLOCA_ALIGN_MAX, is sent as alloca_aligned with it as it->a.  One that is
+not a constant (gcc and clang reject it), is not a whole power of two of bytes
+or is too large is not translated.
+*/
+{
+  uint32_t              st = callee->next != NULL ?
+                             ecil_type_id(frame, callee->next->type) : 0;
+  a_host_large_integer  bits = 0;
+
+  it->a = 0;
+  if (st == 0 || info_of(st)->kind != egk_int) {
+    ecil_note_unsupported("__builtin_alloca_with_align with a size that is "
+                          "not an integer");
+  } else if (callee->next->next == NULL ||
+             !builtin_int_constant(callee->next->next, &bits)) {
     ecil_note_unsupported("__builtin_alloca_with_align with a non-constant "
                           "alignment");
-  } else {
-    a_boolean             ovflo = FALSE;
-    a_host_large_integer  bits =
-                  value_of_integer_constant(node_constant(arg), &ovflo);
+  } else if (bits < 0) {
+    ecil_note_unsupported("__builtin_alloca_with_align with an invalid "
+                          "alignment");
+  } else if (bits > 128) {
+    a_host_large_integer  bytes = bits / 8;
 
-    if (ovflo || bits < 0 || bits > 128) {
+    if (bits % 8 != 0 || (bytes & (bytes - 1)) != 0 ||
+        bytes > (a_host_large_integer)ECIL_ALLOCA_ALIGN_MAX) {
       ecil_note_unsupported("__builtin_alloca_with_align with an alignment "
-                            "above 128 bits (16 bytes)");
+                            "that is not a power of two of bytes up to 2^28");
+    } else {
+      it->a = (uint32_t)bytes;
     }  /* if */
   }  /* if */
 }  /* setup_alloca_align_call */
@@ -2086,11 +2214,7 @@ static void emit_count_builtin(an_ecil_frame *frame, unsigned int id,
 BUILTIN clz or ctz of the value on top of the stack, with result type rt.
 */
 {
-  ecil_rec_begin(frame, eop_builtin);
-  ecil_arg_uint(frame, id);
-  ecil_arg_uint(frame, 1);
-  ecil_arg_uint(frame, rt);
-  ecil_rec_end(frame);
+  emit_builtin_record(frame, id, rt);
 }  /* emit_count_builtin */
 
 
@@ -2379,12 +2503,139 @@ levels is a chain of casts (emit_base_chain).
                                        of c above 8, and read back. */
 
 
-static a_boolean expression_is_pure(an_expr_node_ptr node)
+static a_boolean pure_stack_push(size_t *p_size, an_expr_node_ptr node)
+/*
+Push a node on the stack of the walk of expression_is_safe; FALSE if out of
+memory.
+*/
+{
+  a_boolean  ok = TRUE;
+
+  if (*p_size == pure_stack_capacity) {
+    size_t            new_capacity = pure_stack_capacity == 0 ? 64 :
+                                     pure_stack_capacity * 2;
+    an_expr_node_ptr  *new_stack = (an_expr_node_ptr *)realloc(
+                          pure_stack, new_capacity * sizeof(an_expr_node_ptr));
+
+    if (new_stack == NULL) {
+      ok = FALSE;
+    } else {
+      pure_stack = new_stack;
+      pure_stack_capacity = new_capacity;
+    }  /* if */
+  }  /* if */
+  if (ok) pure_stack[(*p_size)++] = node;
+  return ok;
+}  /* pure_stack_push */
+
+
+static a_boolean class_has_vbases(a_type_ptr type);
+
+
+static a_boolean class_cast_has_vbases(an_expr_node_ptr node)
+/*
+Return TRUE if a base or derived class conversion (of an object or of a
+pointer or reference to one) involves a class with virtual bases: finding the
+base reads the object.
+*/
+{
+  a_type_ptr  to = skip_typerefs(node->type);
+  a_type_ptr  from = skip_typerefs(node->variant.operation.operands->type);
+
+  if (is_pointer_type(to) || is_reference_type(to)) {
+    to = skip_typerefs(to->variant.pointer.type);
+  }  /* if */
+  if (is_pointer_type(from) || is_reference_type(from)) {
+    from = skip_typerefs(from->variant.pointer.type);
+  }  /* if */
+  return class_has_vbases(to) || class_has_vbases(from);
+}  /* class_cast_has_vbases */
+
+
+#define ADDR_REJECT 0u          /* Not trap-free. */
+#define ADDR_OK     1u          /* Trap-free; value operands to walk. */
+#define ADDR_OTHER  2u          /* Not a form of the address walk. */
+#define ADDR_MAX_HEADS 8u       /* The value operands of one address. */
+
+static unsigned int address_walk(an_expr_node_ptr node,
+                                an_expr_node_ptr *heads,
+                                unsigned int     *p_num)
+/*
+The operand of & or of an array-to-pointer conversion is a glvalue whose
+address is computed and nothing is read: a variable, a member selection
+(x.m, p->m: a reference member is read to find the object, so it is not
+trap-free) of such a glvalue or of a pointer value, and a subscript of an
+array glvalue or of a pointer value.  heads (ADDR_MAX_HEADS of them) receive
+the operand lists that are values and are walked as such; a chain that needs
+more is not a form of the walk (ADDR_OTHER).  A conversion to a base or
+derived class is passed through unless it involves virtual bases.
+*/
+{
+  unsigned int  result = ADDR_OK;
+
+  *p_num = 0;
+  node = skip_parens(node);
+  while (node != NULL && result == ADDR_OK) {
+    an_expr_node_ptr  next = NULL;
+
+    if (node->kind == (an_expr_node_kind)enk_variable) {
+      /* Its address (that of a thread_local variable that may need its
+         dynamic initialization is not free of effects). */
+      if (ecil_var_is_thread_local(node_variable(node)) &&
+          (node_variable(node)->init_kind == (an_init_kind)initk_dynamic ||
+           node_variable(node)->storage_class == (a_storage_class)sc_extern)) {
+        result = ADDR_REJECT;
+      }  /* if */
+    } else if (node->kind != (an_expr_node_kind)enk_operation ||
+               node->variant.operation.operands == NULL) {
+      result = ADDR_OTHER;
+    } else {
+      an_expr_operator_kind  k = node->variant.operation.kind;
+      an_expr_node_ptr       ops = node->variant.operation.operands;
+
+      if (*p_num + 2 > ADDR_MAX_HEADS) {
+        result = ADDR_OTHER;
+      } else if (k == eok_dot_field || k == eok_points_to_field) {
+        if (ops->next == NULL ||
+            ops->next->kind != (an_expr_node_kind)enk_field ||
+            is_reference_type(skip_typerefs(node_field(ops->next)->type))) {
+          result = ADDR_REJECT;
+        } else if (k == eok_dot_field) {
+          next = skip_parens(ops);
+        } else {
+          heads[(*p_num)++] = ops;
+        }  /* if */
+      } else if (k == eok_subscript && ops->next != NULL) {
+        if (is_array_type(skip_typerefs(ops->type))) {
+          heads[(*p_num)++] = ops->next;
+          next = skip_parens(ops);
+        } else {
+          heads[(*p_num)++] = ops;
+        }  /* if */
+      } else if ((k == eok_base_class_cast || k == eok_derived_class_cast) &&
+                 !class_cast_has_vbases(node)) {
+        next = skip_parens(ops);
+      } else {
+        result = ADDR_OTHER;
+      }  /* if */
+    }  /* if */
+    node = next;
+  }  /* while */
+  return result;
+}  /* address_walk */
+
+
+static a_boolean expression_is_safe(an_expr_node_ptr node,
+                                    a_boolean        trap_free)
 /*
 Return TRUE if evaluating the expression has no side effects: it only reads
 variables and memory (not volatile), through conversions, member selections,
 indirections, subscripts and arithmetic.  Anything else (a call, an
 assignment, an increment, a temporary) is treated as having side effects.
+With trap_free it also cannot trap: no division or remainder and no read
+through a pointer (an indirection, a subscript, ->); reading a named variable
+or parameter, or a reference, is fine.  Only then is pointer arithmetic
+(padd, psubtract) allowed: the other users keep their streams.
 The walk uses an explicit stack that is kept between the calls.
 */
 {
@@ -2423,8 +2674,33 @@ The walk uses an explicit stack that is kept between the calls.
         unsigned int           opcode = 0;
         unsigned int           cmp = 0;
 
-        if (!is_assignment_operator(k) &&
+        an_expr_node_ptr       heads[ADDR_MAX_HEADS];
+        unsigned int           num_heads = 0;
+        unsigned int           walk = ADDR_OTHER;
+
+        if (trap_free && (k == eok_address_of || k == eok_array_to_pointer)) {
+          walk = address_walk(current->variant.operation.operands, heads,
+                              &num_heads);
+        }  /* if */
+        if (walk == ADDR_REJECT ||
+            (trap_free && (k == eok_base_class_cast ||
+                           k == eok_derived_class_cast) &&
+             class_cast_has_vbases(current))) {
+          pure = FALSE;
+        } else if (walk == ADDR_OK) {
+          /* The glvalue's address: only its value operands are walked. */
+          unsigned int  h;
+
+          for (h = 0; h < num_heads && pure; h++) {
+            an_expr_node_ptr  list;
+
+            for (list = heads[h]; list != NULL && pure; list = list->next) {
+              pure = pure_stack_push(&size, list);
+            }  /* for */
+          }  /* for */
+        } else if (!is_assignment_operator(k) &&
             (k == eok_cast || k == eok_lvalue_adjust ||
+             (trap_free && (k == eok_padd || k == eok_psubtract)) ||
              k == eok_class_rvalue_adjust || k == eok_base_class_cast ||
              k == eok_derived_class_cast || k == eok_subscript ||
              k == eok_indirect || k == eok_ref_indirect ||
@@ -2433,7 +2709,10 @@ The walk uses an explicit stack that is kept between the calls.
              k == eok_not || k == eok_negate || k == eok_complement ||
              k == eok_unary_plus || k == eok_land || k == eok_lor ||
              k == eok_comma || k == eok_question || k == eok_pdiff ||
-             operator_opcode(k, &opcode) || comparison_kind(k, &cmp))) {
+             operator_opcode(k, &opcode) || comparison_kind(k, &cmp)) &&
+            !(trap_free &&
+              (k == eok_divide || k == eok_remainder || k == eok_indirect ||
+               k == eok_subscript || k == eok_points_to_field))) {
           operand = current->variant.operation.operands;
         } else {
           pure = FALSE;
@@ -2442,28 +2721,33 @@ The walk uses an explicit stack that is kept between the calls.
         pure = FALSE;
       }  /* if */
       while (pure && operand != NULL) {
-        if (size == pure_stack_capacity) {
-          size_t            new_capacity = pure_stack_capacity == 0 ? 64 :
-                                           pure_stack_capacity * 2;
-          an_expr_node_ptr  *new_stack = (an_expr_node_ptr *)realloc(
-                          pure_stack, new_capacity * sizeof(an_expr_node_ptr));
-
-          if (new_stack == NULL) {
-            pure = FALSE;
-          } else {
-            pure_stack = new_stack;
-            pure_stack_capacity = new_capacity;
-          }  /* if */
-        }  /* if */
-        if (pure) {
-          pure_stack[size++] = operand;
-          operand = operand->next;
-        }  /* if */
+        pure = pure_stack_push(&size, operand);
+        operand = operand->next;
       }  /* while */
     }  /* if */
   }  /* while */
   return pure;
+}  /* expression_is_safe */
+
+
+static a_boolean expression_is_pure(an_expr_node_ptr node)
+/*
+Return TRUE if evaluating the expression has no side effects.
+*/
+{
+  return expression_is_safe(node, FALSE);
 }  /* expression_is_pure */
+
+
+static a_boolean expression_is_trap_free(an_expr_node_ptr node)
+/*
+Return TRUE if evaluating the expression has no side effects and cannot trap
+(no division, remainder or read through a pointer): what an operand sent to
+a builtin that the optimizer may drop must be, since gcc never evaluates it.
+*/
+{
+  return expression_is_safe(node, TRUE);
+}  /* expression_is_trap_free */
 
 
 static an_expr_node_ptr loop_condition(an_expr_node_ptr cond)
@@ -3506,6 +3790,326 @@ the dispatch.
 }  /* setup_virtual_call */
 
 
+static void emit_half_bits(an_ecil_frame *frame, uint32_t half_t,
+                           uint64_t mask)
+/*
+The half operand on top of the stack as its 16-bit pattern with mask applied
+(IEEE abs and copySign are bit operations: a float round trip would quiet a
+signaling NaN).
+*/
+{
+  uint32_t  u16 = ecil_intern_int_type(frame, 16, FALSE, 2, 2);
+
+  (void)half_t;
+  emit_cast(frame, (unsigned int)eck_bitcast, u16);
+  ecil_rec2(frame, eop_const_int, u16, mask);
+  ecil_rec1(frame, eop_bit_and, 0);
+}  /* emit_half_bits */
+
+
+static void emit_half_libm_call(an_ecil_frame   *frame,
+                                a_code_item     *it,
+                                an_expr_node_ptr node,
+                                an_expr_node_ptr callee)
+/*
+A half-precision libm builtin (L1): the operands are on the stack, each
+already converted to float except the last.  Convert it, call the float
+function (it->a is its table index, see ecil_half_libm_lookup) and convert
+the result back to the type of the call.
+*/
+{
+  uint32_t          float_t = ecil_target_float_type(frame);
+  uint32_t          result_t = ecil_type_id(frame, node->type);
+  uint32_t          last_t = 0;
+  uint32_t          ft = 0;
+  uint32_t          fgid;
+  const char        *float_name = NULL;
+  unsigned int      nparams = 0;
+  unsigned int      bits = 0;
+  an_expr_node_ptr  last = callee->next;
+
+  ecil_half_libm_info(it->a, &float_name, &nparams, &bits);
+  while (last != NULL && last->next != NULL) last = last->next;
+  if (last != NULL) last_t = ecil_type_id(frame, last->type);
+  if (bits != 0 && last_t != 0 && result_t != 0) {
+    /* fabs: the pattern without the sign; copysign: the first operand's
+       pattern without the sign (done when it was complete) or the sign of
+       the last. */
+    emit_half_bits(frame, last_t, bits == 1 ? 0x7FFFu : 0x8000u);
+    if (bits == 2) ecil_rec1(frame, eop_bit_or, 0);
+    emit_cast(frame, (unsigned int)eck_bitcast, result_t);
+  } else if (last_t != 0 && float_t != 0 && result_t != 0) {
+    emit_convert(frame, last_t, float_t);
+    fgid = ecil_libm_function(frame, float_name, float_t, 0, nparams, &ft);
+    if (fgid != 0 && ft != 0 && ecil_unsupported_reason == NULL) {
+      ecil_rec_begin(frame, eop_call);
+      ecil_arg_uint(frame, fgid);
+      ecil_arg_uint(frame, ft);
+      ecil_arg_uint(frame, nparams);
+      ecil_arg_uint(frame, 0);
+      ecil_rec_end(frame);
+      emit_convert(frame, float_t, result_t);
+    }  /* if */
+  }  /* if */
+}  /* emit_half_libm_call */
+
+
+static void emit_libm_conv_call(an_ecil_frame   *frame,
+                                a_code_item     *it,
+                                an_expr_node_ptr node,
+                                an_expr_node_ptr callee)
+/*
+A GNU math builtin that is a libm call and a conversion of the result (X1:
+pow10, ifloor, lceil, irint ...): the operand is on the stack, of the floating
+type of the libm function.  Call it, then convert its result (long for lrint
+and lround, which irint and iround are, as in gcc) to the type of the call.
+*/
+{
+  const char    *libm_name = NULL;
+  uint32_t      float_t = ecil_type_id(frame, callee->next->type);
+  uint32_t      result_t = ecil_type_id(frame, node->type);
+  uint32_t      ft = 0;
+  uint32_t      fgid;
+  uint32_t      libm_result_t = ecil_libm_conv_wide(it->a) ?
+                                ecil_target_long_type(frame) : float_t;
+  unsigned int  index = it->a;
+
+  libm_name = ecil_libm_conv_name(index);
+  if (float_t != 0 && result_t != 0 && libm_name != NULL &&
+      info_of(float_t)->kind == egk_float) {
+    fgid = ecil_libm_function(frame, libm_name, float_t, libm_result_t, 1,
+                              &ft);
+    if (fgid != 0 && ft != 0 && ecil_unsupported_reason == NULL) {
+      ecil_rec_begin(frame, eop_call);
+      ecil_arg_uint(frame, fgid);
+      ecil_arg_uint(frame, ft);
+      ecil_arg_uint(frame, 1);
+      ecil_arg_uint(frame, 0);
+      ecil_rec_end(frame);
+      emit_convert(frame, libm_result_t, result_t);
+    }  /* if */
+  } else if (ecil_unsupported_reason == NULL) {
+    ecil_note_unsupported("a math builtin with an operand that is not a "
+                          "floating type");
+  }  /* if */
+}  /* emit_libm_conv_call */
+
+
+/* What result type a builtin's BUILTIN record needs. */
+#define RESULT_SIZE    1u       /* An unsigned integer as wide as a pointer. */
+#define RESULT_POINTER 2u       /* A pointer type. */
+
+static uint32_t builtin_result_type(an_ecil_frame *frame,
+                                    uint32_t      result_gid,
+                                    unsigned int  want,
+                                    uint32_t      *p_convert_from,
+                                    const char    *name)
+/*
+Return the type for the t operand of the BUILTIN record of a builtin whose
+result must be of the kind want (the library rejects a stream that breaks it,
+spec 14: a size, or a pointer).  The call's own type is that when it is: an
+old --gnu_version has the front end declare the builtin implicitly, with an int
+result.  Otherwise, for an integer call type, the record's type is the wanted
+one and *p_convert_from is it, for the CAST that follows; for any other call
+type the builtin is unsupported (0 is returned).
+*/
+{
+  uint32_t  t = result_gid;
+  uint32_t  sizet = ecil_target_uintptr_type(frame);
+  a_boolean ok = result_gid != 0;
+
+  *p_convert_from = 0;
+  if (ok && want == RESULT_SIZE && result_gid != sizet) {
+    ok = info_of(result_gid)->kind == egk_int;
+    t = sizet;
+  } else if (ok && want == RESULT_POINTER &&
+             info_of(result_gid)->kind != egk_ptr) {
+    ok = info_of(result_gid)->kind == egk_int;
+    t = ecil_ptr_type(frame, ecil_void_type(frame));
+  }  /* if */
+  if (!ok || t == 0) {
+    char  reason[160];
+
+    (void)snprintf(reason, sizeof(reason), "a call of %.100s whose result is "
+                   "not of the type the builtin needs", name);
+    ecil_note_unsupported(reason);
+    t = 0;
+  } else if (t != result_gid) {
+    *p_convert_from = t;
+  }  /* if */
+  return t;
+}  /* builtin_result_type */
+
+
+static void setup_prefetch_call(an_ecil_frame *frame, a_code_item *it,
+                                an_expr_node_ptr callee)
+/*
+__builtin_prefetch(p, rw, locality): p is pushed; rw (0 or 1, default 0) and
+locality (0 to 3, default 3) must be constants, sent as CONST_INTs after it
+(it->a holds them).  As gcc does, a constant out of range is 0, with a
+warning.  The call has no value.
+*/
+{
+  unsigned int          n = builtin_operand_count(callee);
+  a_host_large_integer  rw = 0;
+  a_host_large_integer  locality = 3;
+  a_boolean             out_of_range = FALSE;
+  uint32_t              pt = n >= 1 ? ecil_type_id(frame, callee->next->type)
+                                    : 0;
+
+  if (n < 1 || n > 3 || pt == 0 || info_of(pt)->kind != egk_ptr) {
+    ecil_note_unsupported("__builtin_prefetch without a pointer operand or "
+                          "with more than three operands");
+  } else if ((n >= 2 && !builtin_int_constant(callee->next->next, &rw)) ||
+             (n == 3 && !builtin_int_constant(callee->next->next->next,
+                                              &locality))) {
+    ecil_note_unsupported("__builtin_prefetch with an rw or locality that is "
+                          "not a constant");
+  } else {
+    if (n >= 2 && (rw < 0 || rw > 1)) {
+      rw = 0;
+      out_of_range = TRUE;
+    }  /* if */
+    if (n == 3 && (locality < 0 || locality > 3)) {
+      locality = 0;
+      out_of_range = TRUE;
+    }  /* if */
+    if (out_of_range) {
+      cir_be_warning("the rw or locality argument of __builtin_prefetch is "
+                     "out of range (0 or 1; 0 to 3); using zero");
+    }  /* if */
+    it->a = (uint32_t)rw | ((uint32_t)locality << 4);
+  }  /* if */
+}  /* setup_prefetch_call */
+
+
+static void setup_frame_call(a_code_item *it, an_expr_node_ptr callee)
+/*
+__builtin_return_address(level) and __builtin_frame_address(level): the level
+must be a constant from 0 to ECIL_FRAME_LEVEL_MAX; it is sent as a CONST_INT
+(it->a), the operand is not pushed.
+*/
+{
+  a_host_large_integer  level = 0;
+
+  if (builtin_operand_count(callee) != builtin_nargs((unsigned int)
+                                                   ebi_return_address) ||
+      !builtin_int_constant(callee->next, &level) || level < 0 ||
+      level > (a_host_large_integer)ECIL_FRAME_LEVEL_MAX) {
+    ecil_note_unsupported("__builtin_return_address or "
+                          "__builtin_frame_address with a level that is not "
+                          "a constant from 0 to 255");
+  } else {
+    it->a = (uint32_t)level;
+  }  /* if */
+  it->cursor = NULL;
+}  /* setup_frame_call */
+
+
+static void setup_operand_kinds(an_ecil_frame *frame, an_expr_node_ptr callee,
+                                unsigned int id, const char *name)
+/*
+The operands of __builtin___clear_cache (two pointers) and of the powi family
+(a floating value, an int) as the library needs them (spec 14); otherwise the
+builtin is unsupported.
+*/
+{
+  uint32_t  a = callee->next != NULL ? ecil_type_id(frame, callee->next->type)
+                                     : 0;
+  uint32_t  b = (callee->next != NULL && callee->next->next != NULL) ?
+                ecil_type_id(frame, callee->next->next->type) : 0;
+  a_boolean ok = a != 0 && b != 0 &&
+                 builtin_operand_count(callee) == builtin_nargs(id);
+
+  if (ok && id == (unsigned int)ebi_clear_cache) {
+    ok = info_of(a)->kind == egk_ptr && info_of(b)->kind == egk_ptr;
+  } else if (ok) {
+    ok = info_of(a)->kind == egk_float && info_of(b)->kind == egk_int &&
+         info_of(b)->bits == 32 && info_of(b)->is_signed;
+  }  /* if */
+  if (!ok) note_unsupported_builtin(name);
+}  /* setup_operand_kinds */
+
+
+static a_boolean assume_aligned_is_droppable(an_expr_node_ptr callee)
+/*
+Return TRUE if a call of __builtin_assume_aligned has a pointer and one or two
+more operands, none of which has a side effect: the call is its pointer.
+*/
+{
+  a_boolean         ok = callee->next != NULL && callee->next->next != NULL;
+  unsigned int      n = 0;
+  an_expr_node_ptr  a;
+
+  for (a = callee->next; ok && a != NULL; a = a->next) {
+    if (++n > 3 || (n > 1 && !expression_is_pure(a))) ok = FALSE;
+  }  /* for */
+  return ok;
+}  /* assume_aligned_is_droppable */
+
+
+static a_boolean is_object_size_name(const char *name,
+                                     a_boolean  *p_dynamic)
+/*
+Return TRUE for __builtin_object_size, and for __builtin_dynamic_object_size
+with *p_dynamic set.
+*/
+{
+  a_boolean  found = FALSE;
+
+  *p_dynamic = FALSE;
+  if (name != NULL) {
+    if (strcmp(name, "__builtin_object_size") == 0) {
+      found = TRUE;
+    } else if (strcmp(name, "__builtin_dynamic_object_size") == 0) {
+      found = TRUE;
+      *p_dynamic = TRUE;
+    }  /* if */
+  }  /* if */
+  return found;
+}  /* is_object_size_name */
+
+
+/* What to do with a call of __builtin_object_size. */
+#define OBJSIZE_DIAGNOSE 0u   /* The kind is not a constant 0 to 3. */
+#define OBJSIZE_UNKNOWN  1u   /* Answer the unknown constant. */
+#define OBJSIZE_SEND     2u   /* The pointer, CONST_INT kind, BUILTIN. */
+
+static unsigned int object_size_plan(an_ecil_frame   *frame,
+                                     an_expr_node_ptr callee,
+                                     a_boolean        dynamic,
+                                     uint32_t         *p_kind)
+/*
+Decide what a call of __builtin_object_size (or the dynamic form) becomes.  The
+kind (the second operand, through parentheses and casts, converted by them)
+must be a constant 0 to 3 and the first operand a pointer, else the call is
+diagnosed.  Type 3, or a pointer that is not free of
+side effects and traps (gcc never evaluates it), gives the unknown constant;
+otherwise the call is sent, with *p_kind the kind operand of BUILTIN
+object_size (the type, and ECIL_OBJECT_SIZE_DYNAMIC for the dynamic form).
+*/
+{
+  unsigned int      plan = OBJSIZE_DIAGNOSE;
+  an_expr_node_ptr  ptr = callee->next;
+  an_expr_node_ptr  kind = (ptr != NULL) ? ptr->next : NULL;
+
+  *p_kind = 0;
+  if (kind != NULL && kind->next == NULL) {
+    a_host_large_integer  value = 0;
+    uint32_t              pt = ecil_type_id(frame, ptr->type);
+
+    if (builtin_int_constant(kind, &value) && value >= 0 && value <= 3 &&
+        pt != 0 && info_of(pt)->kind == egk_ptr) {
+      *p_kind = (uint32_t)value |
+                (dynamic ? (uint32_t)ECIL_OBJECT_SIZE_DYNAMIC : 0u);
+      plan = (value == 3 || !expression_is_trap_free(ptr)) ?
+                                              OBJSIZE_UNKNOWN : OBJSIZE_SEND;
+    }  /* if */
+  }  /* if */
+  return plan;
+}  /* object_size_plan */
+
+
 static void do_call(an_ecil_frame *frame, size_t idx)
 /*
 eok_call: callee (unless direct), arguments in order, then CALL.  The member
@@ -3533,6 +4137,9 @@ as their first argument: its address (for x.f) is the object pointer.
                   call_op = node->variant.operation.kind;
     a_boolean     is_member_call = call_op == eok_dot_member_call ||
                                    call_op == eok_points_to_member_call;
+    a_boolean     obj_dynamic = FALSE;
+    unsigned int  obj_plan = OBJSIZE_DIAGNOSE;
+    uint32_t      obj_kind = 0;
 
     /* Look through (*f), (&f) and parentheses to a named routine. */
     while (c != NULL &&
@@ -3599,25 +4206,35 @@ as their first argument: its address (for x.f) is the object pointer.
         }  /* if */
       }  /* if */
     }  /* if */
-    if (direct != NULL && direct->source_corresp.name != NULL &&
-        (strcmp(direct->source_corresp.name, "__builtin_object_size") == 0 ||
-         strcmp(direct->source_corresp.name,
-                "__builtin_dynamic_object_size") == 0) &&
-        callee->next != NULL && callee->next->next != NULL &&
-        callee->next->next->kind == (an_expr_node_kind)enk_constant) {
+    if (direct != NULL &&
+        is_object_size_name(direct->source_corresp.name, &obj_dynamic)) {
+      obj_plan = object_size_plan(frame, callee, obj_dynamic, &obj_kind);
+    }  /* if */
+    if (obj_plan == OBJSIZE_UNKNOWN) {
       /* The object size is unknown to the code generator: GCC's answer is
          (size_t)-1 (0 for the minimum-size kinds 2 and 3). */
-      a_boolean   ovflo = FALSE;
-      long        kind = (long)value_of_integer_constant(
-                              node_constant(callee->next->next), &ovflo);
       uint32_t    t = ecil_type_id(frame, node->type);
+      uint32_t    from = 0;
+      uint32_t    rt = builtin_result_type(frame, t, RESULT_SIZE, &from,
+                                           "__builtin_object_size");
 
-      if (t != 0) {
-        ecil_rec2(frame, eop_const_int, t,
-                  (kind & 2) != 0 ? (uint64_t)0 : ~(uint64_t)0);
+      if (rt != 0) {
+        ecil_rec2(frame, eop_const_int, rt,
+                  (obj_kind & 2) != 0 ? (uint64_t)0 : ~(uint64_t)0);
+        if (from != 0) emit_convert(frame, from, t);
         finish_value(frame, it->flags);
       }  /* if */
       code_stack_size--;
+      done = TRUE;
+    } else if (direct != NULL && direct->source_corresp.name != NULL &&
+               strcmp(direct->source_corresp.name,
+                      "__builtin_assume_aligned") == 0 &&
+               assume_aligned_is_droppable(callee)) {
+      /* The pointer: the alignment and the offset only state an assumption,
+         which the code generator may ignore, and are not evaluated (they have
+         no side effects). */
+      it->entry = callee->next;
+      it->phase = 0;
       done = TRUE;
     } else if (direct != NULL && direct->source_corresp.name != NULL &&
                strcmp(direct->source_corresp.name, "__builtin_launder") == 0 &&
@@ -3642,6 +4259,21 @@ as their first argument: its address (for x.f) is the object pointer.
       done = TRUE;
     } else if (direct != NULL && direct->source_corresp.name != NULL &&
                strcmp(direct->source_corresp.name,
+                      "__builtin_constant_p") == 0) {
+      /* The front end left the call (a constexpr function, a constructor
+         initializer, ...): the operand is not evaluated and the answer is 0,
+         what gcc gives for a value that is not a constant when it is
+         compiled without optimization. */
+      uint32_t  t = ecil_type_id(frame, node->type);
+
+      if (t != 0) {
+        ecil_rec2(frame, eop_const_int, t, 0);
+        finish_value(frame, it->flags);
+      }  /* if */
+      code_stack_size--;
+      done = TRUE;
+    } else if (direct != NULL && direct->source_corresp.name != NULL &&
+               strcmp(direct->source_corresp.name,
                       "__builtin_is_constant_evaluated") == 0) {
       /* Code that runs is not being evaluated as a constant expression. */
       uint32_t  t = ecil_type_id(frame, node->type);
@@ -3660,6 +4292,48 @@ as their first argument: its address (for x.f) is the object pointer.
         note_unsupported_builtin(name);
       } else if (cls.special_id != 0) {
         it->b = cls.special_id;
+      }  /* if */
+      if (it->b == ECIL_SPECIAL_HALF_LIBM) {
+        /* The float function that computes it, and the operand count. */
+        const char        *float_name = NULL;
+        unsigned int      nparams = 0;
+        unsigned int      given = 0;
+        unsigned int      index;
+        an_expr_node_ptr  a;
+
+        for (a = callee->next; a != NULL; a = a->next) given++;
+        index = ecil_half_libm_lookup(name, &float_name, &nparams);
+        if (index == 0 || given != nparams) {
+          note_unsupported_builtin(name);
+        } else {
+          it->a = index;
+        }  /* if */
+      }  /* if */
+      if (it->b != 0 && it->b < ECIL_SPECIAL_C23_VA_START &&
+          it->b != (unsigned int)ebi_prefetch &&
+          it->b != (unsigned int)ebi_object_size &&
+          builtin_operand_count(callee) != builtin_nargs(it->b)) {
+        /* The table says how many operands the record has: a call with
+           another count (an implicit or K&R declaration) is not sent. */
+        note_unsupported_builtin(name);
+      }  /* if */
+      if (it->b == ECIL_SPECIAL_LIBM_CONV) {
+        const char    *libm_name = NULL;
+        unsigned int  index = ecil_libm_conv_lookup(name, &libm_name);
+
+        if (index == 0 || callee->next == NULL || callee->next->next != NULL) {
+          note_unsupported_builtin(name);
+        } else {
+          it->a = index;
+        }  /* if */
+      }  /* if */
+      if (is_object_size_name(name, &obj_dynamic)) {
+        /* Sent with the kind as a constant of its own, or diagnosed. */
+        if (obj_plan == OBJSIZE_SEND) {
+          it->a = obj_kind;
+        } else {
+          note_unsupported_builtin(name);
+        }  /* if */
       }  /* if */
       if (ecil_unsupported_reason == NULL && it->b == 0) {
         it->a = ecil_function_id(frame, it->devirt_routine != NULL ?
@@ -3687,7 +4361,18 @@ as their first argument: its address (for x.f) is the object pointer.
         setup_clzg_call(frame, it, callee);
       } else if (ecil_unsupported_reason == NULL &&
                  it->b == ECIL_SPECIAL_ALLOCA_ALIGN) {
-        setup_alloca_align_call(callee);
+        setup_alloca_align_call(frame, it, callee);
+      } else if (ecil_unsupported_reason == NULL &&
+                 it->b == (unsigned int)ebi_prefetch) {
+        setup_prefetch_call(frame, it, callee);
+      } else if (ecil_unsupported_reason == NULL &&
+                 (it->b == (unsigned int)ebi_return_address ||
+                  it->b == (unsigned int)ebi_frame_address)) {
+        setup_frame_call(it, callee);
+      } else if (ecil_unsupported_reason == NULL &&
+                 (it->b == (unsigned int)ebi_clear_cache ||
+                  it->b == (unsigned int)ebi_powi)) {
+        setup_operand_kinds(frame, callee, it->b, name);
       }  /* if */
     } else {
       it->cursor = callee->next;
@@ -3774,12 +4459,34 @@ as their first argument: its address (for x.f) is the object pointer.
       it->cursor = arg->next;
       if (it->b == ECIL_SPECIAL_C23_VA_START ||
           it->b == ECIL_SPECIAL_ALLOCA_ALIGN ||
+          it->b == (unsigned int)ebi_object_size ||
+          it->b == ECIL_SPECIAL_DYNAMIC_OBJECT_SIZE ||
+          it->b == (unsigned int)ebi_prefetch ||
           it->b == ECIL_SPECIAL_CLZG || it->b == ECIL_SPECIAL_CTZG) {
         it->cursor = NULL;               /* Only the first operand is used. */
       } else if (it->b >= ECIL_SPECIAL_ADD_OVERFLOW_P &&
                  it->b <= ECIL_SPECIAL_MUL_OVERFLOW_P && arg->next != NULL &&
                  arg->next->next == NULL) {
         it->cursor = NULL;               /* The last (type-only) operand. */
+      }  /* if */
+      if (it->b == ECIL_SPECIAL_HALF_LIBM && arg != callee->next) {
+        /* The previous operand is complete: convert it to float (copysign:
+           take its pattern without the sign). */
+        an_expr_node_ptr  prev = callee->next;
+        uint32_t          pt;
+        uint32_t          ft = ecil_target_float_type(frame);
+        const char        *float_name = NULL;
+        unsigned int      nparams = 0;
+        unsigned int      bits = 0;
+
+        ecil_half_libm_info(it->a, &float_name, &nparams, &bits);
+        while (prev->next != arg) prev = prev->next;
+        pt = ecil_type_id(frame, prev->type);
+        if (bits == 2) {
+          if (pt != 0) emit_half_bits(frame, pt, 0x7FFFu);
+        } else if (pt != 0 && ft != 0) {
+          emit_convert(frame, pt, ft);
+        }  /* if */
       }  /* if */
       if (fp_is_comparison(it->b) && arg == callee->next->next) {
         /* The first operand is complete: convert it to the common type. */
@@ -3875,6 +4582,10 @@ as their first argument: its address (for x.f) is the object pointer.
         it = &code_stack[idx];
         if (it->b >= ECIL_SPECIAL_FP_FIRST && it->b <= ECIL_SPECIAL_FP_LAST) {
           emit_fp_call(frame, it, node, callee);
+        } else if (it->b == ECIL_SPECIAL_HALF_LIBM) {
+          emit_half_libm_call(frame, it, node, callee);
+        } else if (it->b == ECIL_SPECIAL_LIBM_CONV) {
+          emit_libm_conv_call(frame, it, node, callee);
         } else if (it->b == ECIL_SPECIAL_CLZG || it->b == ECIL_SPECIAL_CTZG) {
           emit_clzg_call(frame, it, node, callee);
         } else if (it->b == ECIL_SPECIAL_C23_VA_START &&
@@ -3910,25 +4621,102 @@ as their first argument: its address (for x.f) is the object pointer.
             emit_local(frame, lid, tt, 0, 0);
             ecil_rec1(frame, eop_lref, lid);
             ecil_rec0(frame, eop_addr);
-            ecil_rec_begin(frame, eop_builtin);
-            ecil_arg_uint(frame, (uint64_t)ebi_add_overflow +
-                                 (it->b - ECIL_SPECIAL_ADD_OVERFLOW_P));
-            ecil_arg_uint(frame, 3);
-            ecil_arg_uint(frame, result_gid);
-            ecil_rec_end(frame);
+            emit_builtin_record(frame, (unsigned int)ebi_add_overflow +
+                                (it->b - ECIL_SPECIAL_ADD_OVERFLOW_P),
+                                result_gid);
+          }  /* if */
+        } else if (it->b == (unsigned int)ebi_object_size ||
+                   it->b == ECIL_SPECIAL_DYNAMIC_OBJECT_SIZE ||
+                   (it->b == ECIL_SPECIAL_ALLOCA_ALIGN && it->a != 0)) {
+          /* The pointer (the size) is on the stack: the second operand is a
+             constant of int type, the kind (the alignment in bytes). */
+          uint32_t  it_type = ecil_target_int_type(frame);
+
+          uint32_t  from = 0;
+          uint32_t  rt = builtin_result_type(frame, result_gid,
+                                  it->b == ECIL_SPECIAL_ALLOCA_ALIGN ?
+                                  RESULT_POINTER : RESULT_SIZE, &from,
+                                  it->b == ECIL_SPECIAL_ALLOCA_ALIGN ?
+                                  "__builtin_alloca_with_align" :
+                                  "__builtin_object_size");
+
+          if (rt != 0) {
+            ecil_rec2(frame, eop_const_int, it_type, it->a);
+            emit_builtin_record(frame, it->b == ECIL_SPECIAL_ALLOCA_ALIGN ?
+                                       (unsigned int)ebi_alloca_aligned :
+                                       (unsigned int)ebi_object_size, rt);
+            if (from != 0) emit_convert(frame, from, result_gid);
+          }  /* if */
+        } else if (it->b == (unsigned int)ebi_prefetch) {
+          /* The pointer is on the stack: rw and locality, then the hint. */
+          uint32_t  it_type = ecil_target_int_type(frame);
+
+          if (!is_void_node_type(node)) {
+            ecil_note_unsupported("a call of __builtin_prefetch that has a "
+                                  "value");
+          } else {
+            ecil_rec2(frame, eop_const_int, it_type, it->a & 0xFu);
+            ecil_rec2(frame, eop_const_int, it_type, it->a >> 4);
+            emit_builtin_record(frame, (unsigned int)ebi_prefetch, 0);
+          }  /* if */
+        } else if (it->b == (unsigned int)ebi_return_address ||
+                   it->b == (unsigned int)ebi_frame_address) {
+          uint32_t  from = 0;
+          uint32_t  rt = builtin_result_type(frame, result_gid,
+                                             RESULT_POINTER, &from,
+                                             it->b == (unsigned int)
+                                             ebi_return_address ?
+                                             "__builtin_return_address" :
+                                             "__builtin_frame_address");
+
+          if (rt != 0) {
+            ecil_rec2(frame, eop_const_int, ecil_target_int_type(frame),
+                      it->a);
+            emit_builtin_record(frame, it->b, rt);
+            if (from != 0) emit_convert(frame, from, result_gid);
+          }  /* if */
+        } else if (it->b == (unsigned int)ebi_powi ||
+                   it->b == (unsigned int)ebi_clear_cache) {
+          /* powi: the result is the type of x (converted to the call's type
+             if the front end declared it otherwise); clear_cache has no
+             value. */
+          uint32_t  xt = ecil_type_id(frame, callee->next->type);
+          uint32_t  from = 0;
+          a_boolean ok = TRUE;
+
+          if (it->b == (unsigned int)ebi_clear_cache) {
+            ok = is_void_node_type(node);
+          } else if (result_gid != xt) {
+            ok = result_gid != 0 && (info_of(result_gid)->kind == egk_float ||
+                                      info_of(result_gid)->kind == egk_int);
+            from = xt;
+          }  /* if */
+          if (!ok) {
+            ecil_note_unsupported("a call of __builtin_powi or "
+                                  "__builtin___clear_cache whose result is "
+                                  "not of the type the builtin needs");
+          } else {
+            emit_builtin_record(frame, it->b,
+                                it->b == (unsigned int)ebi_clear_cache ?
+                                0 : xt);
+            if (from != 0) emit_convert(frame, from, result_gid);
           }  /* if */
         } else if (it->b != 0) {
-          ecil_rec_begin(frame, eop_builtin);
-          ecil_arg_uint(frame, it->b == ECIL_SPECIAL_ALLOCA_ALIGN ?
-                               (unsigned int)ebi_alloca : it->b);
-          ecil_arg_uint(frame, it->b == ECIL_SPECIAL_ALLOCA_ALIGN ? 1u :
-                               nargs);
-          if (is_void_node_type(node)) {
-            ecil_arg_nil(frame);
-          } else {
-            ecil_arg_uint(frame, result_gid);
+          uint32_t  from = 0;
+          uint32_t  rt = result_gid;
+
+          if (!is_void_node_type(node) &&
+              (it->b == (unsigned int)ebi_alloca ||
+               it->b == ECIL_SPECIAL_ALLOCA_ALIGN)) {
+            rt = builtin_result_type(frame, result_gid, RESULT_POINTER, &from,
+                                     "__builtin_alloca");
           }  /* if */
-          ecil_rec_end(frame);
+          if (rt != 0 || is_void_node_type(node)) {
+            emit_builtin_record(frame, it->b == ECIL_SPECIAL_ALLOCA_ALIGN ?
+                                       (unsigned int)ebi_alloca : it->b,
+                                is_void_node_type(node) ? 0 : rt);
+            if (from != 0) emit_convert(frame, from, result_gid);
+          }  /* if */
         } else if (it->a != 0) {
           ecil_rec_begin(frame, eop_call);
           ecil_arg_uint(frame, it->a);
@@ -6871,10 +7659,15 @@ is duplicated for the constructor or the initializer (spec 11.8).
            again. */
         uint32_t  at = ecil_type_id(frame, arg->type);
 
-        if (at == 0 || info_of(at)->kind == egk_record ||
-            info_of(at)->kind == egk_array) {
-          ecil_note_unsupported("a placement operand of a class type with "
+        if (at == 0 || info_of(at)->kind == egk_array) {
+          ecil_note_unsupported("a placement operand of an array type with "
                                 "an operator delete");
+        } else if (info_of(at)->kind == egk_record &&
+                   (ecil_class_is_nontrivial_abi(arg->type) ||
+                    ecil_class_has_nontrivial_dtor(arg->type))) {
+          ecil_note_unsupported("a placement operand of a class type that is "
+                                "not trivially copyable with a trivial "
+                                "destructor, with an operator delete");
         } else {
           uint32_t  lid = new_lid();
 

@@ -1,5 +1,5 @@
 //type:rp
-//options:--c++23 --diag_suppress=cir_warning
+//options:--c++23 --diag_suppress=cir_warning:--c++23 -O2 --diag_suppress=cir_warning
 //use_system_includes: true
 //require:BACK_END_TYPE 3
 // <iomanip>: setw, setfill, setprecision, setbase, quoted, put_money and resetiosflags.

@@ -1,0 +1,6 @@
+./a.out
+empty throw thrown=1 deletes=1 made=1 ptr_ok=1 a=0 b=0
+pair throw thrown=1 deletes=1 made=1 ptr_ok=1 a=3 b=40000000000
+fine v=5
+pair fine thrown=0 deletes=0 made=1 ptr_ok=0 a=3 b=40000000000
+named throw thrown=1 deletes=1 made=0 ptr_ok=1 a=9 b=8

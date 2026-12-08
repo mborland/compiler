@@ -807,11 +807,60 @@ Check operand kinds, flag masks and enumerator ranges against the schema.
         result = false;
       }
       break;
+    case an_operand_class::builtin_id: {
+      const a_builtin_info *builtin = nullptr;
+      char buffer[200];
+
+      if (!is_uint) {
+        problem = "must be an unsigned integer (builtin id)";
+        break;
+      }
+      builtin = find_builtin_info(v);
+      if (builtin == nullptr) {
+        std::snprintf(buffer, sizeof buffer, "%s operand %d: unknown builtin "
+                      "id %llu%s", info.name, k + 1,
+                      static_cast<unsigned long long>(v),
+                      version_newer(stream_minor)
+                        ? " (stream needs a newer ECIL minor)" : "");
+        error.kind = version_newer(stream_minor) ? an_error_kind::version
+                                                 : an_error_kind::format;
+        error.message = buffer;
+        result = false;
+      } else if (stream_minor < builtin->minor) {
+        /* As a flag of a later minor: a format error. */
+        std::snprintf(buffer, sizeof buffer, "%s operand %d: builtin %s "
+                      "needs ECIL minor >= %u (the stream says 1.%u)",
+                      info.name, k + 1, builtin->name,
+                      static_cast<unsigned>(builtin->minor),
+                      static_cast<unsigned>(stream_minor));
+        error.kind = an_error_kind::format;
+        error.message = buffer;
+        result = false;
+      }
+      break;
+    }
     case an_operand_class::none:
       break;
     }
     if (problem != nullptr) {
       set_format_error(error, "%s operand %d %s", info.name, k + 1, problem);
+      result = false;
+    }
+  }
+  if (result && record.opcode == eop_builtin) {
+    /* The operand count is the table's, in every minor. */
+    uint64_t id = 0;
+    uint64_t nargs = 0;
+    const a_builtin_info *builtin = nullptr;
+
+    operand_u64(record.ops[0], id);
+    operand_u64(record.ops[1], nargs);
+    builtin = find_builtin_info(id);
+    if (builtin != nullptr && nargs != builtin->nargs) {
+      set_format_error(error, "BUILTIN operand 2: builtin %s takes %u "
+                       "arguments, not %llu", builtin->name,
+                       static_cast<unsigned>(builtin->nargs),
+                       static_cast<unsigned long long>(nargs));
       result = false;
     }
   }

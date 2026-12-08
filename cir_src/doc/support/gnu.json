@@ -286,7 +286,7 @@
      "macro_value": null,
      "status": "no",
      "since": null,
-     "planned": "Ext",
+     "planned": "M6.G",
      "note": "The function is dropped with a named reason; header inline functions that use it stay declarations.",
      "tests": [
       {
@@ -314,7 +314,7 @@
      "macro_value": null,
      "status": "no",
      "since": null,
-     "planned": "Ext",
+     "planned": "M6.G",
      "note": "A vector type drops the function or variable that uses it (143 of the 528 C++ drop notes in H3).",
      "tests": [
       {

@@ -2,7 +2,7 @@
  "schema": 1,
  "section": "libstdcxx",
  "title": "libstdc++ headers",
- "intro": "One row per header that the g++ 15.3.1 libstdc++ of the cir-env image ships (the C++ headers, the <c...> wrappers, the deprecated headers and the C-compatibility headers). The header sweep (M6.1a) builds one self-checking usage test per header with C++23 (C++26 for the headers that only exist there) at -O0 and -O2. A header that fails is diagnosed by a negative test; where the header works in C++20 the row is partial and a C++20 test proves it. In C++23 most headers include <numbers> through the ranges support; its _Float16, bfloat16 and _Float128 constants are encoded since M6.1c. A header that still fails needs __builtin_constant_p (M6.2), the __atomic builtins (M6.3), a _Complex constant (M6.6a), or one of a few constructs that M6.7 or no milestone covers; iomanip, ostream and sstream work at -O0 and fail only at -O2.",
+ "intro": "One row per header that the g++ 15.3.1 libstdc++ of the cir-env image ships (the C++ headers, the <c...> wrappers, the deprecated headers and the C-compatibility headers). The header sweep (M6.1a) builds one self-checking usage test per header with C++23 (C++26 for the headers that only exist there) at -O0 and -O2. A header that fails is diagnosed by a negative test; where the header works in C++20 the row is partial and a C++20 test proves it. In C++23 most headers include <numbers> through the ranges support; its _Float16, bfloat16 and _Float128 constants are encoded since M6.1c. Since M6.2 __builtin_constant_p is expressible (a call that survives answers 0 until the optimizer evaluates it), which cleared 18 headers at both levels. A header that still fails needs the __atomic builtins (M6.3), a _Complex constant (M6.6a), or one of a few constructs that M6.7 or no milestone covers.",
  "groups": [
   {
    "id": "libstdcxx",
@@ -14,19 +14,17 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "no",
-     "since": null,
-     "planned": "M6.2",
-     "note": "In C++23 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.2",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-algorithm.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_code.c:1338 note_unsupported_builtin"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.any",
@@ -128,19 +126,17 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "no",
-     "since": null,
-     "planned": "M6.2",
-     "note": "In C++23 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.2",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-bitset.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_code.c:1338 note_unsupported_builtin"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.cassert",
@@ -821,19 +817,17 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "no",
-     "since": null,
-     "planned": "M6.2",
-     "note": "In C++23 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.2",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-deque.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_code.c:1338 note_unsupported_builtin"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.exception",
@@ -862,7 +856,7 @@
      "status": "no",
      "since": null,
      "planned": "M6.3",
-     "note": "In C++23 it needs __builtin_constant_p (M6.2) and the __atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "note": "In C++23 it needs the __atomic builtins (M6.3: __atomic_load_1 and __atomic_store_1 are the first), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-execution.sft.cpp",
@@ -935,19 +929,17 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "no",
-     "since": null,
-     "planned": "M6.2",
-     "note": "In C++23 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.2",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-flat_map.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_code.c:1338 note_unsupported_builtin"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.flat_set",
@@ -955,19 +947,17 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "no",
-     "since": null,
-     "planned": "M6.2",
-     "note": "In C++23 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.2",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-flat_set.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_code.c:1338 note_unsupported_builtin"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.format",
@@ -978,7 +968,7 @@
      "status": "no",
      "since": null,
      "planned": "M6.7",
-     "note": "In C++23 it needs __builtin_constant_p (M6.2), a [[no_unique_address]] member initialization (M6.7) and an anonymous-union member with a destructor (unscheduled), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "note": "In C++23 it needs an initializer of a member of an anonymous union or struct that has a destructor (the first drop; unscheduled) and a [[no_unique_address]] member initialization (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-format.sft.cpp",
@@ -986,7 +976,6 @@
       }
      ],
      "refs": [
-      "src/ecil_code.c:1338 note_unsupported_builtin",
       "src/ecil_code.c:9342 meminit_first_operands",
       "src/ecil_code.c:9584 merge_anon_meminit"
      ]
@@ -1066,7 +1055,7 @@
      "status": "no",
      "since": null,
      "planned": "M6.3",
-     "note": "In C++23 it needs __builtin_constant_p (M6.2) and the __atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "note": "In C++23 it needs the __atomic builtins (M6.3: __atomic_fetch_add_4 is the first; also load, exchange, fetch_or and test_and_set), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-future.sft.cpp",
@@ -1122,23 +1111,17 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "partial",
-     "since": "M6.1c",
-     "planned": "M6.2",
-     "note": "Works at -O0 (hdr-iomanip). At -O2 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.2",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-iomanip.sft.cpp",
        "kind": "e2e-run"
-      },
-      {
-       "path": "tests/tests/cir/features/libstdcxx/hdr-iomanip-o2-negative.sft.cpp",
-       "kind": "negative"
       }
      ],
-     "refs": [
-      "src/ecil_code.c:1338 note_unsupported_builtin"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.ios",
@@ -1230,19 +1213,17 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "no",
-     "since": null,
-     "planned": "M6.2",
-     "note": "In C++23 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.2",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-iterator.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_code.c:1338 note_unsupported_builtin"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.latch",
@@ -1313,7 +1294,7 @@
      "status": "no",
      "since": null,
      "planned": "M6.3",
-     "note": "In C++23 it needs __builtin_constant_p (M6.2) and the __atomic builtins (M6.3), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "note": "In C++23 it needs the __atomic builtins (M6.3: __atomic_fetch_add_4), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-locale.sft.cpp",
@@ -1368,19 +1349,17 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "no",
-     "since": null,
-     "planned": "M6.2",
-     "note": "In C++23 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.2",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-memory.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_code.c:1338 note_unsupported_builtin"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.memory_resource",
@@ -1512,23 +1491,17 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "partial",
-     "since": "M6.1c",
-     "planned": "M6.2",
-     "note": "Works at -O0 (hdr-ostream). At -O2 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.2",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-ostream.sft.cpp",
        "kind": "e2e-run"
-      },
-      {
-       "path": "tests/tests/cir/features/libstdcxx/hdr-ostream-o2-negative.sft.cpp",
-       "kind": "negative"
       }
      ],
-     "refs": [
-      "src/ecil_code.c:1338 note_unsupported_builtin"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.print",
@@ -1539,7 +1512,7 @@
      "status": "no",
      "since": null,
      "planned": "M6.7",
-     "note": "In C++23 it needs __builtin_constant_p (M6.2), a [[no_unique_address]] member initialization (M6.7) and an anonymous-union member with a destructor (unscheduled), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "note": "In C++23 it needs an initializer of a member of an anonymous union or struct that has a destructor (the first drop; unscheduled) and a [[no_unique_address]] member initialization (M6.7), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-print.sft.cpp",
@@ -1547,7 +1520,6 @@
       }
      ],
      "refs": [
-      "src/ecil_code.c:1338 note_unsupported_builtin",
       "src/ecil_code.c:9342 meminit_first_operands",
       "src/ecil_code.c:9584 merge_anon_meminit"
      ]
@@ -1558,19 +1530,17 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "no",
-     "since": null,
-     "planned": "M6.2",
-     "note": "In C++23 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.2",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-queue.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_code.c:1338 note_unsupported_builtin"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.random",
@@ -1578,19 +1548,17 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "no",
-     "since": null,
-     "planned": "M6.2",
-     "note": "In C++23 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.2",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-random.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_code.c:1338 note_unsupported_builtin"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.ranges",
@@ -1639,7 +1607,7 @@
      "status": "no",
      "since": null,
      "planned": "M6.7",
-     "note": "In C++23 it needs __builtin_constant_p (M6.2), the __atomic builtins (M6.3), a class conditional that does not initialize a variable (unscheduled) and an assignment to a class with reusable tail padding (unscheduled), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "note": "In C++23 it needs the __atomic builtins (M6.3: __atomic_load_8 is the first), then an assignment to a class with reusable tail padding and a class conditional that does not initialize a variable (both unscheduled, planned M6.7 as the later gate), which the CIR back end cannot express: the definitions are dropped and the build fails.",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-regex.sft.cpp",
@@ -1802,23 +1770,17 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "partial",
-     "since": "M6.1c",
-     "planned": "M6.2",
-     "note": "Works at -O0 (hdr-sstream). At -O2 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.2",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-sstream.sft.cpp",
        "kind": "e2e-run"
-      },
-      {
-       "path": "tests/tests/cir/features/libstdcxx/hdr-sstream-o2-negative.sft.cpp",
-       "kind": "negative"
       }
      ],
-     "refs": [
-      "src/ecil_code.c:1338 note_unsupported_builtin"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.stack",
@@ -1826,19 +1788,17 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "no",
-     "since": null,
-     "planned": "M6.2",
-     "note": "In C++23 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.2",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-stack.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_code.c:1338 note_unsupported_builtin"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.stacktrace",
@@ -2034,19 +1994,17 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "no",
-     "since": null,
-     "planned": "M6.2",
-     "note": "In C++23 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.2",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-string.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_code.c:1338 note_unsupported_builtin"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.string_view",
@@ -2076,19 +2034,17 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "no",
-     "since": null,
-     "planned": "M6.2",
-     "note": "In C++23 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.2",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-syncstream.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_code.c:1338 note_unsupported_builtin"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.system_error",
@@ -2096,19 +2052,17 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "no",
-     "since": null,
-     "planned": "M6.2",
-     "note": "In C++23 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.2",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-system_error.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_code.c:1338 note_unsupported_builtin"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.text_encoding",
@@ -2116,19 +2070,17 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "no",
-     "since": null,
-     "planned": "M6.2",
-     "note": "In C++26 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.2",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-text_encoding.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_code.c:1338 note_unsupported_builtin"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.tgmath_h",
@@ -2358,19 +2310,17 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "no",
-     "since": null,
-     "planned": "M6.2",
-     "note": "In C++23 it needs __builtin_constant_p (M6.2), which the CIR back end cannot express: the definitions are dropped and the build fails.",
+     "status": "yes",
+     "since": "M6.2",
+     "planned": null,
+     "note": "",
      "tests": [
       {
        "path": "tests/tests/cir/features/libstdcxx/hdr-vector.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
-     "refs": [
-      "src/ecil_code.c:1338 note_unsupported_builtin"
-     ]
+     "refs": []
     },
     {
      "id": "libstdcxx.version",

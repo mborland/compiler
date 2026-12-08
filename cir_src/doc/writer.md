@@ -162,16 +162,16 @@ uses that need a complete record are unsupported.
   temporary), the ordered comparisons (`CMP` kinds `lt/le/gt/ge`), `one`
   (`islessgreater`) and `uno` (`isunordered`).
 * `__builtin_c23_va_start(ap, ...)` is `VA_START`; `__builtin_object_size`
-  and `__builtin_dynamic_object_size` fold to the GCC answer for an unknown
-  object; `__builtin_offsetof` with a run-time subscript is the address of
+  and `__builtin_dynamic_object_size` are `BUILTIN object_size` (M6.2, O1:
+  9.12); `__builtin_offsetof` with a run-time subscript is the address of
   the member of a null object converted to an integer.
 * Infinities and NaNs of the extended floating types (M6.1c, F4):
   `__builtin_huge_val*`, `inf*`, `nan*("")` and `nans*("")` with the `f16`,
   `f32`, `f64`, `f128`, `f32x`, `f64x`, `q` and `f16b` suffixes are
   `CONST_FLOAT` (`float_constant_builtin`, `emit_float_constant_builtin`);
   the plain, `f` and `l` forms are folded by the front end. A NaN string
-  other than `""` and the suffixed libm builtins (`__builtin_sqrtf128`, ...:
-  M6.2, F5) stay unsupported, named.
+  other than `""` is a call of `nanf128` and the like. The suffixed libm
+  builtins (`__builtin_sqrtf128`, ...) are translated since M6.2 (L1: 9.12).
 * Everything else is unsupported (`setjmp`/`longjmp`, `apply`, `return`,
   ...), named in the diagnostic.
 
@@ -721,6 +721,141 @@ member is stored with a volatile access; a volatile object of a class,
 complex, vector, bit-precise or member function pointer type that a plain
 store initializes as a whole warns (`writer-cxx-volatile-whole-residue`).
 
+**`__builtin_constant_p` (M6.2, C1).** A call that the front end folds is
+gone before the writer sees it (a constant operand, namespace scope, a
+constant-expression context). One it leaves in the IL is no longer
+unsupported: it is `CONST_INT 0` of the call's type and the operand is never
+evaluated (`do_call`), what gcc answers for a value that is not a constant
+when it is compiled without optimization. Which calls survive: a constexpr
+function or constructor (also in a lambda or a function template) that runs at
+run time; a default member initializer is folded by the front end itself
+(`C_INT 0`). The answer is 0 where g++ at -O2 answers 1 after inlining: a
+send path (an ECIL id for the optimizer to fold, and a fold flag that clears
+`always_fold_calls_to_builtin_constant_p` under `-O`) was built and removed
+before the 1.4 freeze (it moved to M6.2b with C2: id 17 is reserved). Tests:
+`writer-cxx-constant-p-unevaluated-run` (an operand with a side effect does
+not run; compared with g++ at -O0 and -O2), `writer-cxx-constant-p-stream`.
+
+**Object size and aligned alloca (M6.2, O1 and A1).** `__builtin_object_size`
+and `__builtin_dynamic_object_size` need a kind that is a constant 0 to 3
+(through parentheses and casts, and converted by them: `(_Bool)2` is 1,
+`builtin_int_constant`) and a pointer as the first operand; any other call is
+unsupported (`object_size_plan`, `writer-c-object-size-negative`,
+`writer-c-builtin-operands-negative`). The unknown constant is made in `size_t`
+and converted when the call has another integer type, as the sent form is. Type 3, and a pointer operand that has a
+side effect or can trap (`expression_is_trap_free`: no call, volatile access,
+`/`, `%`, or read through a pointer; a named variable or parameter, pointer
+arithmetic and address computations are fine: `&q[i]`, `&p->m`, `&s.m` and the
+decay of a member array `p->arr`, `s.arr`, but not a reference member or a
+member of a virtual base, whose access reads the object), are the unknown constant, all ones for types 0
+and 1 and 0 for types 2 and 3, and the pointer is never evaluated (gcc does
+not). Otherwise the pointer, `CONST_INT kind` of `int` type
+(`ECIL_OBJECT_SIZE_DYNAMIC` for the dynamic form) and
+`BUILTIN(ebi_object_size, 2, size_t)`. Subobjects are not folded: type 1 asks
+for the whole object. The record's `t` is what the library needs (a pointer-wide
+unsigned integer for `object_size`, a pointer for `alloca_aligned` and
+`alloca`), not the type of the call: an old `--gnu_version`
+has the front end declare `__builtin_dynamic_object_size` or
+`__builtin_alloca_with_align` implicitly, returning `int`, and the writer then
+sends the needed type and converts the result with a `CAST`
+(`builtin_result_type`; a call type that cannot be converted is unsupported).
+Every BUILTIN record's `nargs` is the table's (`emit_builtin_record`), and a call
+of a builtin with another number of operands (an implicit or K&R declaration)
+is unsupported, not sent. Tests:
+`writer-c-object-size-implicit-run`, `writer-c-alloca-align-implicit-run`. `__builtin_alloca_with_align` takes its alignment in
+bits: up to 128 bits it is `BUILTIN alloca`; a constant power of two of bytes
+above that, up to `ECIL_ALLOCA_ALIGN_MAX`, is the size, `CONST_INT` of the
+bytes and `BUILTIN(ebi_alloca_aligned, 2, void *)`. Tests:
+`writer-c-object-size-stream`, `writer-cxx-object-size-stream`,
+`writer-alloca-align-stream`,
+`writer-alloca-align-warn`.
+
+**Suffixed libm builtins (M6.2, L1).** The `f32`, `f64`, `f128`, `f32x` and
+`f64x` forms of the real libm functions (the list `libm_suffixed_bases` and
+`libm_f128_bases` in `ecil_type.c`: the names that glibc 2.42 of the cir-env
+image exports from libm, checked with `nm -D`; the complex ones are left out)
+are a `CALL` of the function of the same name without `__builtin_`
+(`sqrtf128`), declared with the facts of the unsuffixed one (const for `fabs`,
+nothrow for all). The `f16` forms of `fabs` and `copysign` are IEEE bit
+operations on the 16-bit pattern (`emit_half_bits`: a `CAST` bitcast to a
+16-bit unsigned, an AND with 0x7FFF or 0x8000, an OR for `copysign`, a bitcast
+back), so a signaling NaN keeps its pattern as the operation requires (a round
+trip through float would quiet it, and -O0 and -O2 would disagree). Those of
+`sqrt`, `floor`, `ceil`, `trunc`, `round`, `roundeven`, `rint`, `nearbyint`,
+`fmax` and `fmin` convert each operand to float, call the float function
+(`sqrtf`, declared on first use by `ecil_libm_function`, sharing the program's
+own declaration of it) and convert the result back. This is exact because
+float (24 bits) holds every half (11 bits) and bfloat16 (8 bits) value:
+`fmax` and `fmin` return one of their operands, and `floor`, `ceil`, `trunc`,
+`round`, `roundeven`, `rint` and `nearbyint` of a half x give x itself from
+2^(p-1) up (1024 for half: every value is an integer there) and below that an
+integer of at most |x| + 1, which a half holds (it holds every integer up to
+2^p), so the conversion back is exact and does not depend on the rounding
+mode. `sqrt` is correctly rounded in float, and rounding a correctly
+rounded result of a wider format to a narrower one gives the correctly rounded
+result when the wider has at least 2p + 2 bits (24 for half's p = 11 and 18 for
+bfloat16's p = 8; it holds for every rounding mode, since the representable
+values nest). A signaling NaN given to one of these is quieted by the
+conversion and raises invalid once, as the operation does. `fma`, the other half functions and the `q` forms (libquadmath) stay
+unsupported, named; the front end has no `f16b` libm builtin but `nans` and
+`nextafter`. Tests: `writer-c-float-libm-stream`, `writer-c-float-libm-run`
+(every half value against the same function in double; the bit patterns of
+`fabs` and `copysign`, signaling NaNs included), `writer-cxx-float-libm`
+(`<cmath>` of `std::float128_t`, `float16_t`, `bfloat16_t`),
+`writer-c-float-libm-negative`.
+
+**GNU math builtins without a new id (M6.2, X1).** `__builtin_finite`, `finitef`
+and `finitel` are `BUILTIN is_fp_class` with the finite mask, as `isfinite` is.
+A plain call of `signbit`, `signbitf` or `signbitl` is an ordinary call (not the
+builtin: the front end does not mark it, and a definition later in the TU or in
+another TU would be bypassed); glibc exports only `__signbit`, so such a call
+links only where the program defines it (`imported/gnu/c/builtins-31` keeps
+failing: its constant conditions leave `link_error` calls at -O0). The
+`pow10`, `ifloor`, `iceil`, `irint`, `iround`, `lfloor`, `lceil`, `llfloor` and
+`llceil` builtins, and their `f` and `l` forms (`libm_conv_table`), are a
+`CALL` of a libm function of the operand's width (declared on first use,
+`ecil_libm_function`, with the facts of the function) and a conversion of the
+result to the type of the call, as gcc expands them: `exp10` for `pow10`;
+`floor` or `ceil` and the conversion for `ifloor`, `iceil`, `lfloor`, `lceil`,
+`llfloor` and `llceil`; `lrint` and `lround`, which return long, and a cut to
+int for `irint` and `iround` (a conversion of `rint` or `round` would be poison
+for a NaN or an out-of-range value at -O2). An out-of-range result is
+unspecified, as in gcc. gcc itself leaves a call of
+`pow10`, which glibc 2.27 and later do not export. Tests:
+`writer-c-gnu-math-stream`, `writer-c-gnu-math-run` (compared with gcc at -O0
+and -O2, with `__builtin_exp10` for `pow10`; NaN, infinities and values out of
+the range of int and long included).
+
+**`__builtin_assume_aligned` (M6.2, X2).** The call is its pointer operand: the
+alignment and the offset only state an assumption, which dropping can never make
+wrong, and an operand without a side effect (`expression_is_pure`: a constant or
+a variable) is not evaluated at all. One with a side effect (a call, a volatile
+read) is not translated: the function is dropped with the usual reason, since
+the evaluation cannot be left out (`assume_aligned_is_droppable`). No ECIL id
+and no hint reaches the optimizer. Tests: `writer-c-assume-aligned-stream`,
+`writer-c-assume-aligned-run` (compared with gcc at -O0 and -O2); the corpus
+tests `store_merging_19`, `pr103266` and `pr112711` run.
+
+**Prefetch, cache, frame addresses and powi (M6.2, X3; ids 22 to 26).**
+`__builtin_prefetch(p, rw, locality)` is the pointer, `CONST_INT` rw (default
+0), `CONST_INT` locality (default 3) and `BUILTIN prefetch` without a result; rw
+(0 or 1) and locality (0 to 3) must be constants: one that is out of range is 0
+with a warning, as in gcc, and one that is not a constant drops the
+function (`setup_prefetch_call`). `__builtin___clear_cache(a, b)` is the two pointers and
+`BUILTIN clear_cache`. `__builtin_return_address` and `__builtin_frame_address`
+need a constant level from 0 to `ECIL_FRAME_LEVEL_MAX` (255: the x86 lowering emits one load per level, SEC-I1-5),
+sent as a `CONST_INT` (the operand is not pushed); the result is `void *`.
+`__builtin_powi`, `powif` and `powil` are `BUILTIN powi` of the type of x with n
+a signed 32-bit int. Each record's `nargs` and the checks come from the
+`ECIL_BUILTINS` table (`builtin_nargs`), and the result type follows
+`builtin_result_type`'s rule: the type the library needs, with a `CAST` to the
+call's type where it is an integer (an old `--gnu_version` has the front end
+declare a builtin implicitly with an `int` result); a value for a builtin that
+has none (`prefetch`, `clear_cache`) is unsupported. Tests:
+`writer-c-gnu-builtins-stream`, `writer-c-gnu-builtins-negative`,
+`writer-c-gnu-builtins-implicit-negative`, `writer-c-gnu-builtins-run`
+(compared with gcc at -O0 and -O2).
+
 **Extended floating constants (M6.1c).** `arg_float_value` sends a
 `_Float16` constant as `FBITS` of 2 bytes (the front end's IEEE binary16, on a
 host with a `_Float16` type and without SoftFloat) and a `_Float128` constant
@@ -740,8 +875,7 @@ long double sends the front end's own bytes (converting through the host value
 would quiet a signaling NaN). Tests: `writer-c-float-bits`,
 `writer-cxx-float-bits`, `writer-cxx-bfloat16-bits`,
 `writer-cxx-float-special-bits`, the goldens `writer-*-float-half-quad` and
-`writer-cxx-bfloat16-stream`, `writer-cxx-float-builtin-negative`,
-`writer-cxx-float-libm-negative`, `cxx23-extended-floating-types-negative`.
+`writer-cxx-bfloat16-stream`, `cxx23-extended-floating-types-negative`.
 
 **The budgets of the library, mirrored (M6.1c, SEC-D2).** The writer diagnoses
 at half of each budget (`ECIL_EXPAND_BASE` + `ECIL_EXPAND_PER_BYTE` per stream
@@ -856,9 +990,9 @@ cleanup of an unconstructed object);
 a local aggregate with a pointer to a member function that needs a `this`
 adjustment (9.18); an address constant that names a local variable;
 a constant `new[]` count of 2^32 or more; a constant initialization of a
-`[[no_unique_address]]` member; variable length arrays; an alignment above
-128 bits, or a non-constant one, in `__builtin_alloca_with_align` (the library
-aligns the block to 16 bytes; `writer-cxx-alloca-align-*`).
+`[[no_unique_address]]` member; variable length arrays; a non-constant
+alignment, or one that is not a power of two of bytes up to 2^28, in
+`__builtin_alloca_with_align` (9.12; `writer-alloca-align-*`).
 
 A structured binding declaration as a condition (P0963, C++26) is not on this
 list: the front end rejects it in every mode (`decls.c`,
@@ -1336,6 +1470,14 @@ ECIL 1.2, spec 12.4 (`FUNC_EH_SPEC`), 12.5 (`TRY_BEGIN`, `CATCH_BEGIN`,
   initialization (phase 5 of the item). The delete function must have one
   parameter for the pointer, optionally one for the size and one for each
   operand of the allocation function. Nothing for the global placement new.
+  A placement operand of a class type is kept in its local (the value of the
+  class, stored once and loaded for the allocation function and again for the
+  delete) when the class is trivially copyable with a trivial destructor (M6.2,
+  N1: Boost.Container's `boost_container_new_t` tag, `aligned-new2`'s `B`);
+  another class (a copy constructor or a destructor that the program sees)
+  and an array are unsupported, with a reason that says which
+  (`writer-cxx-placement-new-class-negative`); the run test is
+  `writer-cxx-placement-new-class-run` (the delete runs once with the tag).
 * **Partial destruction.** `ARRAY_PARTIAL_DTOR` follows the `ARRAY_CTOR_BEGIN` of a
   loop of default constructions with elements that have a destructor (local arrays
   and `new T[n]`). An aggregate with members or elements that have destructors

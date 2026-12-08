@@ -1,52 +1,4 @@
 eccp -DTEST_NUMBER=1 --gnu_version=999999 -e 200 --no_wrap --no_wrap_diagnostics --gcc Test_name.c
-"Test_name.c", line 349: warning: CIR back end: the body of "test_builtin_llceil" uses the builtin function __builtin_llceil, which the CIR back end does not support; the function is dropped
-  BUILTIN_FPTEST1    (llceil)
-  ^
-
-"Test_name.c", line 349: warning: CIR back end: the body of "test_builtin_llceilf" uses the builtin function __builtin_llceilf, which the CIR back end does not support; the function is dropped
-  BUILTIN_FPTEST1    (llceil)
-  ^
-
-"Test_name.c", line 349: warning: CIR back end: the body of "test_builtin_llceill" uses the builtin function __builtin_llceill, which the CIR back end does not support; the function is dropped
-  BUILTIN_FPTEST1    (llceil)
-  ^
-
-"Test_name.c", line 350: warning: CIR back end: the body of "test_builtin_llfloor" uses the builtin function __builtin_llfloor, which the CIR back end does not support; the function is dropped
-  BUILTIN_FPTEST1    (llfloor)
-  ^
-
-"Test_name.c", line 350: warning: CIR back end: the body of "test_builtin_llfloorf" uses the builtin function __builtin_llfloorf, which the CIR back end does not support; the function is dropped
-  BUILTIN_FPTEST1    (llfloor)
-  ^
-
-"Test_name.c", line 350: warning: CIR back end: the body of "test_builtin_llfloorl" uses the builtin function __builtin_llfloorl, which the CIR back end does not support; the function is dropped
-  BUILTIN_FPTEST1    (llfloor)
-  ^
-
-"Test_name.c", line 358: warning: CIR back end: the body of "test_builtin_lceil" uses the builtin function __builtin_lceil, which the CIR back end does not support; the function is dropped
-  BUILTIN_FPTEST1    (lceil)
-  ^
-
-"Test_name.c", line 358: warning: CIR back end: the body of "test_builtin_lceilf" uses the builtin function __builtin_lceilf, which the CIR back end does not support; the function is dropped
-  BUILTIN_FPTEST1    (lceil)
-  ^
-
-"Test_name.c", line 358: warning: CIR back end: the body of "test_builtin_lceill" uses the builtin function __builtin_lceill, which the CIR back end does not support; the function is dropped
-  BUILTIN_FPTEST1    (lceil)
-  ^
-
-"Test_name.c", line 359: warning: CIR back end: the body of "test_builtin_lfloor" uses the builtin function __builtin_lfloor, which the CIR back end does not support; the function is dropped
-  BUILTIN_FPTEST1    (lfloor)
-  ^
-
-"Test_name.c", line 359: warning: CIR back end: the body of "test_builtin_lfloorf" uses the builtin function __builtin_lfloorf, which the CIR back end does not support; the function is dropped
-  BUILTIN_FPTEST1    (lfloor)
-  ^
-
-"Test_name.c", line 359: warning: CIR back end: the body of "test_builtin_lfloorl" uses the builtin function __builtin_lfloorl, which the CIR back end does not support; the function is dropped
-  BUILTIN_FPTEST1    (lfloor)
-  ^
-
 "Test_name.c", line 363: warning: CIR back end: the body of "test_builtin_nans" uses the builtin function __builtin_nans, which the CIR back end does not support; the function is dropped
   BUILTIN_FPTEST1ARG (nans, char *)
   ^
@@ -57,18 +9,6 @@ eccp -DTEST_NUMBER=1 --gnu_version=999999 -e 200 --no_wrap --no_wrap_diagnostics
 
 "Test_name.c", line 363: warning: CIR back end: the body of "test_builtin_nansl" uses the builtin function __builtin_nansl, which the CIR back end does not support; the function is dropped
   BUILTIN_FPTEST1ARG (nans, char *)
-  ^
-
-"Test_name.c", line 368: warning: CIR back end: the body of "test_builtin_pow10" uses the builtin function __builtin_pow10, which the CIR back end does not support; the function is dropped
-  FPTEST1            (pow10)
-  ^
-
-"Test_name.c", line 368: warning: CIR back end: the body of "test_builtin_pow10f" uses the builtin function __builtin_pow10f, which the CIR back end does not support; the function is dropped
-  FPTEST1            (pow10)
-  ^
-
-"Test_name.c", line 368: warning: CIR back end: the body of "test_builtin_pow10l" uses the builtin function __builtin_pow10l, which the CIR back end does not support; the function is dropped
-  FPTEST1            (pow10)
   ^
 
 "Test_name.c", line 389: warning: CIR back end: the body of "test_builtin_cacos" uses a complex type (complex types are not supported), which the CIR back end does not support; the function is dropped
@@ -575,41 +515,11 @@ eccp -DTEST_NUMBER=1 --gnu_version=999999 -e 200 --no_wrap --no_wrap_diagnostics
   CPTEST1 (ctanh)
   ^
 
-Error: CIR back end: the definition of 'test_builtin_llceil' was dropped: it uses a construct the CIR back end cannot express: the builtin function __builtin_llceil
-
-Error: CIR back end: the definition of 'test_builtin_llceilf' was dropped: it uses a construct the CIR back end cannot express: the builtin function __builtin_llceilf
-
-Error: CIR back end: the definition of 'test_builtin_llceill' was dropped: it uses a construct the CIR back end cannot express: the builtin function __builtin_llceill
-
-Error: CIR back end: the definition of 'test_builtin_llfloor' was dropped: it uses a construct the CIR back end cannot express: the builtin function __builtin_llfloor
-
-Error: CIR back end: the definition of 'test_builtin_llfloorf' was dropped: it uses a construct the CIR back end cannot express: the builtin function __builtin_llfloorf
-
-Error: CIR back end: the definition of 'test_builtin_llfloorl' was dropped: it uses a construct the CIR back end cannot express: the builtin function __builtin_llfloorl
-
-Error: CIR back end: the definition of 'test_builtin_lceil' was dropped: it uses a construct the CIR back end cannot express: the builtin function __builtin_lceil
-
-Error: CIR back end: the definition of 'test_builtin_lceilf' was dropped: it uses a construct the CIR back end cannot express: the builtin function __builtin_lceilf
-
-Error: CIR back end: the definition of 'test_builtin_lceill' was dropped: it uses a construct the CIR back end cannot express: the builtin function __builtin_lceill
-
-Error: CIR back end: the definition of 'test_builtin_lfloor' was dropped: it uses a construct the CIR back end cannot express: the builtin function __builtin_lfloor
-
-Error: CIR back end: the definition of 'test_builtin_lfloorf' was dropped: it uses a construct the CIR back end cannot express: the builtin function __builtin_lfloorf
-
-Error: CIR back end: the definition of 'test_builtin_lfloorl' was dropped: it uses a construct the CIR back end cannot express: the builtin function __builtin_lfloorl
-
 Error: CIR back end: the definition of 'test_builtin_nans' was dropped: it uses a construct the CIR back end cannot express: the builtin function __builtin_nans
 
 Error: CIR back end: the definition of 'test_builtin_nansf' was dropped: it uses a construct the CIR back end cannot express: the builtin function __builtin_nansf
 
 Error: CIR back end: the definition of 'test_builtin_nansl' was dropped: it uses a construct the CIR back end cannot express: the builtin function __builtin_nansl
-
-Error: CIR back end: the definition of 'test_builtin_pow10' was dropped: it uses a construct the CIR back end cannot express: the builtin function __builtin_pow10
-
-Error: CIR back end: the definition of 'test_builtin_pow10f' was dropped: it uses a construct the CIR back end cannot express: the builtin function __builtin_pow10f
-
-Error: CIR back end: the definition of 'test_builtin_pow10l' was dropped: it uses a construct the CIR back end cannot express: the builtin function __builtin_pow10l
 
 Error: CIR back end: the definition of 'test_builtin_cacos' was dropped: it uses a construct the CIR back end cannot express: a complex type (complex types are not supported)
 
@@ -863,4 +773,4 @@ Error: CIR back end: the definition of 'test_ctanhf' was dropped: it uses a cons
 
 Error: CIR back end: the definition of 'test_ctanhl' was dropped: it uses a construct the CIR back end cannot express: a complex type (complex types are not supported)
 
-144 errors detected in the compilation of "Test_name.c".
+129 errors detected in the compilation of "Test_name.c".

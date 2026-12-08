@@ -1,0 +1,429 @@
+; ECIL 1.4 BUILTIN alloca_aligned (id 19): a dynamic alloca with an alignment
+; of 1 to 65536 bytes (more than the 16 of alloca).  The test checks the
+; address and uses the memory at -O0 and -O2; the largest alignment, 2^28
+; (ECIL_ALLOCA_ALIGN_MAX), is only compiled (it is in the last function).
+; RUN: sed 's/^ecil 1.0/ecil 1.4/' %S/Inputs/header.txt > %t.h
+; RUN: cat %t.h %s > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: %edg-cir --emit=cir %t.ecil | %FileCheck %s --check-prefix=CIR
+; RUN: %edg-cir --no-llvm-passes --emit=llvm %t.ecil | %FileCheck %s --check-prefix=LLVM
+; RUN: %edg-cir --emit=obj -O0 -o %t0.o %t.ecil
+; RUN: gcc %t0.o -o %t0.exe
+; RUN: %t0.exe
+; RUN: %edg-cir --emit=obj -O2 -o %t2.o %t.ecil
+; RUN: gcc %t2.o -o %t2.exe
+; RUN: %t2.exe
+
+; CIR: cir.alloca "bi_alloca_aligned" align(4096) size(%{{.*}}) : !cir.ptr<!u8i>
+; LLVM: alloca i8, i64 %{{.*}}, align 4096
+; LLVM: alloca i8, i64 %{{.*}}, align 268435456
+
+frame DECLS
+  TY_FUNC 22 1 0 []
+  TY_FUNC 23 1 0 [1]
+  STR 10 "al1"
+  DECL_FUNC 100 23 0 1 10
+  STR 11 "al8"
+  DECL_FUNC 101 23 0 1 11
+  STR 12 "al16"
+  DECL_FUNC 102 23 0 1 12
+  STR 13 "al32"
+  DECL_FUNC 103 23 0 1 13
+  STR 14 "al64"
+  DECL_FUNC 104 23 0 1 14
+  STR 15 "al128"
+  DECL_FUNC 105 23 0 1 15
+  STR 16 "al4096"
+  DECL_FUNC 106 23 0 1 16
+  STR 17 "al65536"
+  DECL_FUNC 107 23 0 1 17
+  STR 18 "al268435456"
+  DECL_FUNC 108 23 0 1 18
+  STR 19 "main"
+  DECL_FUNC 109 22 0 9 19
+frame REGION
+  FUNC_BEGIN 100 0
+  PARAM 2 1 1 nil 0
+  LOCAL 1 13 nil 8 0
+  LREF 1
+  LREF 2
+  LOAD 0
+  CAST 0 2
+  CONST_INT 1 1
+  BUILTIN 19 2 12
+  CAST 11 13
+  STORE 0 0
+  LREF 1
+  LOAD 0
+  DEREF
+  CONST_INT 4 7
+  STORE 0 0
+  LREF 1
+  LOAD 0
+  DEREF
+  LOAD 0
+  CAST 0 1
+  CONST_INT 1 7
+  CMP 5
+  IF_BEGIN 0
+  CONST_INT 1 -1
+  RETURN_STMT true
+  IF_END
+  LREF 1
+  LOAD 0
+  CAST 10 2
+  CONST_INT 2 0
+  BIT_AND 0
+  CAST 0 1
+  RETURN_STMT true
+  FUNC_END 0
+  FUNC_BEGIN 101 0
+  PARAM 2 1 1 nil 0
+  LOCAL 1 13 nil 8 0
+  LREF 1
+  LREF 2
+  LOAD 0
+  CAST 0 2
+  CONST_INT 1 8
+  BUILTIN 19 2 12
+  CAST 11 13
+  STORE 0 0
+  LREF 1
+  LOAD 0
+  DEREF
+  CONST_INT 4 7
+  STORE 0 0
+  LREF 1
+  LOAD 0
+  DEREF
+  LOAD 0
+  CAST 0 1
+  CONST_INT 1 7
+  CMP 5
+  IF_BEGIN 0
+  CONST_INT 1 -1
+  RETURN_STMT true
+  IF_END
+  LREF 1
+  LOAD 0
+  CAST 10 2
+  CONST_INT 2 7
+  BIT_AND 0
+  CAST 0 1
+  RETURN_STMT true
+  FUNC_END 0
+  FUNC_BEGIN 102 0
+  PARAM 2 1 1 nil 0
+  LOCAL 1 13 nil 8 0
+  LREF 1
+  LREF 2
+  LOAD 0
+  CAST 0 2
+  CONST_INT 1 16
+  BUILTIN 19 2 12
+  CAST 11 13
+  STORE 0 0
+  LREF 1
+  LOAD 0
+  DEREF
+  CONST_INT 4 7
+  STORE 0 0
+  LREF 1
+  LOAD 0
+  DEREF
+  LOAD 0
+  CAST 0 1
+  CONST_INT 1 7
+  CMP 5
+  IF_BEGIN 0
+  CONST_INT 1 -1
+  RETURN_STMT true
+  IF_END
+  LREF 1
+  LOAD 0
+  CAST 10 2
+  CONST_INT 2 15
+  BIT_AND 0
+  CAST 0 1
+  RETURN_STMT true
+  FUNC_END 0
+  FUNC_BEGIN 103 0
+  PARAM 2 1 1 nil 0
+  LOCAL 1 13 nil 8 0
+  LREF 1
+  LREF 2
+  LOAD 0
+  CAST 0 2
+  CONST_INT 1 32
+  BUILTIN 19 2 12
+  CAST 11 13
+  STORE 0 0
+  LREF 1
+  LOAD 0
+  DEREF
+  CONST_INT 4 7
+  STORE 0 0
+  LREF 1
+  LOAD 0
+  DEREF
+  LOAD 0
+  CAST 0 1
+  CONST_INT 1 7
+  CMP 5
+  IF_BEGIN 0
+  CONST_INT 1 -1
+  RETURN_STMT true
+  IF_END
+  LREF 1
+  LOAD 0
+  CAST 10 2
+  CONST_INT 2 31
+  BIT_AND 0
+  CAST 0 1
+  RETURN_STMT true
+  FUNC_END 0
+  FUNC_BEGIN 104 0
+  PARAM 2 1 1 nil 0
+  LOCAL 1 13 nil 8 0
+  LREF 1
+  LREF 2
+  LOAD 0
+  CAST 0 2
+  CONST_INT 1 64
+  BUILTIN 19 2 12
+  CAST 11 13
+  STORE 0 0
+  LREF 1
+  LOAD 0
+  DEREF
+  CONST_INT 4 7
+  STORE 0 0
+  LREF 1
+  LOAD 0
+  DEREF
+  LOAD 0
+  CAST 0 1
+  CONST_INT 1 7
+  CMP 5
+  IF_BEGIN 0
+  CONST_INT 1 -1
+  RETURN_STMT true
+  IF_END
+  LREF 1
+  LOAD 0
+  CAST 10 2
+  CONST_INT 2 63
+  BIT_AND 0
+  CAST 0 1
+  RETURN_STMT true
+  FUNC_END 0
+  FUNC_BEGIN 105 0
+  PARAM 2 1 1 nil 0
+  LOCAL 1 13 nil 8 0
+  LREF 1
+  LREF 2
+  LOAD 0
+  CAST 0 2
+  CONST_INT 1 128
+  BUILTIN 19 2 12
+  CAST 11 13
+  STORE 0 0
+  LREF 1
+  LOAD 0
+  DEREF
+  CONST_INT 4 7
+  STORE 0 0
+  LREF 1
+  LOAD 0
+  DEREF
+  LOAD 0
+  CAST 0 1
+  CONST_INT 1 7
+  CMP 5
+  IF_BEGIN 0
+  CONST_INT 1 -1
+  RETURN_STMT true
+  IF_END
+  LREF 1
+  LOAD 0
+  CAST 10 2
+  CONST_INT 2 127
+  BIT_AND 0
+  CAST 0 1
+  RETURN_STMT true
+  FUNC_END 0
+  FUNC_BEGIN 106 0
+  PARAM 2 1 1 nil 0
+  LOCAL 1 13 nil 8 0
+  LREF 1
+  LREF 2
+  LOAD 0
+  CAST 0 2
+  CONST_INT 1 4096
+  BUILTIN 19 2 12
+  CAST 11 13
+  STORE 0 0
+  LREF 1
+  LOAD 0
+  DEREF
+  CONST_INT 4 7
+  STORE 0 0
+  LREF 1
+  LOAD 0
+  DEREF
+  LOAD 0
+  CAST 0 1
+  CONST_INT 1 7
+  CMP 5
+  IF_BEGIN 0
+  CONST_INT 1 -1
+  RETURN_STMT true
+  IF_END
+  LREF 1
+  LOAD 0
+  CAST 10 2
+  CONST_INT 2 4095
+  BIT_AND 0
+  CAST 0 1
+  RETURN_STMT true
+  FUNC_END 0
+  FUNC_BEGIN 107 0
+  PARAM 2 1 1 nil 0
+  LOCAL 1 13 nil 8 0
+  LREF 1
+  LREF 2
+  LOAD 0
+  CAST 0 2
+  CONST_INT 1 65536
+  BUILTIN 19 2 12
+  CAST 11 13
+  STORE 0 0
+  LREF 1
+  LOAD 0
+  DEREF
+  CONST_INT 4 7
+  STORE 0 0
+  LREF 1
+  LOAD 0
+  DEREF
+  LOAD 0
+  CAST 0 1
+  CONST_INT 1 7
+  CMP 5
+  IF_BEGIN 0
+  CONST_INT 1 -1
+  RETURN_STMT true
+  IF_END
+  LREF 1
+  LOAD 0
+  CAST 10 2
+  CONST_INT 2 65535
+  BIT_AND 0
+  CAST 0 1
+  RETURN_STMT true
+  FUNC_END 0
+  FUNC_BEGIN 108 0
+  PARAM 2 1 1 nil 0
+  LOCAL 1 13 nil 8 0
+  LREF 1
+  LREF 2
+  LOAD 0
+  CAST 0 2
+  CONST_INT 1 268435456
+  BUILTIN 19 2 12
+  CAST 11 13
+  STORE 0 0
+  LREF 1
+  LOAD 0
+  DEREF
+  CONST_INT 4 7
+  STORE 0 0
+  LREF 1
+  LOAD 0
+  DEREF
+  LOAD 0
+  CAST 0 1
+  CONST_INT 1 7
+  CMP 5
+  IF_BEGIN 0
+  CONST_INT 1 -1
+  RETURN_STMT true
+  IF_END
+  LREF 1
+  LOAD 0
+  CAST 10 2
+  CONST_INT 2 268435455
+  BIT_AND 0
+  CAST 0 1
+  RETURN_STMT true
+  FUNC_END 0
+  FUNC_BEGIN 109 0
+  CONST_INT 1 100
+  CALL 100 23 1 0
+  CONST_INT 1 0
+  CMP 5
+  IF_BEGIN 0
+  CONST_INT 1 1
+  RETURN_STMT true
+  IF_END
+  CONST_INT 1 100
+  CALL 101 23 1 0
+  CONST_INT 1 0
+  CMP 5
+  IF_BEGIN 0
+  CONST_INT 1 2
+  RETURN_STMT true
+  IF_END
+  CONST_INT 1 100
+  CALL 102 23 1 0
+  CONST_INT 1 0
+  CMP 5
+  IF_BEGIN 0
+  CONST_INT 1 3
+  RETURN_STMT true
+  IF_END
+  CONST_INT 1 100
+  CALL 103 23 1 0
+  CONST_INT 1 0
+  CMP 5
+  IF_BEGIN 0
+  CONST_INT 1 4
+  RETURN_STMT true
+  IF_END
+  CONST_INT 1 100
+  CALL 104 23 1 0
+  CONST_INT 1 0
+  CMP 5
+  IF_BEGIN 0
+  CONST_INT 1 5
+  RETURN_STMT true
+  IF_END
+  CONST_INT 1 100
+  CALL 105 23 1 0
+  CONST_INT 1 0
+  CMP 5
+  IF_BEGIN 0
+  CONST_INT 1 6
+  RETURN_STMT true
+  IF_END
+  CONST_INT 1 100
+  CALL 106 23 1 0
+  CONST_INT 1 0
+  CMP 5
+  IF_BEGIN 0
+  CONST_INT 1 7
+  RETURN_STMT true
+  IF_END
+  CONST_INT 1 100
+  CALL 107 23 1 0
+  CONST_INT 1 0
+  CMP 5
+  IF_BEGIN 0
+  CONST_INT 1 8
+  RETURN_STMT true
+  IF_END
+  CONST_INT 1 0
+  RETURN_STMT true
+  FUNC_END 0
+frame END
+  END auto 0

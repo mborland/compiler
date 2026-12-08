@@ -1,0 +1,9 @@
+./a.out
+read: no abort
+fread: abort
+fgets: abort
+getcwd: no abort
+gethostname: no abort
+readlink: no abort
+recv: abort
+mbstowcs: no abort

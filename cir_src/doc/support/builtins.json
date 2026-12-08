@@ -78,7 +78,7 @@
      "status": "yes",
      "since": "≤M5.1",
      "planned": null,
-     "note": "The plain, f and l forms are folded by the front end; since M6.1c the suffixed forms (f16, f32, f64, f128, f32x, f64x and the bfloat16 suffix f16b) are sent as constants by the writer, as g++ 15 gives them, also through std::numeric_limits. A NaN with a payload string (__builtin_nan(\"1\"), __builtin_nanf128(\"1\")) stays diagnosed by name (see the negative test). A bfloat16 signaling NaN keeps its bits (0x7fa0) in the stream and at -O2 but prints 0x7fe0 at -O0: the pinned LLVM's x86 -O0 code generation passes a bfloat through float and libgcc's __truncsfbf2, which quiets it (upstream; _Float16 and _Float128 signaling NaNs keep their bits). A signaling NaN converted to another floating type by the front end's own constant conversion is quieted before the back end (P-13, front end, scheduled M6.7).",
+     "note": "The plain, f and l forms are folded by the front end; since M6.1c the suffixed forms (f16, f32, f64, f128, f32x, f64x and the bfloat16 suffix f16b) are sent as constants by the writer, as g++ 15 gives them, also through std::numeric_limits. A NaN with a payload string (__builtin_nan(\"1\"), __builtin_nanf128(\"1\")) is a call of the libm function (nan, nanf128), which builds the payload at run time (builtins-float-libm-suffixed.sft.cpp checks it); the negative test shows what stays diagnosed of the suffixed forms (half fma, sin and the like, the q forms). A bfloat16 signaling NaN keeps its bits (0x7fa0) in the stream and at -O2 but prints 0x7fe0 at -O0: the pinned LLVM's x86 -O0 code generation passes a bfloat through float and libgcc's __truncsfbf2, which quiets it (upstream; _Float16 and _Float128 signaling NaNs keep their bits). A signaling NaN converted to another floating type by the front end's own constant conversion is quieted before the back end (P-13, front end, scheduled M6.7).",
      "tests": [
       {
        "path": "tests/tests/imported/gnu/c/c23-float-5.sft.c",
@@ -93,7 +93,7 @@
        "kind": "e2e-run"
       },
       {
-       "path": "tests/tests/cir/writer/writer-cxx-float-builtin-negative.sft.cpp",
+       "path": "tests/tests/cir/writer/writer-c-float-libm-negative.sft.c",
        "kind": "negative"
       }
      ],
@@ -105,18 +105,31 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "no",
-     "since": null,
-     "planned": "M6.2",
-     "note": "The builtins with an f16, f32, f64, f128, f32x, f64x or f16b suffix that compute a value (the libm functions std::sqrt of std::float128_t and the like call them) are diagnosed by name (\"the builtin function ...\") and the function that uses them is dropped. The glibc of the cir-env image exports the f128, f32, f64, f32x and f64x functions (fabsf128, sqrtf128, nanf128, fabsf32x, ...) but none for _Float16 or bfloat16, so the f16 and bf16 ones need an operation of their own (M6.2, the first ECIL 1.4 float items). The constant builtins (huge_val, inf, nan, nans) are translated (builtins.huge_val_nan); a payload NaN string stays diagnosed.",
+     "status": "yes",
+     "since": "M6.2",
+     "planned": null,
+     "note": "The builtins with an f32, f64, f128, f32x or f64x suffix are plain calls of glibc's functions (sqrtf128, fabsf64x, ...) with the facts of the unsuffixed function: std::sqrt, fabs, floor, frexp, ldexp, fma, copysign of std::float128_t and the like work. The f16 ones are bit operations or computed in float: fabs and copysign are bit operations on the half's 16 bits (no conversion), and sqrt, floor, ceil, trunc, round, roundeven, rint, nearbyint, fmax and fmin are computed in float and converted back, which is exact for a half; the bfloat16 suffix has only nans and nextafter in the front end. glibc exports no _Float16 or bfloat16 function; half fma, sin and the like, and the q forms (__builtin_fabsq), stay diagnosed.",
      "tests": [
       {
-       "path": "tests/tests/cir/writer/writer-cxx-float-libm-negative.sft.cpp",
+       "path": "tests/tests/cir/features/builtins/builtins-float-libm-suffixed.sft.cpp",
+       "kind": "e2e-run"
+      },
+      {
+       "path": "tests/tests/cir/writer/writer-c-float-libm-run.sft.c",
+       "kind": "e2e-run"
+      },
+      {
+       "path": "tests/tests/cir/writer/writer-c-float-libm-stream.sft.c",
+       "kind": "writer"
+      },
+      {
+       "path": "tests/tests/cir/writer/writer-c-float-libm-negative.sft.c",
        "kind": "negative"
       }
      ],
      "refs": [
-      "src/ecil_code.c:1339 (note_unsupported_builtin)"
+      "src/ecil_type.c (add_suffixed_libm_names, half_libm_table)",
+      "src/ecil_code.c (emit_half_libm_call)"
      ]
     },
     {
@@ -292,14 +305,18 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "partial",
-     "since": "M6.1a",
-     "planned": "M6.2",
-     "note": "Alignments up to 128 bits (16 bytes) work: the library aligns the block to 16 bytes. An alignment above 128 bits, or one that is not a constant, is diagnosed: the function is dropped (a reference to it is a library error). Honoring larger alignments needs the writer to send the alignment and the library to use it (M6.2). tests/tests/imported/gnu/c/pr78468.sft.c now fails to compile (loud).",
+     "status": "yes",
+     "since": "M6.2",
+     "planned": null,
+     "note": "A constant alignment that is a power of two up to 2^28 bytes works: up to 128 bits (16 bytes) the block is the library's alloca, which is aligned to 16; above that the writer sends the ECIL 1.4 aligned alloca and the library emits an alloca with that alignment (tested at 32, 64 and 4,096 bytes at -O0 and -O2). An alignment that is not a constant is diagnosed: the function is dropped (a reference to it is a library error).",
      "tests": [
       {
        "path": "tests/tests/cir/features/builtins/builtins-alloca-with-align.sft.c",
        "kind": "e2e-run"
+      },
+      {
+       "path": "cir_src/test/cirgen/alloca-aligned.test",
+       "kind": "lib"
       },
       {
        "path": "tests/tests/cir/writer/writer-alloca-align-negative.sft.c",
@@ -313,7 +330,7 @@
      "refs": [
       "src/ecil_code.c (setup_alloca_align_call)",
       "src/ecil_code.c (do_call)",
-      "cir_src/lib/cirgen/expr.cpp:1848"
+      "cir_src/lib/cirgen/expr.cpp (builtin_operation)"
      ]
     },
     {
@@ -344,10 +361,10 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "partial",
-     "since": "≤M5.1",
-     "planned": "M6.2",
-     "note": "Outside constexpr functions the front end folds the call: 1 for a constant expression, 0 for anything else (GCC at -O2 also answers 1 for values that inlining makes constant; llvm.is.constant comes in M6.2). In a C++ constexpr function the call reaches the writer, is diagnosed, and the function dropped; it blocks libstdc++ algorithms, Boost algorithm and range, and the codequality sort kernel.",
+     "status": "yes",
+     "since": "M6.2",
+     "planned": null,
+     "note": "Outside constexpr functions the front end folds the call: 1 for a constant expression, 0 for anything else. A call that survives (the body of a C++ constexpr function or constructor, a lambda in one, a function template) reaches the back end as the constant 0, the answer g++ gives when it does not inline the call or the operand has side effects; g++ -O2 can answer 1 for a value that inlining makes constant, so the tests accept both there. The function is no longer dropped: the libstdc++ headers that needed it compile and run.",
      "tests": [
       {
        "path": "tests/tests/cir/features/builtins/builtins-constant-p.sft.c",
@@ -355,10 +372,11 @@
       },
       {
        "path": "tests/tests/cir/features/builtins/builtins-constant-p-negative.sft.cpp",
-       "kind": "negative"
+       "kind": "e2e-run"
       }
      ],
      "refs": [
+      "src/expr.c (scan_builtin_pseudo_call)",
       "src/ecil_code.c (do_call)",
       "doc/project.md §4.4"
      ]
@@ -369,14 +387,31 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "ignored",
-     "since": null,
-     "planned": "M6.2",
-     "note": "Always folds to the unknown answer ((size_t)-1, or 0 for the minimum kinds), so no bound is ever checked. Becomes llvm.objectsize.",
-     "tests": [],
+     "status": "partial",
+     "since": "M6.2",
+     "planned": "M6.2b",
+     "note": "The writer sends the pointer and the kind (a constant 0 to 2, plus the dynamic flag) and the library emits cir.objsize, which becomes llvm.objectsize: types 0 and 2 and the dynamic forms answer as clang does (the M6.2 S2 table: a local or global array, a member array of a known object, a constant or variable offset into them, a malloc whose size the optimizer sees at -O2, a pointer parameter or null: unknown). The gap: type 1 gives the whole object's bound and type 3 answers 0, where clang's front end folds the member subobject (and gcc answers it after inlining); cir.objsize has no subobject. Type 3, a kind that is not a constant 0 to 3 and a pointer whose evaluation has side effects keep the unknown answer or are diagnosed (the kind).",
+     "tests": [
+      {
+       "path": "tests/tests/cir/features/builtins/builtins-object-size.sft.c",
+       "kind": "e2e-run"
+      },
+      {
+       "path": "tests/tests/cir/features/builtins/builtins-object-size-dynamic.sft.c",
+       "kind": "e2e-run"
+      },
+      {
+       "path": "tests/tests/cir/features/builtins/builtins-object-size-negative.sft.c",
+       "kind": "negative"
+      },
+      {
+       "path": "cir_src/test/cirgen/object-size.test",
+       "kind": "lib"
+      }
+     ],
      "refs": [
-      "src/ecil_code.c (do_call)",
-      "doc/project.md §4.3"
+      "src/ecil_code.c (object_size_plan)",
+      "cir_src/lib/cirgen/expr.cpp (builtin_operation)"
      ]
     },
     {
@@ -413,7 +448,7 @@
      "macro_value": null,
      "status": "no",
      "since": null,
-     "planned": "M6.2",
+     "planned": "M6.2b",
      "note": "A gnu_inline wrapper that uses it (glibc's fortified printf, open, ...) cannot be written; it stays an inline-only declaration and the call goes to the library function.",
      "tests": [
       {
@@ -422,7 +457,7 @@
       }
      ],
      "refs": [
-      "src/ecil_type.c:3397 (compute_func_state)"
+      "src/ecil_type.c:3560 (compute_func_state, ECIL_DECL_FUNC_INLINE_ONLY)"
      ]
     },
     {
@@ -572,7 +607,7 @@
      "macro_value": null,
      "status": "no",
      "since": null,
-     "planned": "Ext",
+     "planned": "M6.G",
      "note": "Vector types are diagnosed (22 of the 528 C++ drop notes in H3).",
      "tests": [
       {
@@ -631,26 +666,38 @@
     },
     {
      "id": "builtins.prefetch_hints",
-     "feature": "__builtin_prefetch, __builtin_assume_aligned, __builtin_expect_with_probability, __builtin_unpredictable",
+     "feature": "__builtin_prefetch, __builtin___clear_cache and __builtin_assume_aligned",
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "no",
-     "since": null,
-     "planned": "Ext",
-     "note": "No mapping: diagnosed and the function dropped. The M6.1a header sweep decides whether a standard header needs one (then it moves to M6.2).",
+     "status": "yes",
+     "since": "M6.2",
+     "planned": null,
+     "note": "__builtin_prefetch with constant rw (0 or 1) and locality (0 to 3) becomes cir.prefetch (ECIL 1.4 id 22, llvm.prefetch), with the omitted operands 0 and 3; __builtin___clear_cache becomes cir.clear_cache (id 23, a nop on x86); __builtin_assume_aligned is dropped, as the writer may always drop an assumption. A constant rw or locality out of range is clamped to zero with a warning, as gcc does (the corpus test builtin-prefetch-1 passes); a non-constant one is diagnosed and the function dropped.",
      "tests": [
       {
-       "path": "tests/tests/imported/gnu/c/builtin-prefetch-1.sft.c",
-       "kind": "failing"
+       "path": "tests/tests/cir/features/builtins/builtins-prefetch-hints.sft.c",
+       "kind": "e2e-run"
       },
       {
-       "path": "tests/tests/cir/features/builtins/builtins-prefetch-hints-negative.sft.c",
+       "path": "tests/tests/cir/writer/writer-c-gnu-builtins-run.sft.c",
+       "kind": "e2e-run"
+      },
+      {
+       "path": "tests/tests/cir/writer/writer-c-gnu-builtins-negative.sft.c",
        "kind": "negative"
+      },
+      {
+       "path": "tests/tests/imported/gnu/c/builtin-prefetch-1.sft.c",
+       "kind": "e2e-run"
+      },
+      {
+       "path": "cir_src/test/cirgen/builtin-x-ids.test",
+       "kind": "lib"
       }
      ],
      "refs": [
-      "src/ecil_code.c:3509 (do_call)"
+      "src/ecil_code.c:4560 (do_call, prefetch)"
      ]
     },
     {
@@ -659,18 +706,26 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "no",
-     "since": null,
-     "planned": "Ext",
-     "note": "Not in the writer's name table: a call is diagnosed and the function dropped.",
+     "status": "yes",
+     "since": "M6.2",
+     "planned": null,
+     "note": "A constant level from 0 to 255 becomes cir.return_address or cir.frame_address (ECIL 1.4 ids 24 and 25, llvm.returnaddress and llvm.frameaddress); a level that is not a constant in range is diagnosed (gcc requires a constant; the bound is 255 because each level costs one load in the x86 lowering). Levels above 0 walk the frame pointers of the callers, as in gcc, and are only as good as they are there.",
      "tests": [
       {
-       "path": "tests/tests/cir/features/builtins/builtins-frame-return-address-negative.sft.c",
-       "kind": "negative"
+       "path": "tests/tests/cir/features/builtins/builtins-frame-return-address.sft.c",
+       "kind": "e2e-run"
+      },
+      {
+       "path": "tests/tests/cir/writer/writer-c-gnu-builtins-run.sft.c",
+       "kind": "e2e-run"
+      },
+      {
+       "path": "cir_src/test/cirgen/builtin-x-ids.test",
+       "kind": "lib"
       }
      ],
      "refs": [
-      "src/ecil_code.c:3509 (do_call)"
+      "src/ecil_code.c:4576 (do_call, return_address and frame_address)"
      ]
     },
     {

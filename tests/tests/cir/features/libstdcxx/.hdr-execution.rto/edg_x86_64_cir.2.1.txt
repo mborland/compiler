@@ -3,6 +3,4 @@ Error: CIR back end: the definition of '_ZNKSt13__atomic_baseIbE4loadESt12memory
 
 Error: CIR back end: the definition of '_ZNSt13__atomic_baseIbE5storeEbSt12memory_order' was dropped: it uses a construct the CIR back end cannot express: the builtin function __atomic_store_1 (and it is referenced)
 
-Error: CIR back end: the definition of '_ZSt9__advanceIPilEvRT_T0_St26random_access_iterator_tag' was dropped: it uses a construct the CIR back end cannot express: the builtin function __builtin_constant_p (and it is referenced)
-
-3 errors detected in the compilation of "Test_name.c".
+2 errors detected in the compilation of "Test_name.c".

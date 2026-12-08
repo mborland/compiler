@@ -1,0 +1,5 @@
+eccp -DTEST_NUMBER=1 --gcc --gnu_version=100000 Test_name.c
+"Test_name.c", line 17: warning: function "__builtin_dynamic_object_size" declared implicitly
+    return __builtin_dynamic_object_size(*q, 0);
+           ^
+

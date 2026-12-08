@@ -23,7 +23,7 @@ ECIL_VERSION_MAJOR or ECIL_VERSION_MINOR (section 9 of the spec).
 #include <stdint.h>
 
 #define ECIL_VERSION_MAJOR 1
-#define ECIL_VERSION_MINOR 3
+#define ECIL_VERSION_MINOR 4
 
 /*
 The stream preamble: 8 magic bytes, then u16 major, u16 minor and
@@ -543,28 +543,90 @@ typedef enum an_ecil_store_result {
 } an_ecil_store_result;
 
 /*
-Builtins.  Operands are prvalues already converted to the builtin's
-parameter types; the result type is the BUILTIN record's t.
+Builtins (the table since 1.4).  Each entry is X(name, id, nargs, minor):
+the value ebi_<name> = id of the BUILTIN record's id operand, the exact
+nargs a BUILTIN record with that id carries, and the ECIL minor that
+introduced the id (0 for the ids of 1.0).  Operands are prvalues already
+converted to the builtin's parameter types; the result type is the BUILTIN
+record's t, nil for none.  The reader, the emitter and a writer derive
+their id, nargs and minor checks from this table, so they cannot drift
+apart (spec 8.8 and 14).  Every id is below ebi_id_limit: a writer may use
+the values from it up for its own purposes.  Ids 17 (is_constant), 20 and
+21 (theme V) are reserved for M6.2b; an id that is not in the table is
+unknown (spec 9).
 */
+#define ECIL_BUILTINS(X)                                                     \
+  X(expect,          1, 2, 0)  /* (v, expected) -> v */                      \
+  X(unreachable,     2, 0, 0)  /* () */                                      \
+  X(trap,            3, 0, 0)  /* () */                                      \
+  X(alloca,          4, 1, 0)  /* (size) -> void*; function lifetime */      \
+  X(bswap,           5, 1, 0)  /* (x) -> x's type */                         \
+  X(clz,             6, 1, 0)  /* (x) -> int; undefined for 0 */             \
+  X(ctz,             7, 1, 0)  /* (x) -> int; undefined for 0 */             \
+  X(popcount,        8, 1, 0)  /* (x) -> int */                              \
+  X(parity,          9, 1, 0)  /* (x) -> int */                              \
+  X(ffs,            10, 1, 0)  /* (x) -> int */                              \
+  X(clrsb,          11, 1, 0)  /* (x) -> int */                              \
+  X(add_overflow,   12, 3, 0)  /* (a, b, T *res) -> bool; *res = a+b */      \
+  X(sub_overflow,   13, 3, 0)  /* (a, b, T *res) -> bool */                  \
+  X(mul_overflow,   14, 3, 0)  /* (a, b, T *res) -> bool */                  \
+  X(is_fp_class,    15, 2, 0)  /* (x, mask) -> bool; ECIL_FP_CLASS_* */      \
+  X(signbit,        16, 1, 0)  /* (x) -> bool */                             \
+  X(object_size,    18, 2, 4)  /* (p, kind) -> size_t; spec 14 */            \
+  X(alloca_aligned, 19, 2, 4)  /* (size, align) -> void*; spec 14 */      \
+  X(prefetch,       22, 3, 4)  /* (p, rw, locality) -> nil; spec 14 */      \
+  X(clear_cache,    23, 2, 4)  /* (begin, end) -> nil; spec 14 */           \
+  X(return_address, 24, 1, 4)  /* (level) -> void*; spec 14 */              \
+  X(frame_address,  25, 1, 4)  /* (level) -> void*; spec 14 */              \
+  X(powi,           26, 2, 4)  /* (x, n) -> x's type; spec 14 */
+
 typedef enum an_ecil_builtin {
-  ebi_expect       = 1,   /* (v, expected) -> v */
-  ebi_unreachable  = 2,   /* () */
-  ebi_trap         = 3,   /* () */
-  ebi_alloca       = 4,   /* (size) -> void*; function-lifetime storage */
-  ebi_bswap        = 5,   /* (x) -> x's type */
-  ebi_clz          = 6,   /* (x) -> int; undefined for 0 */
-  ebi_ctz          = 7,   /* (x) -> int; undefined for 0 */
-  ebi_popcount     = 8,   /* (x) -> int */
-  ebi_parity       = 9,   /* (x) -> int */
-  ebi_ffs          = 10,  /* (x) -> int */
-  ebi_clrsb        = 11,  /* (x) -> int */
-  ebi_add_overflow = 12,  /* (a, b, T *res) -> bool; *res = wrapped a+b */
-  ebi_sub_overflow = 13,  /* (a, b, T *res) -> bool */
-  ebi_mul_overflow = 14,  /* (a, b, T *res) -> bool */
-  ebi_is_fp_class  = 15,  /* (x, mask) -> bool; mask is a constant int of
-                             ECIL_FP_CLASS_* bits (LLVM FPClassTest) */
-  ebi_signbit      = 16   /* (x) -> bool */
+#define ECIL_BUILTIN_ENUMERATOR(name, id, nargs, minor) ebi_##name = id,
+  ECIL_BUILTINS(ECIL_BUILTIN_ENUMERATOR)
+#undef ECIL_BUILTIN_ENUMERATOR
+  ebi_id_limit = 100  /* Not an id: every id is below it. */
 } an_ecil_builtin;
+
+/*
+The 1.4 builtins (spec 14).  The consumer checks the operands and the
+result type of each and rejects a stream that breaks a rule as malformed.
+
+- object_size(p, kind) -> t, an unsigned integer type as wide as a
+  pointer: p is a pointer prvalue; kind is a CONST_INT whose
+  ECIL_OBJECT_SIZE_TYPE bits are 0, 1 or 2 (3 is a format error) and whose
+  only other bit is ECIL_OBJECT_SIZE_DYNAMIC.  Types 0 and 1 give at least
+  the bytes from p to the end of the whole object p points into (the
+  maximum), type 2 at most that many (the minimum); unknown is all ones for
+  types 0 and 1 and 0 for type 2, and a null p is unknown.  Without
+  ECIL_OBJECT_SIZE_DYNAMIC the result is a constant after optimization;
+  with it the result may be computed at run time.  A writer sends the
+  unknown constant instead of a type 3 query or of a p whose evaluation
+  has side effects or can trap (a division or remainder, a read through a
+  pointer: gcc never evaluates p).
+- alloca_aligned(size, align) -> t, a pointer type (the writer sends
+  void*): size is an integer prvalue; align
+  is a CONST_INT, the alignment in bytes, a power of two from 1 to
+  ECIL_ALLOCA_ALIGN_MAX.  The storage lives until the function returns, as
+  for alloca, whose storage is aligned to 16 bytes.
+- prefetch(p, rw, locality) -> nil: p is a pointer prvalue; rw is a
+  CONST_INT, 0 (read) or 1 (write); locality is a CONST_INT from 0 (none)
+  to 3 (keep in every cache level).  A writer sends the defaults 0 and 3
+  for omitted operands.  A hint: a consumer may do nothing.
+- clear_cache(begin, end) -> nil: two pointer prvalues; the instruction
+  cache over [begin, end) is made coherent (nothing on x86).
+- return_address(level) and frame_address(level) -> t, a pointer type
+  (the writer sends void*): level is a
+  CONST_INT from 0 to ECIL_FRAME_LEVEL_MAX; the return address or frame
+  address of the function level calls up (0 is the current function).
+- powi(x, n) -> t, x's type: x is a prvalue of a TY_FLOAT type of format
+  ieee_single, ieee_double or x87_80; n is a prvalue of a signed 32-bit
+  TY_INT.  The result is x raised to n with the precision of repeated
+  multiplication (not correctly rounded), as __builtin_powi.
+*/
+#define ECIL_OBJECT_SIZE_TYPE     0x3u  /* Bits 0-1: the type, 0 to 2. */
+#define ECIL_OBJECT_SIZE_DYNAMIC  0x4u  /* __builtin_dynamic_object_size. */
+#define ECIL_ALLOCA_ALIGN_MAX     0x10000000u  /* 2^28 bytes. */
+#define ECIL_FRAME_LEVEL_MAX      0xFFu  /* 255; SEC-I1-5 (one load each). */
 
 /* DECL_ABI_DATA kinds (1.2). */
 typedef enum an_ecil_abi_data_kind {
@@ -613,7 +675,11 @@ typedef enum an_ecil_catch_kind {
   ecat_reference_to_record_pointer = 7
 } an_ecil_catch_kind;
 
-/* Bits of the ebi_is_fp_class mask (same values as LLVM's FPClassTest). */
+/*
+Bits of the ebi_is_fp_class mask (same values as LLVM's FPClassTest).  The
+mask is a CONST_INT with no other bit set (a format error since M6.2, for
+every minor: no writer sends one).
+*/
 #define ECIL_FP_CLASS_SNAN           0x001u
 #define ECIL_FP_CLASS_QNAN           0x002u
 #define ECIL_FP_CLASS_NEG_INF        0x004u

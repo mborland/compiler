@@ -1,0 +1,95 @@
+; nobuiltin on a kept inline-only body (SEC-I1-5's R2 follow-up): only an
+; always_inline one gets it, as clang does for its inline builtins (glibc's
+; fortified memcpy and friends are always_inline gnu_inline and must stay
+; calls to the wrapper; LLVM would turn a call of `memcpy` into the intrinsic
+; before inlining, dropping the check).  A plain extern inline function such
+; as atoi or tolower (`plain`: key 16 absent) keeps its body at -O1 and is
+; not nobuiltin.  `ai` is always_inline (key 16); `nin` and `rec` stay
+; declarations.
+; RUN: cat %S/Inputs/header11_supp.txt %s > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: %edg-cir -O1 --no-llvm-passes --emit=llvm %t.ecil | %FileCheck %s
+
+; CHECK: define available_externally noundef i32 @ai(i32 noundef %0) #[[AI:[0-9]+]]
+; CHECK: define available_externally noundef i32 @plain(i32 noundef %0) #[[PLAIN:[0-9]+]]
+; CHECK-DAG: attributes #[[AI]] = {{{.*}}nobuiltin
+; CHECK-DAG: attributes #[[PLAIN]] = {
+; CHECK-NOT: attributes #[[PLAIN]] = {{{.*}}nobuiltin
+
+frame DECLS supp
+  STR 100 "ai"
+  STR 101 "plain"
+  STR 102 "nin"
+  STR 103 "rec"
+  STR 104 "main"
+  STR 105 "ai_unused"
+  STR 106 "other"
+  TY_FUNC 21 1 0 [1]
+  TY_FUNC 22 1 0 []
+  DECL_FUNC 40 21 0 19 100 supp{16: true}
+  DECL_FUNC 41 21 0 19 101
+  DECL_FUNC 42 21 0 19 102 supp{14: true, 16: true}
+  DECL_FUNC 43 21 0 19 103 supp{16: true}
+  DECL_FUNC 44 22 0 9 104
+  DECL_FUNC 45 21 0 19 105 supp{16: true}
+  DECL_FUNC 46 21 0 3 106
+frame REGION
+  FUNC_BEGIN 40 0
+  PARAM 1 1 1 nil 0
+  LREF 1
+  LOAD 0
+  CONST_INT 1 1
+  ADD 1
+  RETURN_STMT true
+  FUNC_END 0
+  FUNC_BEGIN 41 0
+  PARAM 1 1 1 nil 0
+  LREF 1
+  LOAD 0
+  RETURN_STMT true
+  FUNC_END 0
+  FUNC_BEGIN 42 0
+  PARAM 1 1 1 nil 0
+  LREF 1
+  LOAD 0
+  RETURN_STMT true
+  FUNC_END 0
+  FUNC_BEGIN 43 0
+  PARAM 1 1 1 nil 0
+  LREF 1
+  LOAD 0
+  CALL 43 21 1 0
+  RETURN_STMT true
+  FUNC_END 0
+  FUNC_BEGIN 45 0
+  PARAM 1 1 1 nil 0
+  LREF 1
+  LOAD 0
+  RETURN_STMT true
+  FUNC_END 0
+  FUNC_BEGIN 46 0
+  PARAM 1 1 1 nil 0
+  LREF 1
+  LOAD 0
+  CALL 40 21 1 0
+  RETURN_STMT true
+  FUNC_END 0
+  FUNC_BEGIN 44 0
+  CONST_INT 1 1
+  CALL 40 21 1 0
+  CONST_INT 1 7
+  CALL 40 21 1 0
+  ADD 1
+  CONST_INT 1 2
+  CALL 41 21 1 0
+  ADD 1
+  CONST_INT 1 3
+  CALL 42 21 1 0
+  ADD 1
+  CONST_INT 1 4
+  CALL 43 21 1 0
+  ADD 1
+  RETURN_STMT true
+  FUNC_END 0
+frame END
+  END auto 0

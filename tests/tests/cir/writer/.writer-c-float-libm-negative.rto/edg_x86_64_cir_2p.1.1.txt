@@ -1,0 +1,27 @@
+fe_only -DTEST_NUMBER=1 --c23 --gcc --gnu_version=150000 Test_name.c
+"Test_name.c", line 11: warning: CIR back end: the body of "h_fma" uses the builtin function __builtin_fmaf16, which the CIR back end does not support; the function is dropped
+  }
+  ^
+
+"Test_name.c", line 12: warning: CIR back end: the body of "h_sin" uses the builtin function __builtin_sinf16, which the CIR back end does not support; the function is dropped
+  _Float16 h_sin(_Float16 x) { return __builtin_sinf16(x); }
+                                                           ^
+
+"Test_name.c", line 13: warning: CIR back end: the body of "h_ldexp" uses the builtin function __builtin_ldexpf16, which the CIR back end does not support; the function is dropped
+  _Float16 h_ldexp(_Float16 x, int n) { return __builtin_ldexpf16(x, n); }
+                                                                         ^
+
+"Test_name.c", line 14: warning: CIR back end: the body of "q_fabs" uses the builtin function __builtin_fabsq, which the CIR back end does not support; the function is dropped
+  __float128 q_fabs(__float128 x) { return __builtin_fabsq(x); }
+                                                               ^
+
+"Test_name.c", line 17: warning: CIR back end: the body of "q_copysign" uses the builtin function __builtin_copysignq, which the CIR back end does not support; the function is dropped
+  }
+  ^
+
+edg-cir: error [1003]: the definition of 'h_fma' was dropped: it uses a construct the CIR back end cannot express: the builtin function __builtin_fmaf16
+edg-cir: error [1003]: the definition of 'h_sin' was dropped: it uses a construct the CIR back end cannot express: the builtin function __builtin_sinf16
+edg-cir: error [1003]: the definition of 'h_ldexp' was dropped: it uses a construct the CIR back end cannot express: the builtin function __builtin_ldexpf16
+edg-cir: error [1003]: the definition of 'q_fabs' was dropped: it uses a construct the CIR back end cannot express: the builtin function __builtin_fabsq
+edg-cir: error [1003]: the definition of 'q_copysign' was dropped: it uses a construct the CIR back end cannot express: the builtin function __builtin_copysignq
+edg-cir: unsupported construct or target

@@ -1,0 +1,2 @@
+./a.out
+flat_map: ok

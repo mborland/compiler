@@ -1426,13 +1426,17 @@ class CheckpointTest(unittest.TestCase):
       text = (BIN / tool).read_text()
       self.assertNotIn('m61a-base', text, tool)
       self.assertNotIn('m61b-base', text.replace('m61b-base-*', ''), tool)
-      self.assertIn('m61d-base-asm', text)
+      self.assertIn('m62-base-asm', text)
       self.assertNotIn('m61c-base-asm', text)
-      self.assertIn('m61c-base-cpp-asm', text)
+      self.assertIn('m62-base-cpp-asm', text)
+      # the M6.1d and M6.1c sets are named at most in the docstring of the
+      # gate tool, never as a default
+      self.assertNotIn("m61d-base-asm'", text)
+      self.assertNotIn("m61c-base-cpp-asm'", text)
 
   def test_default_baselines_are_the_current_ones(self) -> None:
     text = (BIN / 'edg-cir-checkpoint').read_text()
-    for name in ('m61d-base-asm', 'm61c-base-cpp-asm', 'm61c-base-perf.json',
+    for name in ('m62-base-asm', 'm62-base-cpp-asm', 'm61c-base-perf.json',
                  'm5a-base-perf.json', 'day-base/baseline-64'):
       self.assertIn(name, text)
     self.assertNotIn('m6r-base-asm', text)
@@ -1440,8 +1444,8 @@ class CheckpointTest(unittest.TestCase):
     self.assertNotIn('m5p-base', text)
     self.assertNotIn('m4-base', text)
     gate_text = (BIN / 'edg-cir-gate-evidence').read_text()
-    for name in ('m61c-base-perf.json', 'm6r-base-status', 'm61d-base-asm',
-                 'm61c-base-cpp-asm', 'm5a-base-perf.json',
+    for name in ('m61c-base-perf.json', 'm62-base-status', 'm62-base-asm',
+                 'm62-base-cpp-asm', 'm5a-base-perf.json',
                  'day-base/baseline-64'):
       self.assertIn(f"~/edg-cir-config/{name}", gate_text)
     self.assertNotIn('m5p-base-status', gate_text)
@@ -1611,6 +1615,23 @@ class LeanAreas(unittest.TestCase):
     self.assertIn('poison', problems)
     self.assertNotIn('area eccp', problems)
     self.assertNotIn('area fe-options', problems)
+
+  def test_a_cir_recording_of_a_primary_suite_test_needs_tests_only(self):
+    # M6.2: a corpus test re-recorded for the CIR configurations does not
+    # reach the day suite; its source, the default recording and the
+    # recordings of the reference configurations still do.
+    rto = 'tests/tests/imported/gnu/c/.pr78468.rto/'
+    self.assertEqual(gate.areas_of(rto + 'edg_x86_64_cir.1.1.txt'), ('tests',))
+    self.assertEqual(gate.areas_of(rto + 'edg_x86_64_cir_2p.1.1.txt'),
+                     ('tests',))
+    self.assertEqual(gate.areas_of(rto + 'default.1.1.txt'),
+                     ('tests', 'tests-reference'))
+    self.assertEqual(gate.areas_of(rto + 'edg_x86_64.1.1.txt'),
+                     ('tests', 'tests-reference'))
+    self.assertEqual(gate.areas_of('tests/tests/imported/gnu/c/pr78468.sft.c'),
+                     ('tests', 'tests-reference'))
+    self.assertEqual(gate.uncovered_areas([rto + 'edg_x86_64_cir.1.1.txt'],
+                                          ['tests']), [])
 
   def test_the_whole_src_change_set_needs_shared_src_and_writer(self):
     self.assertEqual(gate.uncovered_areas(
@@ -1801,6 +1822,32 @@ class LeanAreas(unittest.TestCase):
 class PerfIsNeverSkipped(unittest.TestCase):
   '''M6.1d T1: perf joins the writer and library areas in a lean form, and
   --skip perf needs a reason and is refused with --milestone.'''
+
+  def test_the_stress_area_runs_the_three_stress_steps_and_no_perf(self):
+    # T3 (M6.2): `stress` is the three big-input steps alone; `speed` keeps
+    # its meaning and is the one that runs the full perf step.
+    self.assertEqual(gate.AREA_STEPS['stress'],
+                     ('stress', 'cpp-stress', 'm4-stress'))
+    self.assertEqual(set(gate.AREA_STEPS['speed']), {
+      'perf', 'rss', 'stress', 'cpp-stress', 'm4-stress', 'crash-sweep'})
+    self.assertNotIn('stress', gate.FULL_PERF_AREAS)
+    self.assertIn('speed', gate.FULL_PERF_AREAS)
+    steps, _ = gate.lean_steps(['stress'])
+    self.assertEqual(steps, ['build', 'stress', 'cpp-stress', 'm4-stress'])
+    self.assertNotIn('perf', steps)
+    self.assertNotIn('rss', steps)
+    self.assertNotIn('crash-sweep', steps)
+    self.assertFalse(gate.perf_is_lean(['stress']))
+    # with a writer or library change perf stays in its lean form
+    self.assertTrue(gate.perf_is_lean(['writer', 'stress']))
+    self.assertFalse(gate.perf_is_lean(['writer', 'speed']))
+    # the area is declared, never derived from a file
+    for area, files in gate.required_areas(
+        ['src/ecil_code.c', 'tests/tests/cir/writer/a.sft.c']).items():
+      self.assertNotEqual(area, 'stress', files)
+    self.assertEqual(gate.uncovered_areas(['src/ecil_code.c'],
+                                          ['shared-src', 'writer', 'stress']),
+                     [])
 
   def test_the_lean_form_is_for_the_writer_and_library_areas(self):
     for areas in (['writer'], ['library'], ['writer', 'library', 'tests']):
@@ -4080,15 +4127,14 @@ class MilestonePreparation(unittest.TestCase):
   def test_the_status_triage_holds_the_accepted_regressions_only(self):
     # pr101373 failed in the M5p baseline, not in the M5 one (it fails in
     # both); a triage line for a case that did not regress is stale.  M6.1a:
-    # pr78468 passed at -O0 in the M6.R baseline and is a diagnosed gap now
-    # (__builtin_alloca_with_align above 16 bytes).  M6.1c: nonnull-3 is a
-    # pre-existing CIR failure (__builtin_nans(NULL)), accepted.
+    # pr78468 passed at -O0 in the M6.R baseline, was a diagnosed gap in
+    # M6.1a and passes again since M6.2 (A1: aligned alloca), so its line is
+    # gone.  M6.1c: nonnull-3 is a pre-existing CIR failure
+    # (__builtin_nans(NULL)), accepted.
     triage, problems = gate.read_status_triage(
       BIN.parent.parent / gate.STATUS_TRIAGE)
     self.assertEqual(problems, [])
     self.assertEqual(list(triage), [
-      ('imported/gnu/c/pr78468.sft.c', '-DTEST_NUMBER=1',
-       'edg_x86_64_cir'),
       ('imported/gnu/c/nonnull-3.sft.c', '-DTEST_NUMBER=1',
        'edg_x86_64_cir')])
 
@@ -4138,10 +4184,11 @@ class MilestonePreparation(unittest.TestCase):
   def test_the_comments_name_runs_and_not_deleted_scratch_files(self):
     # M6.1b A4: the 77% figure is the M5.1 trial run's (C3a) and the gate
     # measured 79%; the scratch files of M5.1 and M6 are gone (M6.1c A2:
-    # the session 3 scratch was deleted at planning; M6.1d T3: session 4's).
+    # the session 3 scratch was deleted at planning; M6.1d T3: session 4's;
+    # M6.2 T1: session 5's).
     text = (BIN / 'edg-cir-gate-evidence').read_text()
     for deleted in ('m5-base-rss.txt', 'm51-base-rss.txt', '.tmp/m6/s1/',
-                    '.tmp/m6/s3/', '.tmp/m6/s4/'):
+                    '.tmp/m6/s3/', '.tmp/m6/s4/', '.tmp/m6/s5/'):
       self.assertNotIn(deleted, text)
     flat = ' '.join(l.lstrip('# ') for l in text.splitlines())
     self.assertIn('77% of its ceiling there and at 79% in the M5.1 gate',
@@ -4647,8 +4694,9 @@ class Day32(unittest.TestCase):
   def test_the_step_and_its_areas(self):
     self.assertIn('day32', gate.STEPS)
     self.assertIn('day32', gate.STEP_FUNCTIONS)
-    for area in ('shared-src', 'tests-reference', 'pylibs'):
+    for area in ('tests-reference', 'pylibs'):
       self.assertIn('day32', gate.AREA_STEPS[area], area)
+    self.assertNotIn('day32', gate.AREA_STEPS['shared-src'])
     self.assertIn('day32', gate.default_steps(False, False))
     self.assertEqual(gate.areas_of('tests/.edgy/postures/day32.json'),
                      ('tests-reference',))
@@ -4660,7 +4708,8 @@ class Day32(unittest.TestCase):
 
   def test_a_gate_for_the_m51b_areas_runs_day_in_four_configurations(self):
     steps, _ = gate.lean_steps(['writer', 'library', 'attr', 'tests-triage',
-                                'shared-src', 'crashes', 'perf'])
+                                'shared-src', 'tests-reference', 'crashes',
+                                'perf'])
     for step in ('day', 'day32', 'identity', 'isolation', 'ctest',
                  'crash-sweep', 'symbols', 'mixed-tu', 'opt-corpus', 'perf',
                  'attr-diff', 'codequality'):
@@ -4790,6 +4839,125 @@ class Day32(unittest.TestCase):
         passed, detail = gate.step_day(ctx)
     self.assertTrue(passed, detail)
     self.assertNotIn('--posture', calls[0])
+
+
+class LeanSharedSrc(unittest.TestCase):
+  '''T2 (M6.2): in a lean gate the area shared-src selects identity and
+  isolation only; day and day32 stay with tests-reference and pylibs, and a
+  lean gate whose identity is not IDENTICAL fails, naming tests-reference.'''
+
+  SAME = 'IDENTICAL: 180 files compared across 4 presets, 0 problem(s)\n'
+  DIFF = (
+    'linux-gcc-debug: preprocessed output differs: cpfe/src/lower_name.c.i.gz\n'
+    'DIFFERENT: 180 files compared across 4 presets, 1 problem(s)\n')
+
+  def args(self, **values):
+    import types
+    base = dict(lean = 'shared-src', only = 'build,identity,isolation',
+                skip = '', milestone = False)
+    base.update(values)
+    return types.SimpleNamespace(**base)
+
+  def test_the_area_selects_identity_and_isolation_only(self):
+    steps, reasons = gate.lean_steps(['shared-src'])
+    self.assertEqual(steps, ['build', 'identity', 'isolation'])
+    self.assertIn('day', reasons)
+    self.assertIn('day32', reasons)
+    self.assertEqual(gate.AREA_STEPS['shared-src'], ('identity', 'isolation'))
+    for area in ('tests-reference', 'pylibs'):
+      self.assertEqual(
+        [s for s in ('day', 'day32') if s in gate.AREA_STEPS[area]],
+        ['day', 'day32'], area)
+
+  def test_the_steps_for_listing_has_no_day(self):
+    proc = subprocess.run(
+      [sys.executable, str(BIN / 'edg-cir-gate-evidence'),
+       '--steps-for', 'shared-src'], text = True, stdout = subprocess.PIPE,
+      stderr = subprocess.STDOUT)
+    self.assertIn('run build, identity, isolation', proc.stdout)
+    self.assertIn('skipped day:', proc.stdout)
+    self.assertIn('skipped day32:', proc.stdout)
+
+  def test_a_src_change_set_does_not_need_day_but_a_test_change_does(self):
+    self.assertEqual(gate.uncovered_areas(
+      ['src/scope_stk.c'], ['shared-src', 'writer']), [])
+    problems = ' | '.join(gate.uncovered_areas(
+      ['src/scope_stk.c', 'tests/tests/imported/gnu/c/20000623-1.sft.c'],
+      ['shared-src', 'writer', 'tests']))
+    self.assertIn('area tests-reference', problems)
+    self.assertIn('day', problems)
+    self.assertEqual(gate.uncovered_areas(
+      ['src/scope_stk.c', 'tests/tests/imported/gnu/c/20000623-1.sft.c'],
+      ['shared-src', 'writer', 'tests', 'tests-reference']), [])
+
+  def test_a_lean_gate_without_day_needs_an_identical_verdict(self):
+    no_day = gate.lean_runs_no_day(self.args())
+    self.assertTrue(no_day)
+    self.assertEqual(gate.judge_lean_identity(True, 'ok', True, no_day),
+                     (True, 'ok'))
+    ok, detail = gate.judge_lean_identity(True, 'ok', False, no_day)
+    self.assertFalse(ok)
+    self.assertIn('tests-reference', detail)
+    self.assertTrue(detail.startswith('ok;'))
+
+  def test_a_lean_gate_that_runs_day_keeps_the_verdict(self):
+    for args in (self.args(lean = 'shared-src,tests-reference',
+                           only = 'build,identity,isolation,day,day32'),
+                 self.args(lean = '', only = ''),
+                 self.args(milestone = True, only = '')):
+      no_day = gate.lean_runs_no_day(args)
+      self.assertFalse(no_day, vars(args))
+      self.assertEqual(gate.judge_lean_identity(True, 'ok', False, no_day),
+                       (True, 'ok'))
+    # day alone is not enough, and a skipped day32 does not count
+    self.assertTrue(gate.lean_runs_no_day(self.args(only = 'identity,day')))
+    self.assertTrue(gate.lean_runs_no_day(self.args(
+      only = 'identity,day,day32', skip = 'day32')))
+
+  def run_identity(self, output, code, allowed, **values):
+    import types
+    from unittest import mock
+    with tempfile.TemporaryDirectory() as tmp:
+      ctx = gate_context(
+        tmp, identity_baseline = tmp, identity_presets = 'linux-gcc-debug',
+        identity_allow = 'allow.txt', **values)
+      (ctx.out / 'identity').mkdir()
+      with mock.patch.object(gate, 'in_default_env', lambda c, s, cmd: 0), \
+           mock.patch.object(gate, 'read_identity_allowlist',
+                             lambda path: (allowed, [])), \
+           mock.patch.object(
+             gate.subprocess, 'run',
+             lambda *a, **k: types.SimpleNamespace(stdout = output,
+                                                   returncode = code)):
+        return gate.step_identity(ctx)
+
+  def test_step_identity_in_a_lean_gate(self):
+    lean = dict(lean = 'shared-src', only = 'build,identity,isolation',
+                skip = '', milestone = False)
+    full = dict(lean = '', only = '', skip = '', milestone = False)
+    allowed = [('*/src/lower_name.c.i.gz', 'the W3 mangler changes')]
+    # IDENTICAL passes in both
+    for values in (lean, full):
+      ok, detail = self.run_identity(self.SAME, 0, [], **values)
+      self.assertTrue(ok, detail)
+    # an allowed difference passes in the full gate (as before) ...
+    ok, detail = self.run_identity(self.DIFF, 1, allowed, **full)
+    self.assertTrue(ok, detail)
+    # ... and fails in a lean gate without day, naming tests-reference
+    ok, detail = self.run_identity(self.DIFF, 1, allowed, **lean)
+    self.assertFalse(ok)
+    self.assertIn('tests-reference', detail)
+    self.assertIn('all 1 on the allow-list', detail)
+    # an unexplained difference fails with the same hint
+    ok, detail = self.run_identity(self.DIFF, 1, [], **lean)
+    self.assertFalse(ok)
+    self.assertIn('tests-reference', detail)
+    # with day and day32 in the gate the allow-list works as before
+    ok, detail = self.run_identity(
+      self.DIFF, 1, allowed, lean = 'shared-src,tests-reference',
+      only = 'build,identity,isolation,day,day32', skip = '',
+      milestone = False)
+    self.assertTrue(ok, detail)
 
 
 class IdentityAllowList(unittest.TestCase):
@@ -5562,6 +5730,97 @@ class SupportSweep(unittest.TestCase):
     for area in ('writer', 'library', 'eccp', 'toolchain', 'support'):
       self.assertIn('support-sweep', gate.AREA_STEPS[area], area)
     self.assertIn(gate.SUPPORT_GATE, support.GATES)
+
+  def test_the_support_gates_are_in_running_order(self):
+    # T1 (M6.2): decision 66's order, which gate_rank reads (the strict rules
+    # from M6.1a, `ignored` refused from M6.4a, the planned-before-gate
+    # warning).  M6.Pb was dropped but keeps its id and place.
+    self.assertEqual(support.GATES, (
+      'M6.0', 'M6.R', 'M6.1a', 'M6.1b', 'M6.1c', 'M6.1d', 'M6.Pb', 'M6.2',
+      'M6.2b', 'M6.3', 'M6.6a', 'M6.6b', 'M6.G', 'M6.7', 'M6.4a', 'M6.4b',
+      'M6.1e', 'M6.S2', 'M6.5', 'M6.8', 'M6.9', 'M6.10', 'M6.S3', 'M6.11',
+      'M6.12'))
+    self.assertEqual(len(set(support.GATES)), len(support.GATES))
+    self.assertEqual(gate.SUPPORT_GATE, 'M6.2')
+    rank = support.gate_rank
+    # the features-first gates come before M6.4a ...
+    for early in ('M6.2', 'M6.2b', 'M6.3', 'M6.6a', 'M6.6b', 'M6.G',
+                  'M6.7'):
+      self.assertLess(rank(early), rank('M6.4a'), early)
+    # ... and the hardening gates and the windows after it
+    for late in ('M6.4b', 'M6.1e', 'M6.S2', 'M6.5', 'M6.8', 'M6.9',
+                 'M6.10', 'M6.S3', 'M6.11', 'M6.12'):
+      self.assertGreater(rank(late), rank('M6.4a'), late)
+    self.assertLess(rank('M6.1e'), rank('M6.S2'))
+    self.assertLess(rank('M6.S2'), rank('M6.5'))
+    self.assertLess(rank('M6.10'), rank('M6.S3'))
+    self.assertLess(rank('M6.S3'), rank('M6.11'))
+    # every planned value and since value of the table is a known gate
+    for gate_id in support.GATES[1:]:
+      self.assertIn(gate_id, support.PLANNED_VALUES)
+    self.assertNotIn('M6.0', support.PLANNED_VALUES)
+
+  def test_the_three_rows_brought_forward_are_planned_m6g(self):
+    # T4 (M6.2): vector types, vector builtins and inline assembly are no
+    # longer `Ext` rows: until they are `yes` they are planned M6.G (decision
+    # 66), a gate that runs before M6.4a.
+    root = BIN.parent.parent / 'cir_src/doc/support'
+    wanted = {'gnu.json': ('gnu_lang.vector_types', 'gnu_lang.inline_asm'),
+              'builtins.json': ('builtins.vector_ops',)}
+    found = []
+    for name, ids in wanted.items():
+      data = json.loads((root / name).read_text())
+      for group in data['groups']:
+        for row in group['rows']:
+          if row['id'] in ids:
+            found.append(row['id'])
+            self.assertIn(row['status'], ('no', 'partial', 'yes'), row['id'])
+            if row['status'] != 'yes':
+              self.assertEqual(row['planned'], 'M6.G', row['id'])
+    self.assertEqual(sorted(found), sorted(
+      i for ids in wanted.values() for i in ids))
+    self.assertIn('M6.G', support.PLANNED_VALUES)
+    self.assertLess(support.gate_rank('M6.G'), support.gate_rank('M6.4a'))
+
+  def test_the_asm_causes_name_the_m62_items(self):
+    # The asm comparisons attribute a difference by a hint from the source;
+    # compare_asm_dirs reads the entry 1 (alloca), so the old two stay first.
+    causes = dict(gate._CAUSE_REGEXES)
+    self.assertEqual([c for c, _ in gate._CAUSE_REGEXES[:2]],
+                     ['for-init (W3)', 'alloca (B3)'])
+    samples = {
+      'constant_p (M6.2 C)': 'return __builtin_constant_p(x);',
+      'object size or _chk (M6.2 O, F)': 'n = __builtin_object_size(p, 0);',
+      'aligned alloca (M6.2 A)': '__builtin_alloca_with_align(n, 256);',
+      'throw (M6.2 P-21)': '  throw E{};',
+      'suffixed libm (M6.2 L)': 'y = __builtin_roundevenf128(x);',
+      'placement new (M6.2 N)': 'new (buf) T(1);'}
+    for name, text in samples.items():
+      self.assertTrue(causes[name].search(text), name)
+    self.assertFalse(causes['throw (M6.2 P-21)'].search('rethrown_value'))
+    self.assertTrue(causes['object size or _chk (M6.2 O, F)'].search(
+      '__builtin___memcpy_chk(d, s, n, __builtin_object_size(d, 1));'))
+
+  def test_ignored_rows_are_refused_from_m64a_in_running_order(self):
+    errors = []
+
+    class Report:
+      def error(self, where, message):
+        errors.append((where, message))
+
+      def warn(self, where, message):
+        pass
+
+    row = {'status': 'ignored', 'planned': 'M6.4a', 'note': 'x'}
+    for gate_id, refused in (('M6.2', False), ('M6.6a', False),
+                             ('M6.G', False), ('M6.7', False),
+                             ('M6.4a', True), ('M6.4b', True),
+                             ('M6.1e', True), ('M6.12', True)):
+      del errors[:]
+      support.check_status_rules('w', row, 'g', [], gate_id, Report())
+      self.assertEqual(
+        any('ignored is not allowed' in m for _, m in errors), refused,
+        gate_id)
 
   def test_the_areas_of_the_support_files(self):
     self.assertEqual(

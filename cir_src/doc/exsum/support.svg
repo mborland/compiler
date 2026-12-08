@@ -96,14 +96,14 @@
 <path fill="#d03b3b" d="M996.6,504.7 H1188.0 Q1192.0,504.7 1192.0,508.7 V519.8 Q1192.0,523.8 1188.0,523.8 H996.6 Q996.6,523.8 996.6,523.8 V504.7 Q996.6,504.7 996.6,504.7 Z"><title>GNU and clang attributes: 6 Ignored of 25 (24%)</title></path>
 <text x="1094.3" y="521.2" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#FFFFFF" font-weight="bold">6</text>
 <text x="8.0" y="548.3" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="start" fill="#E7EFF2" font-weight="normal">Builtin functions · 29</text>
-<path fill="#0ca30c" d="M378.0,531.8 H710.0 Q710.0,531.8 710.0,531.8 V550.8 Q710.0,550.8 710.0,550.8 H378.0 Q374.0,550.8 374.0,546.8 V535.8 Q374.0,531.8 378.0,531.8 Z"><title>Builtin functions: 12 Yes of 29 (41%)</title></path>
-<text x="542.0" y="548.3" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#FFFFFF" font-weight="bold">12</text>
-<path fill="#fab219" d="M712.0,531.8 H796.0 Q796.0,531.8 796.0,531.8 V550.8 Q796.0,550.8 796.0,550.8 H712.0 Q712.0,550.8 712.0,550.8 V531.8 Q712.0,531.8 712.0,531.8 Z"><title>Builtin functions: 3 Partial of 29 (10%)</title></path>
-<text x="754.0" y="548.3" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#0b0b0b" font-weight="bold">3</text>
-<path fill="#ec835a" d="M798.0,531.8 H1134.0 Q1134.0,531.8 1134.0,531.8 V550.8 Q1134.0,550.8 1134.0,550.8 H798.0 Q798.0,550.8 798.0,550.8 V531.8 Q798.0,531.8 798.0,531.8 Z"><title>Builtin functions: 12 No of 29 (41%)</title></path>
-<text x="966.0" y="548.3" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#0b0b0b" font-weight="bold">12</text>
-<path fill="#d03b3b" d="M1136.0,531.8 H1188.0 Q1192.0,531.8 1192.0,535.8 V546.8 Q1192.0,550.8 1188.0,550.8 H1136.0 Q1136.0,550.8 1136.0,550.8 V531.8 Q1136.0,531.8 1136.0,531.8 Z"><title>Builtin functions: 2 Ignored of 29 (7%)</title></path>
-<text x="1164.0" y="548.3" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#FFFFFF" font-weight="bold">2</text>
+<path fill="#0ca30c" d="M378.0,531.8 H850.0 Q850.0,531.8 850.0,531.8 V550.8 Q850.0,550.8 850.0,550.8 H378.0 Q374.0,550.8 374.0,546.8 V535.8 Q374.0,531.8 378.0,531.8 Z"><title>Builtin functions: 17 Yes of 29 (59%)</title></path>
+<text x="612.0" y="548.3" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#FFFFFF" font-weight="bold">17</text>
+<path fill="#fab219" d="M852.0,531.8 H908.0 Q908.0,531.8 908.0,531.8 V550.8 Q908.0,550.8 908.0,550.8 H852.0 Q852.0,550.8 852.0,550.8 V531.8 Q852.0,531.8 852.0,531.8 Z"><title>Builtin functions: 2 Partial of 29 (7%)</title></path>
+<text x="880.0" y="548.3" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#0b0b0b" font-weight="bold">2</text>
+<path fill="#ec835a" d="M910.0,531.8 H1162.0 Q1162.0,531.8 1162.0,531.8 V550.8 Q1162.0,550.8 1162.0,550.8 H910.0 Q910.0,550.8 910.0,550.8 V531.8 Q910.0,531.8 910.0,531.8 Z"><title>Builtin functions: 9 No of 29 (31%)</title></path>
+<text x="1036.0" y="548.3" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#0b0b0b" font-weight="bold">9</text>
+<path fill="#d03b3b" d="M1164.0,531.8 H1188.0 Q1192.0,531.8 1192.0,535.8 V546.8 Q1192.0,550.8 1188.0,550.8 H1164.0 Q1164.0,550.8 1164.0,550.8 V531.8 Q1164.0,531.8 1164.0,531.8 Z"><title>Builtin functions: 1 Ignored of 29 (3%)</title></path>
+<text x="1178.0" y="548.3" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#FFFFFF" font-weight="bold">1</text>
 <text x="8.0" y="575.3" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="start" fill="#E7EFF2" font-weight="normal">Code generation and options · 15</text>
 <path fill="#0ca30c" d="M378.0,558.8 H861.2 Q861.2,558.8 861.2,558.8 V577.9 Q861.2,577.9 861.2,577.9 H378.0 Q374.0,577.9 374.0,573.9 V562.8 Q374.0,558.8 378.0,558.8 Z"><title>Code generation and options: 9 Yes of 15 (60%)</title></path>
 <text x="617.6" y="575.3" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#FFFFFF" font-weight="bold">9</text>
@@ -114,14 +114,12 @@
 <path fill="#d03b3b" d="M1083.7,558.8 H1188.0 Q1192.0,558.8 1192.0,562.8 V573.9 Q1192.0,577.9 1188.0,577.9 H1083.7 Q1083.7,577.9 1083.7,577.9 V558.8 Q1083.7,558.8 1083.7,558.8 Z"><title>Code generation and options: 2 Ignored of 15 (13%)</title></path>
 <text x="1137.9" y="575.3" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#FFFFFF" font-weight="bold">2</text>
 <text x="8.0" y="602.4" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="start" fill="#E7EFF2" font-weight="normal">Security hardening · 13</text>
-<path fill="#0ca30c" d="M378.0,585.9 H498.9 Q498.9,585.9 498.9,585.9 V604.9 Q498.9,604.9 498.9,604.9 H378.0 Q374.0,604.9 374.0,600.9 V589.9 Q374.0,585.9 378.0,585.9 Z"><title>Security hardening: 2 Yes of 13 (15%)</title></path>
-<text x="436.5" y="602.4" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#FFFFFF" font-weight="bold">2</text>
-<path fill="#fab219" d="M500.9,585.9 H625.8 Q625.8,585.9 625.8,585.9 V604.9 Q625.8,604.9 625.8,604.9 H500.9 Q500.9,604.9 500.9,604.9 V585.9 Q500.9,585.9 500.9,585.9 Z"><title>Security hardening: 2 Partial of 13 (15%)</title></path>
-<text x="563.4" y="602.4" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#0b0b0b" font-weight="bold">2</text>
-<path fill="#ec835a" d="M627.8,585.9 H1127.5 Q1127.5,585.9 1127.5,585.9 V604.9 Q1127.5,604.9 1127.5,604.9 H627.8 Q627.8,604.9 627.8,604.9 V585.9 Q627.8,585.9 627.8,585.9 Z"><title>Security hardening: 8 No of 13 (62%)</title></path>
-<text x="877.7" y="602.4" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#0b0b0b" font-weight="bold">8</text>
-<path fill="#d03b3b" d="M1129.5,585.9 H1188.0 Q1192.0,585.9 1192.0,589.9 V600.9 Q1192.0,604.9 1188.0,604.9 H1129.5 Q1129.5,604.9 1129.5,604.9 V585.9 Q1129.5,585.9 1129.5,585.9 Z"><title>Security hardening: 1 Ignored of 13 (8%)</title></path>
-<text x="1160.8" y="602.4" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#FFFFFF" font-weight="bold">1</text>
+<path fill="#0ca30c" d="M378.0,585.9 H499.2 Q499.2,585.9 499.2,585.9 V604.9 Q499.2,604.9 499.2,604.9 H378.0 Q374.0,604.9 374.0,600.9 V589.9 Q374.0,585.9 378.0,585.9 Z"><title>Security hardening: 2 Yes of 13 (15%)</title></path>
+<text x="436.6" y="602.4" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#FFFFFF" font-weight="bold">2</text>
+<path fill="#fab219" d="M501.2,585.9 H689.1 Q689.1,585.9 689.1,585.9 V604.9 Q689.1,604.9 689.1,604.9 H501.2 Q501.2,604.9 501.2,604.9 V585.9 Q501.2,585.9 501.2,585.9 Z"><title>Security hardening: 3 Partial of 13 (23%)</title></path>
+<text x="595.2" y="602.4" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#0b0b0b" font-weight="bold">3</text>
+<path fill="#ec835a" d="M691.1,585.9 H1188.0 Q1192.0,585.9 1192.0,589.9 V600.9 Q1192.0,604.9 1188.0,604.9 H691.1 Q691.1,604.9 691.1,604.9 V585.9 Q691.1,585.9 691.1,585.9 Z"><title>Security hardening: 8 No of 13 (62%)</title></path>
+<text x="941.5" y="602.4" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#0b0b0b" font-weight="bold">8</text>
 <text x="8.0" y="629.4" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="start" fill="#E7EFF2" font-weight="normal">Targets, ABIs and runtimes · 11</text>
 <path fill="#0ca30c" d="M378.0,612.9 H744.0 Q744.0,612.9 744.0,612.9 V632.0 Q744.0,632.0 744.0,632.0 H378.0 Q374.0,632.0 374.0,628.0 V616.9 Q374.0,612.9 378.0,612.9 Z"><title>Targets, ABIs and runtimes: 5 Yes of 11 (45%)</title></path>
 <text x="559.0" y="629.4" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#FFFFFF" font-weight="bold">5</text>
@@ -130,11 +128,10 @@
 <path fill="#ec835a" d="M822.0,612.9 H1188.0 Q1192.0,612.9 1192.0,616.9 V628.0 Q1192.0,632.0 1188.0,632.0 H822.0 Q822.0,632.0 822.0,632.0 V612.9 Q822.0,612.9 822.0,612.9 Z"><title>Targets, ABIs and runtimes: 5 No of 11 (45%)</title></path>
 <text x="1007.0" y="629.4" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#0b0b0b" font-weight="bold">5</text>
 <text x="8.0" y="656.5" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="start" fill="#E7EFF2" font-weight="normal">libstdc++ headers · 120</text>
-<path fill="#0ca30c" d="M378.0,640.0 H854.4 Q854.4,640.0 854.4,640.0 V659.0 Q854.4,659.0 854.4,659.0 H378.0 Q374.0,659.0 374.0,655.0 V644.0 Q374.0,640.0 378.0,640.0 Z"><title>libstdc++ headers: 71 Yes of 120 (59%)</title></path>
-<text x="614.2" y="656.5" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#FFFFFF" font-weight="bold">71</text>
-<path fill="#fab219" d="M856.4,640.0 H883.5 Q883.5,640.0 883.5,640.0 V659.0 Q883.5,659.0 883.5,659.0 H856.4 Q856.4,659.0 856.4,659.0 V640.0 Q856.4,640.0 856.4,640.0 Z"><title>libstdc++ headers: 4 Partial of 120 (3%)</title></path>
-<text x="870.0" y="656.5" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#0b0b0b" font-weight="bold">4</text>
-<path fill="#ec835a" d="M885.5,640.0 H1183.2 Q1183.2,640.0 1183.2,640.0 V659.0 Q1183.2,659.0 1183.2,659.0 H885.5 Q885.5,659.0 885.5,659.0 V640.0 Q885.5,640.0 885.5,640.0 Z"><title>libstdc++ headers: 44 No of 120 (37%)</title></path>
-<text x="1034.4" y="656.5" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#0b0b0b" font-weight="bold">44</text>
+<path fill="#0ca30c" d="M378.0,640.0 H976.2 Q976.2,640.0 976.2,640.0 V659.0 Q976.2,659.0 976.2,659.0 H378.0 Q374.0,659.0 374.0,655.0 V644.0 Q374.0,640.0 378.0,640.0 Z"><title>libstdc++ headers: 89 Yes of 120 (74%)</title></path>
+<text x="675.1" y="656.5" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#FFFFFF" font-weight="bold">89</text>
+<path fill="#fab219" d="M978.2,640.0 H985.0 Q985.0,640.0 985.0,640.0 V659.0 Q985.0,659.0 985.0,659.0 H978.2 Q978.2,659.0 978.2,659.0 V640.0 Q978.2,640.0 978.2,640.0 Z"><title>libstdc++ headers: 1 Partial of 120 (1%)</title></path>
+<path fill="#ec835a" d="M987.0,640.0 H1183.2 Q1183.2,640.0 1183.2,640.0 V659.0 Q1183.2,659.0 1183.2,659.0 H987.0 Q987.0,659.0 987.0,659.0 V640.0 Q987.0,640.0 987.0,640.0 Z"><title>libstdc++ headers: 29 No of 120 (24%)</title></path>
+<text x="1085.1" y="656.5" font-size="20" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" text-anchor="middle" fill="#0b0b0b" font-weight="bold">29</text>
 <path fill="#d03b3b" d="M1185.2,640.0 H1188.6 Q1192.0,640.0 1192.0,643.3 V655.6 Q1192.0,659.0 1188.6,659.0 H1185.2 Q1185.2,659.0 1185.2,659.0 V640.0 Q1185.2,640.0 1185.2,640.0 Z"><title>libstdc++ headers: 1 Ignored of 120 (1%)</title></path>
 </svg>

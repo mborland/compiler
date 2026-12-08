@@ -1,0 +1,25 @@
+; BUILTIN is_fp_class: a wide mask
+; The emitter checks it (the validator has no value-stack model): a format
+; error, exit status 2.  A 128-bit constant of 2^63 once asserted in APInt::getSExtValue.
+; RUN: sed 's/^ecil 1.0/ecil 1.4/' %S/Inputs/header.txt > %t.h
+; RUN: cat %t.h %s > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: %not %edg-cir --emit=cir %t.ecil 2>&1 | %FileCheck %s
+; RUN: sh -c '%edg-cir --emit=cir %t.ecil > /dev/null 2>&1; test $? -eq 2'
+
+; CHECK: is_fp_class needs a constant mask of ECIL_FP_CLASS bits
+
+frame DECLS
+  STR 10 "f"
+  TY_INT 50 128 true 16 16
+  TY_FUNC 21 11 0 []
+  DECL_FUNC 40 21 0 1 10
+frame REGION
+  FUNC_BEGIN 40 0
+  CONST_FLOAT 10 f64:0x3ff0000000000000
+  CONST_INT 50 i128:0x8000000000000000
+  BUILTIN 15 2 15
+  DROP
+  FUNC_END 0
+frame END
+  END auto 0

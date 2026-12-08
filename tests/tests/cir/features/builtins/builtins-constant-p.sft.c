@@ -6,7 +6,8 @@
    answers 1 for a value that inlining and propagation make constant (the
    test accepts both answers there: it asks only for the facts that both
    compilers give).  Inside a C++ constexpr function the call reaches the
-   writer and is diagnosed (builtins-constant-p-negative.sft.cpp). */
+   writer, which answers 0 (builtins-constant-p-negative.sft.cpp, a run test
+   since M6.2 despite its name). */
 extern int runtime_value(void);
 
 static inline int either(int x)

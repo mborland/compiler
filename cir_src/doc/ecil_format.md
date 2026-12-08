@@ -1,6 +1,6 @@
 # ECIL — EDG CIR IL stream format
 
-Status: **v1.3** (session 4: section 13 lists the 1.3 additions of gates M4.1, M5a and M5). 1.3 is frozen at the M5 gate (2026-10-20). **v1.2** (gate M4a, session 3: section 12: virtual functions, virtual bases, RTTI, exceptions and pointers to members). 1.2 was frozen at the M4 gate; the additions and corrections found while implementing it (for example `NEW_ARRAY_SIZE_THROW`) are part of 1.2. **v1.1** (gate M3.1, session 3: section 11.12). **v1.0** was frozen at the M3 gate (2026-10-11). Version 1.0 is C (sections 1–10) plus core C++ (section 11). Every rule that 0.x introduced "from minor 7" applies unconditionally, and 0.x pre-release streams are rejected by the major-version check (section 9). History of the 0.x minors: (header minor 8 declares every C++ (v1) record and flag, specified in section 11; minor 7 makes the `FOR_BEGIN` init scope span the whole loop (8.3, 8.4) and adds these rules: for streams of every minor, the reader id limit and effective-name ownership (7); for streams of minor 7 or later, writer density (7), scope regions, no nested function bodies (8.3) and case-label placement (8.4); minor 6 adds the float-classification builtins and the `CMP` kinds `one`/`uno`; minor 5 adds builtin ids; minor 4: adds the clarifications made during M1, namely END n_frames, HDR_LANG std, one G-id per symbol, feature-gated records, CALL result, and the layout rules). Owner: the
+Status: **v1.4** (opened at M6.2, 2026-12-07; section 14 lists the 1.4 additions; it stays additive and freezes at M6.12). **v1.3** (session 4: section 13 lists the 1.3 additions of gates M4.1, M5a and M5). 1.3 is frozen at the M5 gate (2026-10-20). **v1.2** (gate M4a, session 3: section 12: virtual functions, virtual bases, RTTI, exceptions and pointers to members). 1.2 was frozen at the M4 gate; the additions and corrections found while implementing it (for example `NEW_ARRAY_SIZE_THROW`) are part of 1.2. **v1.1** (gate M3.1, session 3: section 11.12). **v1.0** was frozen at the M3 gate (2026-10-11). Version 1.0 is C (sections 1–10) plus core C++ (section 11). Every rule that 0.x introduced "from minor 7" applies unconditionally, and 0.x pre-release streams are rejected by the major-version check (section 9). History of the 0.x minors: (header minor 8 declares every C++ (v1) record and flag, specified in section 11; minor 7 makes the `FOR_BEGIN` init scope span the whole loop (8.3, 8.4) and adds these rules: for streams of every minor, the reader id limit and effective-name ownership (7); for streams of minor 7 or later, writer density (7), scope regions, no nested function bodies (8.3) and case-label placement (8.4); minor 6 adds the float-classification builtins and the `CMP` kinds `one`/`uno`; minor 5 adds builtin ids; minor 4: adds the clarifications made during M1, namely END n_frames, HDR_LANG std, one G-id per symbol, feature-gated records, CALL result, and the layout rules). Owner: the
 orchestrator.
 
 - **Normative source.** The definitions live in
@@ -74,8 +74,8 @@ frame   := u32 payload_len | u8 kind | u8 flags | u16 reserved(=0) | payload
 | 2 | `REFS` | ignorable | `F_REGION` frames end with a `REFS` record |
 | 3 | `LATE_NAMES` | ignorable | `NAME_BIND` records may appear |
 | 4 | `INLINE_HINTS` (1.3) | ignorable | `DECL_FUNC` carries `INLINE_HINT` exactly. The consumer takes `inlinehint` from `INLINE_HINT`, and from `INLINE` when the bit is clear (13). |
-| 5–15 | — | ignorable | Reserved; 0 through 1.3 |
-| 16–31 | — | required | Reserved; 0 through 1.3 |
+| 5–15 | — | ignorable | Reserved; 0 through 1.4 |
+| 16–31 | — | required | Reserved; 0 through 1.4 |
 
 A record whose feature bit is clear is a format error. That covers `LOC`
 without `LOCATIONS`, `REFS` without `REFS`, and `NAME_BIND` without
@@ -583,7 +583,7 @@ it cannot convert exactly on its host, which can happen when host
 | --- | --- |
 | `CALL(g, t_call, nargs, flags{variadic_callee, noreturn, result_unused})` | args… → result (nothing if void) |
 | `CALL_INDIRECT(t_call, nargs, flags)` | callee prv ptr, args… → result |
-| `CAST(kind, t)` | prv → prv (`an_ecil_cast_kind`) |
+| `CAST(kind, t)` | prv → prv (`an_ecil_cast_kind`). A `bitcast` is between two pointers, or between two integer, floating or vector types of the same size (a format error otherwise; checked for every minor since M6.2, SEC-I1-6) |
 | `VA_START` | pops one prv `ap` (`!cir.ptr<__va_list_tag>`, the decayed `va_list`); there is no "last parameter" operand |
 | `VA_ARG(t)` | prv ap → prv |
 | `VA_END` | prv ap → |
@@ -596,7 +596,9 @@ it cannot convert exactly on its host, which can happen when host
 - **`signbit(x)`** → bool.
 - **`CMP` kinds `one` and `uno`.** `isless`/`isgreater`/`islessequal`/
   `isgreaterequal` use the ordered `lt`/`gt`/`le`/`ge`, `islessgreater`
-  uses `one`, and `isunordered` uses `uno`. Library builtins (`__builtin_memcpy`, `__builtin_printf`, `__builtin_abort`, …) are sent as ordinary `CALL`s to the library function. |
+  uses `one`, and `isunordered` uses `uno`.
+
+1.4 makes the ids a table, `ECIL_BUILTINS` (name, id, `nargs`, minor), and adds `object_size`, `alloca_aligned` and five cheap GNU builtins (14). Library builtins (`__builtin_memcpy`, `__builtin_printf`, `__builtin_abort`, …) are sent as ordinary `CALL`s to the library function. |
 
 **Call-site type.** `t_call` is the function type at the call site, taken
 from the callee expression's type, not from the callee declaration. The
@@ -716,7 +718,10 @@ scalar is diagnosed.
     stream's ("needs ECIL minor ≥ N"; for example a `CALL` with `VIRTUAL` in
     a 1.1 stream);
   - an unknown enumerated-operand value, also reported as "needs ECIL
-    minor ≥ N".
+    minor ≥ N";
+  - a builtin id added in a later minor than the stream's (the minor
+    column of `ECIL_BUILTINS`; for example `object_size` in a 1.3
+    stream), "needs ECIL minor ≥ N" (14).
 - **Validation tightenings.** A minor may add a validation rule that no
   correct writer of any earlier minor could violate (a stream that breaks it
   was already malformed), for example the 1.1 `data_size` consistency check
@@ -2088,3 +2093,78 @@ such a construct as unsupported instead (8.11).
   or variable that would pass the limit and drops it; the limit is exact
   (depth N is sent, N + 1 is not). The validator's bracket walks are
   constant time per record, so validation is linear in the stream.
+
+## 14. ECIL 1.4 (M6.2)
+
+1.4 opens at M6.2 (2026-12-07) with builtin ids only: no opcode, flag,
+supp key, feature bit or header field, and C API 3 is unchanged. A 1.4
+reader reads every 1.3 stream unchanged, except that a stream breaking
+the `nargs` rule below, which no correct writer sends, is now rejected by
+the validator (a tightening for every minor, 9). A 1.3 reader rejects a
+1.4 stream that uses a new id, as an unknown enumerated value. Later
+additions in 1.4 are listed here as they enter `ecil_format.h`; 1.4 stays
+additive and freezes at M6.12.
+
+| Addition | Where | Since |
+| --- | --- | --- |
+| The builtin table `ECIL_BUILTINS(X)`, X(name, id, `nargs`, minor): one definition for the reader, the emitter and the writer. The 16 earlier ids keep their values and wire form (minor 0). Ids are below `ebi_id_limit` (100); 17, 20 and 21 are reserved for M6.2b | 8.8 | M6.2 (K2) |
+| `BUILTIN` with an id whose minor is above the stream's: "needs ECIL minor ≥ N" | 9 | M6.2 (K3) |
+| `BUILTIN` whose `nargs` differs from the table's: a format error in the validator (a tightening for every minor) | 9, 14 | M6.2 (K3) |
+| `CAST` bitcast: between two pointers, or two integer, floating or vector types of the same size; anything else is a format error (a tightening for every minor; SEC-I1-6, R3 of M6.2) | 8.8 | M6.2 |
+| The emitter's operand checks, for every minor: the result type of `alloca` is a pointer and that of the bit builtins an integer; the mask of `is_fp_class` has only `ECIL_FP_CLASS_*` bits; a constant operand wider than 64 bits must fit in 64 (R1 of M6.2, SEC-I1-1 and -2) | 14 | M6.2 |
+| Id 17 is reserved for `is_constant(x)`, `__builtin_constant_p` left to the optimizer: defined at M6.2's opening and removed before its gate, because the writer does not send it yet (M6.2b's C2) | 14 | M6.2 |
+| Id 18 `object_size(p, kind)` → size: `__builtin_object_size` and `__builtin_dynamic_object_size` of the whole object; `ECIL_OBJECT_SIZE_TYPE`, `ECIL_OBJECT_SIZE_DYNAMIC` | 14 | M6.2 |
+| Id 19 `alloca_aligned(size, align)` → a pointer: `__builtin_alloca_with_align` above 16 bytes; `ECIL_ALLOCA_ALIGN_MAX` | 14 | M6.2 |
+| Ids 22–26, the cheap GNU builtins of decision 67: `prefetch(p, rw, locality)`, `clear_cache(begin, end)`, `return_address(level)` and `frame_address(level)` (`ECIL_FRAME_LEVEL_MAX`, 255: the X86 lowering emits one load per level, so clang's 65,535 let a few bytes of stream ask for a load chain that long, SEC-I1-5; a writer diagnoses a larger level), `powi(x, n)`; each lowered as the pinned CIRGen lowers it (`cir.prefetch`, `cir.clear_cache`, `cir.return_address`, `cir.frame_address`, `cir.call_llvm_intrinsic "powi"`) | 14 | M6.2 (theme X) |
+
+**The 1.4 ids.** `ecil_format.h` states each one's operands and result
+next to the table. In short:
+
+- **`__builtin_constant_p`** is answered by the writer: an integer
+  constant expression folds in the front end, and a call that survives (a
+  C++ constexpr function or constructor, a lambda in one, a function
+  template) is `CONST_INT 0`, with the operand not evaluated. Id 17 will
+  let the optimizer answer it (M6.2b).
+- **`object_size(p, kind)`** → `t`, an unsigned integer type as wide as a
+  pointer. `p` is a pointer prvalue. `kind` is a `CONST_INT` whose
+  `ECIL_OBJECT_SIZE_TYPE` bits (0–1) are the type, 0, 1 or 2, and whose
+  only other bit is `ECIL_OBJECT_SIZE_DYNAMIC` (bit 2). Types 0 and 1 give
+  an upper bound of the bytes from `p` to the end of the whole object `p`
+  points into: never fewer than there are. Type 2 gives a lower bound:
+  never more. Unknown is all ones for types 0 and 1 and 0 for type 2; a
+  null `p` is unknown. Without `DYNAMIC` the answer is a constant after
+  optimization; with it, it may be computed at run time. Type 1 is not a
+  subobject query in this id: a writer that wants subobject answers folds
+  them itself, under the same one-sided rule. A writer sends the unknown
+  constant instead of a type 3 query or of a `p` whose evaluation has side
+  effects or can trap (a division or remainder, or a read through a
+  pointer; address arithmetic is fine; gcc never evaluates `p`);
+  type 3 in `kind` is a format error.
+- **`alloca_aligned(size, align)`** → `t`, a pointer type (the writer sends `void*`). `size` is an integer
+  prvalue; `align` is a `CONST_INT`, the alignment in bytes, a power of
+  two from 1 to `ECIL_ALLOCA_ALIGN_MAX` (2^28). The storage lives until the
+  function returns, as for `alloca` (id 4), whose storage is aligned to 16
+  bytes; a writer sends `alloca` for alignments up to 16 bytes.
+
+- **`prefetch(p, rw, locality)`** → nothing: `rw` is a `CONST_INT` 0 (read)
+  or 1 (write), `locality` a `CONST_INT` 0 to 3; a writer fills omitted
+  operands with 0 and 3. A hint, which a consumer may drop.
+- **`clear_cache(begin, end)`** → nothing: two pointers (a nop on x86).
+- **`return_address(level)`, `frame_address(level)`** → a pointer type (the
+  writer sends `void*`): `level` a
+  `CONST_INT` from 0 to `ECIL_FRAME_LEVEL_MAX`.
+- **`powi(x, n)`** → `x`'s type: `x` of format `ieee_single`,
+  `ieee_double` or `x87_80`, `n` a signed 32-bit integer; not correctly
+  rounded, as `__builtin_powi`.
+
+`__builtin_setjmp`/`__builtin_longjmp` have no id: at -O2 four of their
+eight corpus tests abort or hang under the pinned clang's own lowering
+(M6.2's spike), so they stay unsupported.
+
+**Checks.** The validator checks the id against the table (an id not in
+it is unknown), the id's minor against the stream's, and `nargs` against
+the table. It has no model of the value stack, so the operand types, the
+result type and the constant operands (`kind`, `align`) are checked by the
+emitter when it builds the operation, before any MLIR or LLVM code sees
+them; a stream that breaks one of those rules is malformed (a format
+error). `ecil-dump` sees the validator's checks only.

@@ -1,0 +1,1 @@
+eccp -DTEST_NUMBER=1 --gcc -D_FORTIFY_SOURCE=2 -O1 Test_name.c

@@ -1,0 +1,47 @@
+; P-21 (M6.2): the exception object comes from __cxa_allocate_exception, which
+; aligns it to 16 bytes (Itanium: an _Unwind_Exception is double-word aligned;
+; ASTContext::getExnObjectAlignment at the pin is 16 on this target), whatever
+; the alignment of the thrown type.  A type aligned above 16 (alignas(32)) used
+; to get stores with `align 32` into storage that is only 16-aligned: an
+; over-aligned access that the optimizer may turn into an aligned vector move
+; (a crash).  The stores must say `align 16`.
+;   struct alignas(32) A { int x; };   void f() { throw A{7}; }
+; RUN: cat %S/Inputs/header12_cxx_eh.txt %s > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: %edg-cir --no-llvm-passes --emit=llvm %t.ecil | %FileCheck %s
+; RUN: %edg-cir --emit=obj -O2 -o %t.o %t.ecil
+
+; CHECK-LABEL: define {{.*}}@_Z1fv
+; CHECK-NOT: align 32
+; CHECK: call {{.*}}@__cxa_allocate_exception(i64 {{.*}}32)
+; CHECK-NOT: align 32
+; CHECK: store i32 7, ptr %{{.*}}, align 16
+; CHECK-NOT: align 32
+; CHECK: call void @__cxa_throw
+
+frame DECLS
+  STR 100 "A"
+  STR 101 "x"
+  STR 102 "1A"
+  STR 103 "_Z1fv"
+  TY_RECORD_DECL 102 0 100
+  TY_RECORD_BODY 102 32 4 32 0 1
+  REC_FIELD 1 0 nil nil 101 0
+  CLASS_MANGLE 102 102
+  CLASS_INFO 102 32 32 nil 0
+  CLASS_BASES 102 []
+  DECL_ABI_DATA 125 2 102 3 3 nil
+  TY_FUNC 133 11 0 []
+  DECL_FUNC 140 133 0 1 103
+frame REGION
+  FUNC_BEGIN 140 0
+  FULLEXPR_BEGIN
+  THROW_BEGIN 102
+  FIELD 102 0
+  CONST_INT 1 7
+  STORE 2 0
+  THROW_END 125 nil
+  FULLEXPR_END
+  FUNC_END 0
+frame END
+  END auto 0

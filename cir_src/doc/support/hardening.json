@@ -54,14 +54,36 @@
      "papers": [],
      "macro": null,
      "macro_value": null,
-     "status": "ignored",
-     "since": null,
-     "planned": "M6.2",
-     "note": "The macro is accepted and glibc picks its __*_chk wrappers, but __builtin_object_size is always unknown, so no overflow aborts.",
-     "tests": [],
+     "status": "partial",
+     "since": "M6.2",
+     "planned": "M6.2b",
+     "note": "With -D_FORTIFY_SOURCE=1, 2 or 3 at -O2 glibc's wrappers pass __builtin_object_size (level 3: the dynamic form) of the destination to __memcpy_chk and the other __*_chk functions, which abort on an overflow: memcpy, memmove, memset, strcpy, strncpy, strcat and stpcpy abort where g++ and gcc abort (the M6.2 S3 table; level 3 also for a heap block whose size is a run-time value), and the calls in bounds run, as do in-bounds sprintf, snprintf and open. Three documented gaps. (1) The member-array cases of levels 2 and 3: the string wrappers ask for the closest subobject (type 1) of their own parameter inside the always_inline wrapper, which gcc answers after inlining and cir.objsize (whole objects only) cannot, so a strcpy past a member array inside the object aborts under gcc and not here. (2) The printf family (sprintf, snprintf, ...) and open: their wrappers use __builtin_va_arg_pack, so the wrapper bodies are dropped (silently: they are in a system header, so there is no warning) and the calls go to the plain functions; an overflow is not checked (M6.2b, theme V). (3) The alias wrappers read, getcwd, gethostname, readlink and mbstowcs (and the others that call their own symbol) stay declarations: in-bounds calls run, but an overflow does not abort, where gcc and clang abort; fread, fgets and recv do abort (hardening-fortify-alias-gap.sft.c pins both).",
+     "tests": [
+      {
+       "path": "tests/tests/cir/features/hardening/hardening-fortify-mem-str.sft.c",
+       "kind": "e2e-run"
+      },
+      {
+       "path": "tests/tests/cir/features/hardening/hardening-fortify-mem-str-cxx.sft.cpp",
+       "kind": "e2e-run"
+      },
+      {
+       "path": "tests/tests/cir/features/hardening/hardening-fortify-alias.sft.c",
+       "kind": "e2e-run"
+      },
+      {
+       "path": "tests/tests/cir/features/hardening/hardening-fortify-alias-gap.sft.c",
+       "kind": "e2e-run"
+      },
+      {
+       "path": "tests/tests/cir/writer/writer-va-arg-pack-drop.sft.c",
+       "kind": "negative"
+      }
+     ],
      "refs": [
-      "src/ecil_code.c (do_call)",
-      "src/builtin_libc.h"
+      "src/ecil_code.c (object_size_plan)",
+      "src/builtin_libc.h",
+      "cir_src/lib/cirgen/lazy.cpp (inline-only bodies)"
      ]
     },
     {

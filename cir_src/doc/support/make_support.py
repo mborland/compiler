@@ -74,10 +74,18 @@ COLORS = {
 TEXT_COLORS = {'partial': '#0b0b0b', 'no': '#0b0b0b'}
 WHITE = '#FFFFFF'
 
-# The gates in order; a threshold applies from its gate on.
+# The gates in running order (project.md decision 66: features first; the
+# order of the section 6 table); a threshold applies from its gate on, by
+# position here (gate_rank), not by name: `ignored` is refused from M6.4a on,
+# the strict rules of M6.1a from M6.1a on, and a row whose `planned` gate
+# lies before the checked gate warns.  M6.Pb was dropped (decision 60) and
+# keeps its place; M6.2b is the split of M6.2, M6.G the GNU vector types and
+# inline assembly, M6.1e the hardening session and M6.S2 and M6.S3 the
+# security windows.
 GATES = ('M6.0', 'M6.R', 'M6.1a', 'M6.1b', 'M6.1c', 'M6.1d',
-         'M6.Pb', 'M6.2', 'M6.3', 'M6.4a', 'M6.4b', 'M6.5', 'M6.6a',
-         'M6.6b', 'M6.7', 'M6.8', 'M6.9', 'M6.10', 'M6.11', 'M6.12')
+         'M6.Pb', 'M6.2', 'M6.2b', 'M6.3', 'M6.6a', 'M6.6b', 'M6.G',
+         'M6.7', 'M6.4a', 'M6.4b', 'M6.1e', 'M6.S2', 'M6.5', 'M6.8',
+         'M6.9', 'M6.10', 'M6.S3', 'M6.11', 'M6.12')
 SINCE_VALUES = frozenset(
   ('M2', 'M3', 'M3.1', 'M4', 'M4.1', 'M5', 'M5.1', '≤M5.1') + GATES
 )

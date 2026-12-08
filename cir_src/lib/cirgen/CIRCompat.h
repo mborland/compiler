@@ -643,6 +643,46 @@ inline mlir::Value is_fp_class(a_builder &b, mlir::Location loc,
                                   static_cast<cir::FPClassTest>(mask));
 }
 
+inline void prefetch_op(a_builder &b, mlir::Location loc, mlir::Value address,
+                        unsigned locality, bool is_write)
+/* Create cir.prefetch (address is a !cir.ptr<!void>; locality is 0 to 3). */
+{ cir::PrefetchOp::create(b, loc, address, locality, is_write); }
+
+inline void clear_cache_op(a_builder &b, mlir::Location loc,
+                           mlir::Value begin, mlir::Value end)
+/* Create cir.clear_cache (two !cir.ptr<!void>). */
+{ cir::ClearCacheOp::create(b, loc, begin, end); }
+
+inline mlir::Value return_address_op(a_builder &b, mlir::Location loc,
+                                     uint64_t level)
+/* Create cir.return_address of a constant u32 level (a !cir.ptr<!void>). */
+{
+  return cir::ReturnAddrOp::create(
+      b, loc, b.getConstantInt(loc, b.getUIntNTy(32), level));
+}
+
+inline mlir::Value frame_address_op(a_builder &b, mlir::Location loc,
+                                    uint64_t level)
+/* Create cir.frame_address of a constant u32 level (a !cir.ptr<!u8i>). */
+{
+  return cir::FrameAddrOp::create(
+      b, loc, cir::PointerType::get(b.getUIntNTy(8)),
+      b.getConstantInt(loc, b.getUIntNTy(32), level));
+}
+
+inline mlir::Value llvm_intrinsic_call(a_builder &b, mlir::Location loc,
+                                       llvm::StringRef name,
+                                       mlir::Type result_type,
+                                       mlir::ValueRange operands)
+/*
+Create cir.call_llvm_intrinsic of the named LLVM intrinsic (without its
+"llvm." prefix) and return its result.
+*/
+{
+  return cir::LLVMIntrinsicCallOp::create(
+      b, loc, b.getStringAttr(name), result_type, operands).getResult();
+}
+
 inline void clear_initial_value(cir::GlobalOp global)
 /* Turn a definition back into a declaration: remove its initializer. */
 { global->removeAttr("initial_value"); }

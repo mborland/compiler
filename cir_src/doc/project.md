@@ -45,6 +45,7 @@ on 2026-11-12, when the shared worktree was switched away and back).
 | (M6.1e plan) | `cd6d8023fe` | The M6.1e plan (`plans/`), written on 2026-12-07, with the answers of decision 65 (the exit budget; Mythos only in the windows M6.S2, M6.S3 and M6.12; the `cir` worktree); the handoff tidy (the M6.1d plan, scratch, review snapshots and patch copies deleted) |
 | (features first) | (the commit that adds this row) | Decision 66 (user, 2026-12-07): the roadmap is re-ordered to raise the three headline numbers first (§6); M6.1e is shelved as the hardening session before the first Mythos window; a high finding that is only slow compilation of hostile input no longer preempts |
 | (M6.2 plan) | (the commit that adds this row) | The M6.2 plan (`plans/M6.2-builtins.md`), written on 2026-12-07, with the answers of decision 67 (`__builtin_va_arg_pack` by a spike, the cheap GNU builtins and P-4's compact form below the cut line); P-21, the throw-scope measurement and the tooling items T2 and T3 struck from the shelved M6.1e plan |
+| M6.2 | (the commit that adds this row) | ECIL 1.4 opens, additive, with builtin ids only (C API stays 3; `ecil_format.md` §14): the `ECIL_BUILTINS` table with a minor gate and an `nargs` check; `__builtin_object_size` and `__builtin_dynamic_object_size` to `llvm.objectsize` (id 18), `__builtin_alloca_with_align` with its alignment (19), prefetch, `__builtin___clear_cache`, return and frame address (level at most 255) and `powi` (22 to 26); `__builtin_constant_p` answered by the writer; the suffixed libm builtins of the extended floating types; the cheap GNU builtins of decision 67; the placement-new class operand (Boost container); the CAST bitcast rule; FORTIFY `partial` (`mem*`/`str*` abort at levels 1 to 3; three gaps, `security.md` §4); P-21 fixed; the throw-scope measurement (P-22); T1 to T4; cir-review R1 to R3 (SEC-I1-1 to -6). M6.2b split off (decision 59): `__builtin_va_arg_pack`, the constant_p left to the optimizer, the subobject object sizes |
 
 M6.R rebased every commit above onto `main` and ended each subject with
 ` []` (main's commit policy; user, 2026-11-07), so their hashes changed.
@@ -54,9 +55,11 @@ and the archive cite its hashes, and `git range-diff
 tip is gated: the intermediate rebased commits were not rebuilt, and their
 messages describe evidence taken before the rebase.
 
-**Format and toolchain.** ECIL **1.3** (frozen at M5; M6.1d tightened its
-validation inside the freeze: the nesting limit, `ecil_format.md` §13.1).
-C API **3** (`EDG_CIR_API_VERSION`; M6.1d added `max_depth`). llvm-project pin
+**Format and toolchain.** ECIL **1.4**, opened at M6.2 (additive: the
+builtin ids of `ecil_format.md` §14; it freezes at M6.12). 1.3 froze at M5;
+M6.1d tightened its validation inside the freeze (the nesting limit,
+§13.1). C API **3** (`EDG_CIR_API_VERSION`; M6.1d added `max_depth`).
+llvm-project pin
 `2d6f180e7dbad81db52f5163a34502c1b8058012` (`cir_src/LLVM_REVISION`), no
 local patches.
 
@@ -65,36 +68,41 @@ The old box `192.168.1.167` is retired: its home directory was wiped on
 2026-10-28, with the M5 trees, gate evidence and every baseline. M5.1
 session 1 rebuilt the images and baselines on clang4.
 
-**Numbers at M6.1d** (clang4, §9): C corpus 1701/2561; C++ corpus
-1481/1823 unchanged in status; cir-suite 984/984 in both configurations;
-support table 428 rows (`make_support.py --check --gate M6.1d`, 0 errors);
-identity identical to `identity-m61c`; day and day32 identical to day-base.
-Library instructions at or below M6.1c on the real-world units (-0.97% to
-+0.54%); the writer within +0.31%. Fuzzing on the final `lib/format`: 5.0
-F-format core-hours, 0 findings; F-full 1 core-hour, no sanitizer report.
+**Numbers at M6.2** (clang4, §9): C corpus 1710/2561; C++ corpus
+1487/1823 in both configurations; cir-suite 1042/1042 in both
+configurations; support table 428 rows (`make_support.py --check --gate
+M6.2`, 0 errors, 0 warnings); identity identical to `identity-m61c`.
+Instructions on the six pinned units at -O0 against `m61c-base-perf.json`:
+the front end within +0.07%, the library -0.85% to +0.40% (`chrono`);
+the front end on the big synthetic units +0.22% (C) and +0.52% (C++), above
+M6.1d's +0.14% and +0.31% and within the 2% limit (§9). Fuzzing on the final
+`lib/format`: 1.0 F-format core-hour, 0 findings; F-full 0.5 core-hours
+under ASan, no sanitizer report.
 
-**Now:** M6.1d is done (2026-11-29; the table above, §9, and the register
-in `security.md` §5). **Next is M6.2** (builtins the optimizer evaluates;
-ECIL 1.4 opens; §6), planned on 2026-12-07: run it from
-`plans/M6.2-builtins.md` (decision 67). It may split into M6.2 and M6.2b.
-The order is features first (decision 66, user, 2026-12-07): M6.2, M6.3,
-M6.6a, M6.6b, M6.G, M6.7, M6.4a, M6.4b, and only then the hardening
-session M6.1e, whose plan (`plans/M6.1e-cleanup-exits-finish-walks.md`,
-written on 2026-12-07) is shelved until just before the first Mythos
-window. `cir-security` runs only in the windows M6.S2, M6.S3 and M6.12
-(decision 65; `security.md` §3).
+**Now:** M6.2 is done (2026-12-07; the table above, §9, and the register
+in `security.md` §5). It split (decision 59): **next is M6.2b** (§6:
+`__builtin_va_arg_pack`, the constant_p left to the optimizer, the
+subobject object sizes, and P-4's compact form if the user places it
+there), before M6.3 as the M6.2 plan said, unless the user answers §8
+question 2 otherwise. It has no plan yet: its session plans first, from
+`research/m6_builtins.md` (V's spike and W's estimate). The order is
+features first (decision 66, user, 2026-12-07): M6.2b, M6.3, M6.6a,
+M6.6b, M6.G, M6.7, M6.4a, M6.4b, and only then the hardening session
+M6.1e, whose plan (`plans/M6.1e-cleanup-exits-finish-walks.md`, written on
+2026-12-07) is shelved until just before the first Mythos window.
+`cir-security` runs only in the windows M6.S2, M6.S3 and M6.12 (decision
+65; `security.md` §3).
 
 **The three headline numbers** (decision 66; every gate reports them):
-support rows `yes` 294 of 428 (69%; about 30 rows are outside M6, so at
-most about 93%); C corpus 1701 of 2561 (66%; 481 also fail in the reference
-configuration, so at most 81%); C++ corpus 1481 of 1823 (81%; about 190
-also fail in the reference, so at most 89%). Beside them: 6 of the 15
-real-world units compile (`dev_tools/cir-realworld/`). M6.2 moves mostly
-the rows and the units (at most 322 rows and 11 units); of the 379
-CIR-specific C corpus failures and 154 C++ ones at M6.1d, inline
-assembly, vector types, `_Complex` and VLAs are the large buckets (M6.G,
-M6.6a, M6.6b), and the builtins of M6.2 about 25 and 6 tests (the M6.2
-plan, "Corpus candidates").
+support rows `yes` 317 of 428 (74%; M6.1d 294; about 30 rows are outside
+M6, so at most about 93%); C corpus 1710 of 2561 (67%; M6.1d 1701; 481
+also fail in the reference configuration, so at most 81%); C++ corpus
+1487 of 1823 (82%; M6.1d 1481; about 190 also fail in the reference, so
+at most 89%). Beside them: 10 of the 15 real-world units compile at -O0
+and -O2 (M6.1d 6; `dev_tools/cir-realworld/`; the other 5 need M6.3 and
+M6.6b). Of the about 370 CIR-specific C corpus failures and 148 C++ ones
+at M6.2, inline assembly, vector types, `_Complex` and VLAs are the large
+buckets (M6.G, M6.6a, M6.6b); M6.2b's builtins are at most 3 tests.
 
 ## 1. Map
 
@@ -617,9 +625,10 @@ cited notes. A milestone id on an item is where §6 schedules it.
   bit-fields; inline asm, statement expressions, computed goto; the alias,
   ifunc, weakref, cleanup, constructor, destructor and init_priority
   attributes; builtins without a mapping (`__sync_*`, `__atomic_*`, the
-  setjmp family); the suffixed libm builtins of the extended floating
-  types (`__builtin_sqrtf128`, the `f16` and `f16b` ones; M6.2) and
-  `__builtin_nan*` with a payload string; a hexadecimal `_Float32` or
+  setjmp family, `__builtin_va_arg_pack` and `_len` (M6.2b)); the
+  half-precision libm builtins other than the twelve computed exactly
+  (`fma`, `sin`, `ldexp`, ...) and the `q` forms (M6.2 made the `f32` to
+  `f64x` and `f128` forms calls of glibc's functions); a hexadecimal `_Float32` or
   `bfloat16` literal that reaches the writer (P-9: the front end keeps 0;
   M6.7); a
   wide string followed
@@ -640,9 +649,14 @@ cited notes. A milestone id on an item is where §6 schedules it.
   return; designated or positional): "a reference to a parameter by
   position" (`ecil_code.c` `enk_param_ref` handles only
   `in_field_initializer`; found in M6.R, older than the rebase; M6.7).
-- `__builtin_alloca_with_align` with an alignment above 128 bits or one
-  that is not a constant (M6.1a; it used to be aligned to 16 silently;
-  M6.2 sends the alignment).
+- `__builtin_alloca_with_align` with an alignment that is not a
+  constant, not a power of two or above 2^28 bytes (M6.2 sends a constant
+  one; M6.1a had diagnosed everything above 128 bits). Since M6.2 also:
+  `__builtin_return_address`/`frame_address` with a level that is not a
+  constant or is above 255 (SEC-I1-5), `__builtin_prefetch` with a rw or
+  locality that is not a constant, and a builtin call whose operand count
+  or operand types do not match the builtin table (an implicitly declared
+  builtin of an old `--gnu_version`).
 - Four rarer copies of an array of class objects: a structured binding
   whose element copy constructor has default arguments, a structured
   binding whose source is not a glvalue, the GNU explicit array copy in a
@@ -686,8 +700,15 @@ cited notes. A milestone id on an item is where §6 schedules it.
     (review 1).
   - `setjmp`, `_setjmp`, `sigsetjmp` and `vfork` are plain calls without
     `returns_twice`. `__builtin_setjmp` is diagnosed.
-  - `-D_FORTIFY_SOURCE` is accepted, but `__builtin_object_size` folds to
-    "unknown", so it gives no protection (M6.2).
+  - `-D_FORTIFY_SOURCE` protects `mem*` and `str*` since M6.2, with three
+    gaps (row `hardening.fortify`, planned M6.2b): the level-2 and level-3
+    member-array checks see the whole object; the printf family and `open`
+    are unprotected, because their `__va_arg_pack` wrappers are dropped
+    without a warning (the drop is in a system header); and the alias
+    wrappers `read`, `getcwd`, `gethostname`, `readlink` and `mbstowcs` do
+    not abort (`research/m6_builtins.md` §2).
+  - The zero before the constructor of a volatile class is a plain store,
+    with no warning (found by M6.2's P0; P-4).
   - eccp passes `-g` only to the assembling gcc, so there is no source
     debug info and no warning (M6.4a warns; M6.8 implements).
   - eccp rejects other unknown `-f*` options (`-fwrapv`,
@@ -711,9 +732,16 @@ cited notes. A milestone id on an item is where §6 schedules it.
 
 ### 4.3 Approximations
 
-- `__builtin_object_size` and `__builtin_dynamic_object_size` fold to the
-  "unknown" value (`ecil_code.c:3602-3621`; the front end never folds
-  them; M6.2 sends them as `llvm.objectsize`) (H1 §4).
+- `__builtin_object_size` and `__builtin_dynamic_object_size` are
+  `llvm.objectsize` of the whole object since M6.2: type 1 gives the whole
+  object's maximum and type 3 answers 0, where clang folds the subobject
+  in its front end (O3, M6.2b; `research/m6_builtins.md` §1). An operand
+  with side effects or one that can trap is not evaluated and answers
+  "unknown", as gcc.
+- `__builtin_constant_p` answers 0 wherever it survives the front end (a
+  constexpr function or constructor, a lambda in one, a function
+  template), where gcc can answer 1 after inlining (C2, M6.2b).
+  `__builtin_assume_aligned` is its pointer: the assumption is dropped.
 - `-fwrapv` is not plumbed: only the `EDG_CIR_WRAPV` environment variable
   (`ecil_write.c:249-258`) (H1 §4).
 - No debug info; with chunking it will need one `DICompileUnit` per TU
@@ -736,11 +764,15 @@ cited notes. A milestone id on an item is where §6 schedules it.
 
 ### 4.4 Builtins and library facts
 
-- No mapping for `__builtin_constant_p` (blocks libstdc++ algorithms and
-  containers, Boost algorithm and range, the codequality `sort` kernel),
-  `__atomic_*` (memory, regex, Boost format), or x86
-  `__builtin_ia32_addcarryx_u64`/`_sbb_u64` (boost/multiprecision)
-  (H4 §4.2; M6).
+- No mapping for `__atomic_*` (libstdc++ memory and regex, Boost format)
+  or x86 `__builtin_ia32_addcarryx_u64`/`_sbb_u64` (Boost
+  multiprecision), both M6.3. Boost algorithm stops at an address constant
+  of integer type (M6.6b). `__builtin_setjmp`/`longjmp` stay unsupported:
+  four of their eight corpus tests abort or hang at -O2 under the pinned
+  clang's own lowering (M6.2's spike). `gamma*`, `drem*` and
+  `significand*` have no mapping (outside decision 67's list).
+  `lround`/`llround` of constants are not folded, so
+  `torture/builtin-rounding-1` and `builtin-math-3` fail at every level.
 - `isascii`/`toascii` get attributes from LLVM inference only (not in
   clang's table) (H4 §4.2).
 - Sized delete: the FE picks `_ZdlPvm` or `_ZdlPv` differently from
@@ -806,7 +838,13 @@ statics follows clang; GNU mode does not extend the lifetime of a scalar
 member of a temporary (`init/ref19`); C++17 assignment order follows the
 standard; typeinfo of a class completed after a file-scope initializer's
 first need is `linkonce_odr` where clang has internal; `link_error` tests
-that need -O0 folding fail on the reference too (H2 §4, H3 §5).
+that need -O0 folding fail on the reference too (H2 §4, H3 §5). M6.2's LE:
+the 27 CIR-specific `link_error` failures are that idiom (gcc folds the
+calls away in its front end even at -O0; the library folds nothing at
+-O0); 19 of them pass at -O2, and the rest need folds of constant
+`frexp`, `modf`, `logb`, `sin`, `lround` and `__builtin_constant_p`
+(`research/m6_builtins.md` §4). A front-end folder for libm and
+comparison builtins would clear them at every level; it is not planned.
 
 ### 4.8 FE issues found
 
@@ -935,10 +973,26 @@ that need -O0 folding fail on the reference too (H2 §4, H3 §5).
 - A throw's cleanup scope (`materialize_throws`, `eh.cpp`) stays open
   after THROW_END while the validator stops counting the THROW: many
   throw statements in a row in one block may nest scopes that the depth
-  cap does not count (found by reading, at the M6.1e planning; M6.2
-  measures it, and M6.1e fixes it if it is real: decision 66).
+  cap does not count (found by reading, at the M6.1e planning). M6.2's TS
+  measured it: real but beyond the depth cap's reach. N throws in a row
+  keep the counted depth at 2; the time is linear up to about 4,096 throws
+  and then grows 3× and 7.7× per doubling, all in the CIR-to-LLVM
+  lowering (0.35 s at 200 KB, 10 s at about 1 MB; P-22, Medium; the fix
+  is M6.1e's exit budget; `research/m6_builtins.md` §3).
+- At every LLVM bump re-measure: S2's object-size table and the FORTIFY
+  bar (`research/m6_builtins.md` §1, §2), the theme X lowering of
+  `__builtin_setjmp`/`longjmp` (§5) and the frame-level cost behind
+  `ECIL_FRAME_LEVEL_MAX` (SEC-I1-5); M6.2b's V (an inlining step for
+  `__va_arg_pack`) must be checked against the new inliner.
 
 **Tests and gates**
+- The front end on the big synthetic units rose at M6.2 to +0.22% (C)
+  and +0.52% (C++) over `m61c-base-perf.json`, from M6.1d's +0.14% and
+  +0.31%. M6.2's new writer code costs 0 Ir there (callgrind: it runs
+  only for builtin calls); the cause is not known (code layout of
+  `do_call`, which grew, is a guess). An A/B callgrind against an M6.1d
+  front end names it; do it in the next session that touches the
+  writer's call path (M6.2b's C2), and before the 2% limit is near.
 - `writer-cxx-constexpr-ctor-array-under` takes 47 to 56 s of its 180 s
   limit on clang4; it can fail on a loaded host (M6.1d).
 - Since M6.R the CIR expectation files are deltas on `edg_x86_64` (main's
@@ -1027,7 +1081,7 @@ the meta session M6.0. The scope and order are decision 55.
   appends its standing-trigger delta to the queue in `security.md` §3,
   which also holds the policy (decision 53).
 
-Done (what each added is the §0 table): M5.1 (2026-11-06), M6.0 (2026-11-07), M6.R and M6.1a (2026-11-08), M6.1b (2026-11-12), M6.1c (2026-11-13), M6.1d (2026-11-29; §9). Next: M6.2. The rows from M6.2 on are in the order they run (decision 66).
+Done (what each added is the §0 table): M5.1 (2026-11-06), M6.0 (2026-11-07), M6.R and M6.1a (2026-11-08), M6.1b (2026-11-12), M6.1c (2026-11-13), M6.1d (2026-11-29), M6.2 (2026-12-07; §9). Next: M6.2b. The rows from M6.2 on are in the order they run (decision 66).
 
 | Id | Theme | Items | Exit |
 | --- | --- | --- | --- |
@@ -1038,7 +1092,8 @@ Done (what each added is the §0 table): M5.1 (2026-11-06), M6.0 (2026-11-07), M
 | M6.1c | Extended floating types; delta review | Done 2026-11-13 (`27fd29d4c6`). Left for later: the depth theme (M6.1d), the suffixed libm builtins (M6.2), the front-end defects P-9 to P-13 (the user; M6.7), P-15 (M6.1d) | Met (the sweep no longer fails on a floating constant; the delta review triaged) |
 | M6.1d | Nesting depth (SEC-1-5); constant arrays (P-15) | Done 2026-11-29 (`171fe849bf`). Left for later: SEC-D3-2, the conditional-scope reuse, L1, the writer's zero-tail mirror and P-21 (M6.1e); P-17 (the user, `main`); P-18 (accepted, decision 64) | Met (a 200 KB stream packed at the limit compiles within 300 s at -O0; P-15 fixed) |
 | (M6.Pb) | Dropped (user, 2026-11-12; decision 60) | No bump: the M6.1b inventory (`research/m6_pin_inventory.md`) found that the pin has what M6.2 to M6.9 need, and stack protectors and debug info are missing upstream too. A milestone whose spike fails against the pinned lowering bumps once first | Gate against the new baselines |
-| M6.2 | Builtins the optimizer evaluates | Planned on 2026-12-07: `plans/M6.2-builtins.md` (decision 67). ECIL 1.4 opens with builtin ids only (C API stays 3). **Must land:** `__builtin_constant_p` expressible; `__builtin_object_size` and `__builtin_dynamic_object_size` → `llvm.objectsize`; the FORTIFY probes for `mem*`/`str*` (the `__*_chk` functions are plain calls already); `__builtin_alloca_with_align` with its alignment; the suffixed libm builtins of the extended floating types (calls where glibc has the symbol, computed in `float` for `f16`/`f16b`); the placement-new form Boost container needs (a class-type placement operand); P-21; the measurement of the throw-scope hole of §5; the tooling items T1 to T4 (the lean `shared-src`, the `stress` area, `GATES` in running order, the M6.G rows re-planned from `Ext`). **Should land,** else M6.2b, which then runs before M6.3: `__builtin_constant_p` left to the optimizer (`llvm.is.constant`); the subobject object sizes; `__builtin_va_arg_pack` (spike first); P-4's compact volatile form; the cheap GNU builtins of decision 67 | Ceilings, measured in the plan's Phase 1 (a header's recording shows only its first blocker): 25 support rows, 18 of them libstdc++ headers (`<vector>`, `<string>`, `<algorithm>`, `<memory>`), and 3 `Ext` rows; 11 of 15 real-world units; the sort kernel builds; the FORTIFY probes abort |
+| M6.2 | Builtins the optimizer evaluates | Done 2026-12-07 (the commit that adds its §0 row; plan `plans/M6.2-builtins.md`, decision 67). ECIL 1.4 opened (ids 18, 19, 22 to 26; 17, 20 and 21 reserved for M6.2b). Landed: the must-land set (`__builtin_constant_p` expressible: the writer answers it); `__builtin_object_size` and `__builtin_dynamic_object_size` for whole objects; the cheap GNU builtins and theme X (prefetch, clear_cache, return and frame address, powi); `__builtin_setjmp`/`__builtin_longjmp` stay unsupported (4 of 8 corpus tests abort or hang at -O2 under plain clang). Left for later: V, C2/C3, O3 and P (M6.2b); the FORTIFY member-array and alias-wrapper gaps (no plan; §8); P-22 (M6.1e); P-25 (the user, `main`) | Met: support rows `yes` 294 → 317 (planned at most 321; `builtins.object_size` and `va_arg_pack` are M6.2b's); real-world units 6 → 10 of 15 (Boost container new; run-diff -O2 10 of 10); C corpus 1701 → 1710, C++ 1481 → 1487, 0 PASS to not-PASS; `hardening.fortify` `partial`; the sort kernel builds (codequality 0.99× clang's instructions) |
+| M6.2b | Builtins, the rest (split from M6.2 at its call point 3, decision 59) | `__builtin_va_arg_pack` and `_len` (V: spike first; the writer-side expansion W is about 3 cir-writer slices and covers 8 of glibc 2.42's 12 printf-family wrappers, `research/m6_builtins.md` §6; the library-side candidate L was not spiked); `__builtin_constant_p` left to the optimizer (C2 in the writer, C3 `cir.is_constant` in the library; id 17 is reserved for it; it buys glibc's fast paths, not rows); the subobject object sizes (O3: type 1 member arrays and type 3 of known objects, the one-sided rule); P-4's compact volatile form if the user places it here (P0's design: one prefix opcode `VOLATILE_NEXT`) | Rows `builtins.va_arg_pack`, `builtins.object_size` (`yes` with O3) and, with V, the printf family of `hardening.fortify`; at most 3 corpus tests (`pr86505` with W; the other V tests need more). `hardening.fortify` keeps its member-array gap (gcc path: no writer fold reaches a wrapper's parameter) and the alias-wrapper gap unless the session plans them |
 | M6.3 | Atomics | `__atomic_*`, `__sync_*`, C11 `_Atomic`, memory orders. `__builtin_clear_padding`. The x86 add-with-carry builtins. | The 12 headers planned M6.3 pass the sweep (`<atomic>`, `<thread>`, `<future>`, ...; `<regex>` also needs M6.7 items); the real-world units libstdc++ memory, Boost format and multiprecision build |
 | M6.6a | `_Complex` | Arithmetic, conversions, the SysV ABI through CallConvLowering | `_Complex` rows green |
 | M6.6b | Other C gaps | `#pragma STDC FENV_ACCESS ON` (diagnosed since M6.1b, P-1; row `c99.fenv_access`), VLAs, `_BitInt` parameters and bit-fields, a wide string followed by elements, address constants through casts, the `va_list` role. Optional: the "unsequenced" diagnostic. GNU range designators and flexible-array initializers are `Ext`. | Those rows green |
@@ -1182,7 +1237,24 @@ entries move into pending files in M6.R; their tags stay open (decision
 
 ## 8. Open questions for the user
 
-None is open. The M6.2 planning session answered M6.2's scope (decision
+From M6.2's gate (2026-12-07; `.tmp/m6/s7/resume.md` has the detail):
+1. **P-4's compact volatile form:** M6.2b or with M6.G? It moves no
+   headline number (its corpus tests are vector tests).
+2. **M6.2b:** its scope (§6) and its place (before M6.3, as the plan said,
+   or later: it moves about 2 rows and at most 3 corpus tests).
+3. **`hardening.fortify`'s member-array gap** has no planned fix: gcc
+   answers glibc's type 1 query after inlining, which neither the writer
+   nor LLVM's `objectsize` can. Re-plan it (`Ext`, M7) or accept it.
+4. **The printf-family FORTIFY wrappers are dropped without a warning**
+   (the drop is in a system header), so FORTIFY is silently off for them
+   until M6.2b: make the drop audible now, or leave it for M6.4a
+   ("nothing silent").
+5. **Medium findings needing an accepted disposition:** P-22 (the
+   throw-sequence slowdown, scheduled M6.1e) and, for the record, SEC-I1-1
+   and SEC-I1-6 (both fixed in M6.2; closure at SEC-2).
+6. **P-25** (`reports/`), a front-end defect for `main`.
+
+Earlier answers: the M6.2 planning session answered M6.2's scope (decision
 67); its plan lists what stops the session and comes back to the user (a
 correct program that aborts under FORTIFY and cannot be fixed in two
 rounds; a front-end defect of every configuration). The M6.1e planning
@@ -1196,40 +1268,82 @@ and M6.1e (decision 66).
 
 ## 9. Latest gate evidence
 
-**M6.1d** (full planned lean gate at the user's choice, clang4, tree `m6r-int`;
-evidence `m6r-int/.tmp/checkpoint-20261129-113445`). `edg-cir-checkpoint
---lean writer,library,fe-options,twop,tests,tests-triage,goldens,tooling,support,linkage,speed,chunk,lazy,shared-src,eccp
---lean-base 27fd29d4c6 --jobs 48` on the index tree `97036bfb`, against
-`identity-m61c`, `m6r-base-status`, `m61c-base-asm`, `m61c-base-cpp-asm`,
-day-base and `m61c-base-perf.json`; 35 steps.
+**M6.2** (lean gate, clang4, tree `m6r-int`, 2026-12-07 22:13 to 23:41
+CET; evidence `m6r-int/.tmp/gate-860831a63160c1ade2d3487f49a34dda63536d48/`).
+`edg-cir-gate-evidence --lean
+writer,library,shared-src,tests,tests-triage,goldens,tooling,support,linkage,lazy,chunk,crashes,stress`
+with `--changed-files` from `cd6d8023fe` (1264 files), on the index tree
+`860831a631` streamed to the box (no extraction on the Mac), against
+`identity-m61c`, `m6r-base-status`, `m61d-base-asm`, `m61c-base-cpp-asm` and
+`m61c-base-perf.json`; 28 steps.
 
-- **Green, 32 of 35:** build, identity (720 files identical), isolation,
-  smoke (40/40 per configuration), cir-suite (984/984 in both
-  configurations, 0 cancelled), corpus (1701/2561, 0 crashes; `pr78468`
-  PASS to not-PASS against `m6r-base-status` is the M6.1a diagnosis of
-  `__builtin_alloca_with_align` above 16 bytes; its compile outcome is
-  unchanged since M6.1c), modes,
-  stress (the ladder sized from `--stats` at 4,096: 15 s), writer-stress,
-  rss, day and day32, ctest (5 presets with lit), cpp-smoke, cpp-corpus
-  (0 PASS to not-PASS), cpp-modes, cpp-writer-stress, poison,
-  release-smoke, cpp-asm-diff (1958 identical), crash-sweep (0 problems),
-  symbols, mixed-tu, m4-stress, opt-corpus, tools-test (390),
-  lazy-identity, chunk-identity (6/6), chunk-rss, slow-below-threshold,
-  support-sweep (`--gate M6.1d`, 0 errors).
-- **Attributed:** asm-diff: 2560 identical, 4 differ only by the raised
-  alignment of P-20 (pre-registered: `pr111015`, `pr84877` `.p2align` 3 to
-  4; `torture/pr65270-1`, `-2` 4 to 5).
-- **Red, fixed and rerun:** perf (the writer +3.37% on the big C unit:
-  `ecil_rec_begin` was no longer inlined; fixed, +0.07% by callgrind) and
-  cpp-stress (`box_stress.sh` did not clamp `cxx_temps`; every case is now
-  sized from `--stats`). Rerun on the final tree `1de88e5f`: cpp-stress PASS (9 cases, 29 s); perf on the failed rows and the real-world units only (`edg-cir-perf --only big,cxx,realworld --levels 0`; the library did not change since the gate): front end +0.14% (big C unit) and +0.31% (C++ unit), library -0.97% to +0.54%, within the 2% limit; the full 95-minute step was not rerun (user, 2026-11-29: less testing).
-- **The commit's tree** differs from `97036bfb` only in `src/ecil_write.h`
-  (the inlining; streams byte-identical on both corpora by
-  `stream_sweep.py --body-hash`), `cir_src/scripts/box_stress.sh` and docs.
-- **Fuzzing, outside the gate, on the final `lib/format`:** F-format 4.0
-  core-hours (51.3 million executions) plus 1.0 core-hour with the cap seeds
-  of all 23 kinds (10.8 million), 0 findings; F-full 1.0 core-hour under
-  ASan (134,025 runs), no sanitizer report, no timeout or deep timeout.
-- **Reviews:** R1 (approve with follow-ups), R2 (changes required), R3
-  (approve with follow-ups, and an addendum on P-20); the Mythos closure
-  audit `close-m61d` (`security.md` §5, SEC-D3-1 to -5).
+- **Green, 26 of 28:** build, identity (720 files over 4 presets
+  identical), isolation, cir-suite (1042/1042 in both configurations),
+  corpus (1710/2561, 0 crashes, 0 PASS to not-PASS), modes, stress,
+  writer-stress, ctest (5 presets with lit: 361 of 362, `tee-hook-off` is
+  unsupported where the hooks are on; the release preset 348, its 14 hook
+  tests unsupported), perf (lean, the six pinned units at -O0: the front end
+  within +0.07%, the library -0.85% to +0.40%, the largest being
+  `libstdcxx/chrono`'s 90.16 to 90.52 million; the limit is 2%), cpp-corpus
+  (1487/1823 in both configurations, 0 PASS to not-PASS), cpp-modes,
+  cpp-writer-stress, cpp-stress, poison, crash-sweep (0 problems), symbols,
+  mixed-tu (118/118 with g++ and clang), m4-stress, opt-corpus (the -O2
+  "worse" counts of M6.1d, 14 C and 8 C++; FAIL to PASS 70 C and 8 C++, a
+  superset of M6.1d's: the new four are three object-size folds and
+  `sibcall-6`), tools-test (402), lazy-identity, chunk-identity, chunk-rss
+  (52.0% against 55%), slow-below-threshold (+0.0021%), support-sweep
+  (`--gate M6.2`, 0 errors, 0 warnings).
+- **Attributed (red by design, the pre-registered classes):** asm-diff
+  2530 identical, 17 differ (the object-size tests
+  `builtin-(dynamic-)object-size-7/8/9/12-16` and `pr39343`: `llvm.objectsize`
+  folds at -O0), 17 newly compile (`builtins-55`, `-57`, `pr28796-1`, `-2`,
+  `pr78468`, `store_merging_19`, `builtin-integral-1`, `builtin-math-3`,
+  `builtin-minmax-1`, `builtin-round-roundevenf128`, `builtin-rounding-1`,
+  `type-generic-1`, `builtin-prefetch-1`, `builtins-52`, `builtins-64`,
+  `pr19402-2`, `sibcall-6`); cpp-asm-diff 1952 identical, 0 differ (P-21's
+  class is empty: no corpus file throws a type aligned above 16), 6 newly
+  compile. The baselines `m62-base-asm`, `m62-base-cpp-asm` and
+  `m62-base-status` were cut from this evidence (`cookbook.md`).
+- **Newly compiling, still failing** (none is wrong output): nine C tests
+  fail to link on gcc's unfolded `link_error` calls (`pr28796-1`,
+  `builtins-52`, `-55`, `-57`, `builtin-integral-1`, `builtin-math-3`,
+  `builtin-minmax-1`, `builtin-round-roundevenf128`, `builtin-rounding-1`;
+  `research/m6_builtins.md` §4); `sibcall-6` aborts at -O0 as g++ -O0 does
+  (it needs the tail call) and passes at -O2.
+- **Tests that became PASS** (none stopped): C `builtin-dynamic-object-size-12`,
+  `builtin-object-size-12`, `builtin-prefetch-1`, `builtins-64`, `pr19402-2`,
+  `pr28796-2`, `pr78468`, `store_merging_19`, `torture/type-generic-1`; C++
+  `cpp1y/constexpr-86524`, `cpp1z/aligned-new2`, `opt/pr102970`,
+  `torture/pr103266`, `torture/type-generic-1`, `tree-ssa/pr112711`.
+- **After the gate, same tree:** codequality (10 of 10 kernels build,
+  `sort` included; 0.99x clang's instructions, 1.01x its text); the 15
+  real-world units: 10 compile at -O0 and -O2 (Boost container new), and
+  `edg-cir-run-diff -O2` passes on all 10; the unit streams are the size of
+  batch 1's (no growth to attribute); the big front-end rows
+  (`edg-cir-perf --only big,cxx --levels 0,2` against `m61c-base-perf.json`):
+  the front end (`2p-fe`) +0.221% on the big C unit and +0.518% on the
+  C++ one at -O0 (+0.219% and +0.517% at -O2), against M6.1d's +0.14% and
+  +0.31% on the same baseline: the writer's new per-call work costs about
+  0.1 and 0.2 points more, within the 2% limit. Not attributed: a
+  callgrind of the big C++ unit (567 million Ir) puts 0 Ir in M6.2's new
+  writer helpers (they run only for a builtin call, and the unit has
+  none); `do_call` is 2.76% inclusive (§5). Measured
+  with the `measure_big` code of `edg-cir-perf` for the `2p-fe` row only:
+  the full run (library rows included) was stopped after 50 minutes on a
+  host at load 230; the plan asks only for the front-end rows, and the
+  lean perf covers the library.
+- **The commit's tree** differs from `860831a631` only in the tool
+  defaults (the new baselines; tools-test 402) and docs.
+- **Fuzzing, outside the gate:** F-format 1.0 core-hour (9.8 million
+  executions) on `lib/format` of `fa25d18f5e`, 0 findings (`lib/format`
+  did not change after it); F-full 0.5 core-hours under ASan on
+  `22dbfd9be2` (81,920 runs), no sanitizer report, no timeout, only
+  M6.10's known buckets.
+- **Hardening runs:** F1 (the FORTIFY `mem*`/`str*` probes abort at levels
+  1 to 3 in both configurations, in-bounds runs pass), F2 (both corpora with
+  `-D_FORTIFY_SOURCE=2` on batch 1's tree `9b8146f4eb`: no abort, no status
+  change), F3 (15 alias
+  wrappers in bounds; 5 do not abort on overflow, `security.md` §4).
+- **Reviews:** R1, R2 and R3 (cir-review, approve with follow-ups; all
+  follow-ups done; SEC-I1-1 to -6 in `security.md` §5, closure at SEC-2).
+  No Mythos (decision 65): M6.2's delta is in SEC-2's queue.

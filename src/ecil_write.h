@@ -941,6 +941,8 @@ extern uint32_t ecil_target_int_type(an_ecil_frame *frame);
 
 extern uint32_t ecil_target_double_type(an_ecil_frame *frame);
 
+extern uint32_t ecil_target_float_type(an_ecil_frame *frame);
+
 extern uint32_t ecil_target_uintptr_type(an_ecil_frame *frame);
 
 extern uint32_t ecil_promote_gid(an_ecil_frame *frame,
@@ -1451,6 +1453,9 @@ that are translated by a sequence of records (or by a record of their own).
 #define ECIL_SPECIAL_ADD_OVERFLOW_P 102U
 #define ECIL_SPECIAL_SUB_OVERFLOW_P 103U
 #define ECIL_SPECIAL_MUL_OVERFLOW_P 104U
+#define ECIL_SPECIAL_DYNAMIC_OBJECT_SIZE 105U
+#define ECIL_SPECIAL_HALF_LIBM 106U
+#define ECIL_SPECIAL_LIBM_CONV 107U
 #define ECIL_SPECIAL_FP_ISNAN 110U
 #define ECIL_SPECIAL_FP_ISINF 111U
 #define ECIL_SPECIAL_FP_ISFINITE 112U
@@ -1469,6 +1474,44 @@ that are translated by a sequence of records (or by a record of their own).
 #define ECIL_SPECIAL_CTZG 131U
 #define ECIL_SPECIAL_FP_FIRST 110U
 #define ECIL_SPECIAL_FP_LAST 125U
+
+/*
+The half-precision libm builtins (L1): for the name of a call of
+__builtin_<base>f16 whose base is one of the exact ones (the table in
+ecil_type.c), the name of the float function that computes it and its number
+of parameters.  The float function is declared on first use and its G-id is
+returned (its function type in *p_type); 0 after a note of unsupported.
+*/
+extern unsigned int ecil_half_libm_lookup(const char   *name,
+                                          const char   **p_float_name,
+                                          unsigned int *p_nparams);
+
+extern void ecil_half_libm_info(unsigned int  index,
+                                const char    **p_float_name,
+                                unsigned int  *p_nparams,
+                                unsigned int  *p_bits);
+
+extern uint32_t ecil_libm_function(an_ecil_frame *frame,
+                                   const char    *name,
+                                   uint32_t      float_t,
+                                   uint32_t      result_t,
+                                   unsigned int  nparams,
+                                   uint32_t      *p_type);
+
+extern uint32_t ecil_target_long_type(an_ecil_frame *frame);
+
+extern a_boolean ecil_libm_conv_wide(unsigned int index);
+
+/*
+The GNU math builtins that are a libm call and a conversion of its result
+(X1: pow10, ifloor, lfloor ...): the table index plus 1 and the libm function
+(0 if the name is not there).
+*/
+extern unsigned int ecil_libm_conv_lookup(const char *name,
+                                          const char **p_libm_name);
+
+extern const char *ecil_libm_conv_name(unsigned int index);
+
 
 /* What a routine name is, by one hashed lookup. */
 typedef struct an_ecil_name_class {

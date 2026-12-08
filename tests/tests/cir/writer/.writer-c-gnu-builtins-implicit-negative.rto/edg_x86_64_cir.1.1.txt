@@ -1,0 +1,8 @@
+fe_only -DTEST_NUMBER=1 --gcc --gnu_version=30300 Test_name.c
+"Test_name.c", line 8: warning: CIR back end: the body of "clear" uses a call of __builtin_powi or __builtin___clear_cache whose result is not of the type the builtin needs, which the CIR back end does not support; the function is dropped
+  void clear(char *a, char *b) { __builtin___clear_cache(a, b); }
+                                                                ^
+
+Error: CIR back end: the definition of 'clear' was dropped: it uses a construct the CIR back end cannot express: a call of __builtin_powi or __builtin___clear_cache whose result is not of the type the builtin needs
+
+1 error detected in the compilation of "Test_name.c".

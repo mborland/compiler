@@ -1,13 +1,9 @@
 edg-cir-ecil-dump -DTEST_NUMBER=1 --c11 --gnu_version=140000 Test_name.c
-"Test_name.c", line 10: warning: CIR back end: the body of "wide" uses __builtin_alloca_with_align with an alignment above 128 bits (16 bytes), which the CIR back end does not support; the function is dropped
-  void wide(unsigned long n) { use(__builtin_alloca_with_align(n, 256)); }
-                                                                         ^
-
-"Test_name.c", line 13: warning: CIR back end: the body of "unknown" uses __builtin_alloca_with_align with a non-constant alignment, which the CIR back end does not support; the function is dropped
+"Test_name.c", line 14: warning: CIR back end: the body of "unknown" uses __builtin_alloca_with_align with a non-constant alignment, which the CIR back end does not support; the function is dropped
   }
   ^
 
-ecil 1.3 features=0x00000012
+ecil 1.4 features=0x00000012
 frame HEADER
   STR 1 "x86_64-unknown-linux-gnu"
   STR 2 ""
@@ -22,7 +18,7 @@ frame HEADER
   HDR_TYPE_ROLE 3 1
   HDR_TYPE_ROLE 1 2
   HDR_TYPE_ROLE 2 3
-frame REGION supp
+frame REGION
   TY_VOID 4
   TY_FUNC 5 4 0 [2]
   STR 5 "wide"
@@ -33,20 +29,30 @@ frame REGION supp
   TY_FUNC 8 4 0 [7]
   STR 7 "use"
   DECL_FUNC 9 8 0 0 7
-  DECL_FUNC 6 5 0 160 5 supp{13: "__builtin_alloca_with_align with an alignment above 128 bits (16 bytes)"}
+  TY_FUNC 10 7 0 [2, 2]
+  FUNC_BEGIN 6 0
+  PARAM 1 2 2 6 0
+  BLOCK_BEGIN
+  LREF 1
+  LOAD 0
+  CONST_INT 1 32
+  BUILTIN 19 2 7
+  CALL 9 8 1 4
+  RETURN_STMT false
+  BLOCK_END
+  FUNC_END 0
 frame REGION supp
-  TY_FUNC 10 4 0 [2, 2]
+  TY_FUNC 11 4 0 [2, 2]
   STR 8 "unknown"
-  DECL_FUNC 11 10 0 0 8
-  DECL_FUNC 11 10 0 129 8
+  DECL_FUNC 12 11 0 0 8
+  DECL_FUNC 12 11 0 129 8
   STR 9 "a"
-  DECL_FUNC 11 10 0 160 8 supp{13: "__builtin_alloca_with_align with a non-constant alignment"}
+  DECL_FUNC 12 11 0 160 8 supp{13: "__builtin_alloca_with_align with a non-constant alignment"}
 frame REGION
   STR 10 "narrow"
-  DECL_FUNC 12 5 0 0 10
-  DECL_FUNC 12 5 0 129 10
-  TY_FUNC 13 7 0 [2, 2]
-  FUNC_BEGIN 12 0
+  DECL_FUNC 13 5 0 0 10
+  DECL_FUNC 13 5 0 129 10
+  FUNC_BEGIN 13 0
   PARAM 1 2 2 6 0
   BLOCK_BEGIN
   LREF 1

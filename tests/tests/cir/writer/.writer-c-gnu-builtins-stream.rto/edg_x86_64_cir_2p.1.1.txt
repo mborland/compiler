@@ -1,0 +1,261 @@
+edg-cir-ecil-dump -DTEST_NUMBER=1 --gcc --gnu_version=150000 Test_name.c
+"Test_name.c", line 17: warning: CIR back end: the rw or locality argument of __builtin_prefetch is out of range (0 or 1; 0 to 3); using zero
+  void pre_range(const void *p) { __builtin_prefetch(p, 5, 9); }
+                                                               ^
+
+"Test_name.c", line 18: warning: CIR back end: the rw or locality argument of __builtin_prefetch is out of range (0 or 1; 0 to 3); using zero
+  void pre_negative(const void *p) { __builtin_prefetch(p, -1); }
+                                                                ^
+
+ecil 1.4 features=0x00000012
+frame HEADER
+  STR 1 "x86_64-unknown-linux-gnu"
+  STR 2 ""
+  STR 3 "EDG C/C++ front end 7.0 (ECIL writer)"
+  STR 4 "Test_name.c"
+  TY_INT 1 32 true 4 4
+  TY_INT 2 64 false 8 8
+  TY_INT 3 64 true 8 8
+  HDR_TARGET 1 2 nil 64 64 6
+  HDR_LANG 0 202311 0
+  HDR_PRODUCER 3 4
+  HDR_TYPE_ROLE 3 1
+  HDR_TYPE_ROLE 1 2
+  HDR_TYPE_ROLE 2 3
+frame REGION
+  TY_VOID 4
+  TY_PTR 5 4
+  TY_FUNC 6 4 0 [5]
+  STR 5 "pre_default"
+  DECL_FUNC 7 6 0 0 5
+  DECL_FUNC 7 6 0 129 5
+  STR 6 "p"
+  TY_FUNC 8 4 1 [5]
+  FUNC_BEGIN 7 0
+  PARAM 1 5 5 6 0
+  BLOCK_BEGIN
+  LREF 1
+  LOAD 0
+  CONST_INT 1 0
+  CONST_INT 1 3
+  BUILTIN 22 3 nil
+  RETURN_STMT false
+  BLOCK_END
+  FUNC_END 0
+frame REGION
+  STR 7 "pre_write"
+  DECL_FUNC 9 6 0 0 7
+  DECL_FUNC 9 6 0 129 7
+  FUNC_BEGIN 9 0
+  PARAM 1 5 5 6 0
+  BLOCK_BEGIN
+  LREF 1
+  LOAD 0
+  CONST_INT 1 1
+  CONST_INT 1 3
+  BUILTIN 22 3 nil
+  RETURN_STMT false
+  BLOCK_END
+  FUNC_END 0
+frame REGION
+  TY_PTR 10 1
+  TY_FUNC 11 4 0 [10, 1]
+  STR 8 "pre_locality"
+  DECL_FUNC 12 11 0 0 8
+  DECL_FUNC 12 11 0 129 8
+  STR 9 "i"
+  FUNC_BEGIN 12 0
+  PARAM 1 10 10 6 0
+  PARAM 2 1 1 9 0
+  BLOCK_BEGIN
+  LREF 1
+  LOAD 0
+  LREF 2
+  LOAD 0
+  PTR_STRIDE 0
+  DEREF
+  ADDR
+  CAST 11 5
+  CONST_INT 1 0
+  CONST_INT 1 0
+  BUILTIN 22 3 nil
+  RETURN_STMT false
+  BLOCK_END
+  FUNC_END 0
+frame REGION
+  TY_INT 13 8 true 1 1
+  TY_PTR 14 13
+  TY_FUNC 15 4 0 [14]
+  STR 10 "pre_effect"
+  DECL_FUNC 16 15 0 0 10
+  DECL_FUNC 16 15 0 129 10
+  FUNC_BEGIN 16 0
+  PARAM 1 14 14 6 0
+  BLOCK_BEGIN
+  LREF 1
+  INC_DEC 2 0
+  CAST 11 5
+  CONST_INT 1 1
+  CONST_INT 1 2
+  BUILTIN 22 3 nil
+  RETURN_STMT false
+  BLOCK_END
+  FUNC_END 0
+frame REGION
+  STR 11 "pre_range"
+  DECL_FUNC 17 6 0 0 11
+  DECL_FUNC 17 6 0 129 11
+  FUNC_BEGIN 17 0
+  PARAM 1 5 5 6 0
+  BLOCK_BEGIN
+  LREF 1
+  LOAD 0
+  CONST_INT 1 0
+  CONST_INT 1 0
+  BUILTIN 22 3 nil
+  RETURN_STMT false
+  BLOCK_END
+  FUNC_END 0
+frame REGION
+  STR 12 "pre_negative"
+  DECL_FUNC 18 6 0 0 12
+  DECL_FUNC 18 6 0 129 12
+  FUNC_BEGIN 18 0
+  PARAM 1 5 5 6 0
+  BLOCK_BEGIN
+  LREF 1
+  LOAD 0
+  CONST_INT 1 0
+  CONST_INT 1 3
+  BUILTIN 22 3 nil
+  RETURN_STMT false
+  BLOCK_END
+  FUNC_END 0
+frame REGION
+  TY_FUNC 19 4 0 [14, 14]
+  STR 13 "clear"
+  DECL_FUNC 20 19 0 0 13
+  DECL_FUNC 20 19 0 129 13
+  STR 14 "a"
+  STR 15 "b"
+  TY_FUNC 21 4 0 [5, 5]
+  FUNC_BEGIN 20 0
+  PARAM 1 14 14 14 0
+  PARAM 2 14 14 15 0
+  BLOCK_BEGIN
+  LREF 1
+  LOAD 0
+  CAST 11 5
+  LREF 2
+  LOAD 0
+  CAST 11 5
+  BUILTIN 23 2 nil
+  RETURN_STMT false
+  BLOCK_END
+  FUNC_END 0
+frame REGION
+  TY_FUNC 22 5 0 []
+  STR 16 "ret0"
+  DECL_FUNC 23 22 0 0 16
+  DECL_FUNC 23 22 0 129 16
+  TY_INT 24 32 false 4 4
+  TY_FUNC 25 5 0 [24]
+  FUNC_BEGIN 23 0
+  BLOCK_BEGIN
+  CONST_INT 1 0
+  BUILTIN 24 1 5
+  RETURN_STMT true
+  BLOCK_END
+  FUNC_END 0
+frame REGION
+  STR 17 "ret2"
+  DECL_FUNC 26 22 0 0 17
+  DECL_FUNC 26 22 0 129 17
+  FUNC_BEGIN 26 0
+  BLOCK_BEGIN
+  CONST_INT 1 2
+  BUILTIN 24 1 5
+  RETURN_STMT true
+  BLOCK_END
+  FUNC_END 0
+frame REGION
+  STR 18 "frame0"
+  DECL_FUNC 27 22 0 0 18
+  DECL_FUNC 27 22 0 129 18
+  FUNC_BEGIN 27 0
+  BLOCK_BEGIN
+  CONST_INT 1 0
+  BUILTIN 25 1 5
+  RETURN_STMT true
+  BLOCK_END
+  FUNC_END 0
+frame REGION
+  STR 19 "frame_max"
+  DECL_FUNC 28 22 0 0 19
+  DECL_FUNC 28 22 0 129 19
+  FUNC_BEGIN 28 0
+  BLOCK_BEGIN
+  CONST_INT 1 255
+  BUILTIN 25 1 5
+  RETURN_STMT true
+  BLOCK_END
+  FUNC_END 0
+frame REGION
+  TY_FLOAT 29 3 8 8
+  TY_FUNC 30 29 0 [29, 1]
+  STR 20 "pw_d"
+  DECL_FUNC 31 30 0 0 20
+  DECL_FUNC 31 30 0 129 20
+  STR 21 "x"
+  STR 22 "n"
+  FUNC_BEGIN 31 0
+  PARAM 1 29 29 21 0
+  PARAM 2 1 1 22 0
+  BLOCK_BEGIN
+  LREF 1
+  LOAD 0
+  LREF 2
+  LOAD 0
+  BUILTIN 26 2 29
+  RETURN_STMT true
+  BLOCK_END
+  FUNC_END 0
+frame REGION
+  TY_FLOAT 32 2 4 4
+  TY_FUNC 33 32 0 [32, 1]
+  STR 23 "pw_f"
+  DECL_FUNC 34 33 0 0 23
+  DECL_FUNC 34 33 0 129 23
+  FUNC_BEGIN 34 0
+  PARAM 1 32 32 21 0
+  PARAM 2 1 1 22 0
+  BLOCK_BEGIN
+  LREF 1
+  LOAD 0
+  LREF 2
+  LOAD 0
+  BUILTIN 26 2 32
+  RETURN_STMT true
+  BLOCK_END
+  FUNC_END 0
+frame REGION
+  TY_FLOAT 35 4 16 16
+  TY_FUNC 36 35 0 [35, 1]
+  STR 24 "pw_l"
+  DECL_FUNC 37 36 0 0 24
+  DECL_FUNC 37 36 0 129 24
+  FUNC_BEGIN 37 0
+  PARAM 1 35 35 21 0
+  PARAM 2 1 1 22 0
+  BLOCK_BEGIN
+  LREF 1
+  LOAD 0
+  LREF 2
+  LOAD 0
+  BUILTIN 26 2 35
+  RETURN_STMT true
+  BLOCK_END
+  FUNC_END 0
+frame GLOBALS
+frame END
+  END 16 0

@@ -1,9 +1,8 @@
-//type:fn
+//type:rp
 //options:--c++23 --diag_suppress=cir_warning:--c++23 -O2 --diag_suppress=cir_warning
 //use_system_includes: true
 //require:BACK_END_TYPE 3
 // <string>: string construction, search, replace, conversion and growth past the small buffer.
-// Negative test: the CIR back end diagnoses this and drops the definition; it must fail at -O0 and -O2.
 #include <string>
 extern "C" int printf(const char *, ...);
 static int fails;

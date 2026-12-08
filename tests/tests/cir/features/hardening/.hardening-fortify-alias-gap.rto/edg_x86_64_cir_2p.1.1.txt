@@ -1,0 +1,25 @@
+eccp -DTEST_NUMBER=1 --gcc -D_FORTIFY_SOURCE=2 -O2 Test_name.c
+"Test_name.c", line 31: warning: result of call is not used
+  { char b[8]; int fd = open("/dev/zero", O_RDONLY); read(fd, b, L16); KEEP(b); }
+                                                     ^
+
+"Test_name.c", line 33: warning: result of call is not used
+  { char b[8]; FILE *f = fopen("/dev/zero", "r"); fread(b, 1, L16, f); KEEP(b); }
+                                                  ^
+
+"Test_name.c", line 36: warning: result of call is not used
+    fgets(b, (int)L256, f); KEEP(b); }
+    ^
+
+"Test_name.c", line 38: warning: result of call is not used
+  { char b[8]; getcwd(b, L256); KEEP(b); }
+               ^
+
+"Test_name.c", line 42: warning: result of call is not used
+  { char b[8]; readlink("/proc/self/exe", b, L256); KEEP(b); }
+               ^
+
+"Test_name.c", line 45: warning: result of call is not used
+    write(sv[0], "0123456789abcdef", 16); recv(sv[1], b, L16, 0); KEEP(b); }
+    ^
+

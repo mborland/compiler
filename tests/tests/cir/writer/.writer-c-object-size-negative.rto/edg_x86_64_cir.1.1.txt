@@ -1,0 +1,20 @@
+fe_only -DTEST_NUMBER=1 --c11 --gnu_version=140000 Test_name.c
+"Test_name.c", line 9: warning: CIR back end: the body of "variable" uses the builtin function __builtin_object_size, which the CIR back end does not support; the function is dropped
+  size_t variable(char *p, int k) { return __builtin_object_size(p, k); }
+                                                                        ^
+
+"Test_name.c", line 10: warning: CIR back end: the body of "large" uses the builtin function __builtin_object_size, which the CIR back end does not support; the function is dropped
+  size_t large(char *p) { return __builtin_object_size(p, 4); }
+                                                              ^
+
+"Test_name.c", line 13: warning: CIR back end: the body of "dyn_variable" uses the builtin function __builtin_dynamic_object_size, which the CIR back end does not support; the function is dropped
+  }
+  ^
+
+Error: CIR back end: the definition of 'variable' was dropped: it uses a construct the CIR back end cannot express: the builtin function __builtin_object_size
+
+Error: CIR back end: the definition of 'large' was dropped: it uses a construct the CIR back end cannot express: the builtin function __builtin_object_size
+
+Error: CIR back end: the definition of 'dyn_variable' was dropped: it uses a construct the CIR back end cannot express: the builtin function __builtin_dynamic_object_size
+
+3 errors detected in the compilation of "Test_name.c".

@@ -2436,6 +2436,18 @@ entity policy (spec 8.11).
       /* The definition is in another translation unit (a shared object
          under PIC): not local. */
       compat::set_dso_local(fn.getOperation(), false);
+      /* An always_inline wrapper that redefines a library function
+         (glibc's fortified memcpy, memmove, memset, ...) is `nobuiltin`:
+         LLVM recognizes the name and turns a call into the intrinsic
+         (llvm.memcpy) before the wrapper is inlined, which drops the
+         __memcpy_chk check.  A direct call takes the attribute of its
+         callee (CallBase::isNoBuiltin).  Clang does the same for its
+         always_inline "inline builtins" only: a plain extern inline
+         function (atoi, tolower) stays a builtin candidate. */
+      if (e.always_inline)
+        fn->setAttr(mlir::StringAttr::get(
+                        ctx_, cir::CIRDialect::getNoBuiltinAttrName()),
+                    unit_attr_);
     } else if (e.is_function && e.has_body && e.op != nullptr &&
         (e.flags & ECIL_DECL_FUNC_INLINE_ONLY)) {
       cir::FuncOp fn = mlir::cast<cir::FuncOp>(e.op);

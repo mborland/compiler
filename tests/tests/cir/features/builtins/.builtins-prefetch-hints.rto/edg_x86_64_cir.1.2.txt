@@ -1,0 +1,3 @@
+./a.out
+sum 6048
+buffer 0 127

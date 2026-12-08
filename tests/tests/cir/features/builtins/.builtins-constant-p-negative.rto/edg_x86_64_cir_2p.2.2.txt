@@ -1,0 +1,4 @@
+./a.out
+compile_time 1
+run time 2
+run time direct 2

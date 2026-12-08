@@ -1,0 +1,41 @@
+; Check 2 of the M6.2 plan, through the library: an object size after a trap
+; is in a dead block; instruction selection must not abort at -O0 (the
+; intrinsic is in an unreachable block, which is not selected) or at -O2.
+; RUN: sed 's/^ecil 1.0/ecil 1.4/' %S/Inputs/header.txt > %t.h
+; RUN: cat %t.h %s > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: %edg-cir --emit=obj -O0 -o %t0.o %t.ecil
+; RUN: %edg-cir --emit=obj -O2 -o %t2.o %t.ecil
+; RUN: gcc %t0.o -o %t0.exe
+; RUN: %t0.exe
+; RUN: %edg-cir --no-llvm-passes --emit=llvm %t.ecil | %FileCheck %s
+
+; CHECK-LABEL: define {{.*}}@f
+; CHECK: call void @llvm.trap()
+; CHECK: unreachable
+; CHECK: call i64 @llvm.objectsize
+
+frame DECLS
+  STR 10 "f"
+  STR 11 "main"
+  TY_FUNC 21 1 0 [13]
+  TY_FUNC 22 1 0 []
+  DECL_FUNC 40 21 0 1 10
+  DECL_FUNC 41 22 0 9 11
+frame REGION
+  FUNC_BEGIN 40 0
+  PARAM 1 13 13 nil 0
+  BUILTIN 3 0 nil
+  LREF 1
+  LOAD 0
+  CONST_INT 2 4
+  BUILTIN 18 2 2
+  CAST 0 1
+  RETURN_STMT true
+  FUNC_END 0
+  FUNC_BEGIN 41 0
+  CONST_INT 1 0
+  RETURN_STMT true
+  FUNC_END 0
+frame END
+  END auto 0

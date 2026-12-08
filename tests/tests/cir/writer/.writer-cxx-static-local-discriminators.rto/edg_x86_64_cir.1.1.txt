@@ -3,7 +3,7 @@ edg-cir-ecil-dump -DTEST_NUMBER=1 --c++17 Test_name.c
   inline int h6() { static union { union { int n; }; float g; }; return n; }
                                          ^
 
-ecil 1.3 features=0x0000001a
+ecil 1.4 features=0x0000001a
 frame HEADER
   STR 1 "x86_64-unknown-linux-gnu"
   STR 2 ""

@@ -32,6 +32,7 @@ const s s_bool  = {an_operand_class::boolean, 0, 0};
 const s s_bin   = {an_operand_class::bin, 0, 0};
 const s s_arr   = {an_operand_class::array, 0, 0};
 const s s_flt   = {an_operand_class::floating, 0, 0};
+const s s_builtin = {an_operand_class::builtin_id, 0, 0};
 
 s s_flags(uint32_t mask)
 /*
@@ -198,7 +199,7 @@ const a_spec_row spec_rows[] = {
   {eop_va_arg, SB, {s_id}},
   {eop_va_end, SB, {}},
   {eop_va_copy, SB, {}},
-  {eop_builtin, SB, {s_enum(ebi_expect, ebi_signbit), s_uint, s_idn}},
+  {eop_builtin, SB, {s_builtin, s_uint, s_idn}},
   {eop_call, SB, {s_id, s_id, s_uint, s_flags(0x7F)}},
   {eop_call_indirect, SB, {s_id, s_uint, s_flags(0xF)}},
   {eop_tern_begin, SB, {s_idn}},
@@ -390,6 +391,27 @@ Return the schema entry for opcode, or nullptr if it is unassigned.
     result = &sc.info[opcode];
   return result;
 }  /* find_opcode_info */
+
+const a_builtin_info *find_builtin_info(uint64_t id)
+/*
+Return the ECIL_BUILTINS entry for id, or nullptr if the id is unknown (a
+gap in the table counts as unknown, not only an id past its end).
+*/
+{
+  static const a_builtin_info table[] = {
+#define ECIL_BUILTIN_ROW(name, id, nargs, minor)                             \
+    {id, nargs, minor, #name},
+    ECIL_BUILTINS(ECIL_BUILTIN_ROW)
+#undef ECIL_BUILTIN_ROW
+  };
+  const a_builtin_info *result = nullptr;
+
+  for (const a_builtin_info &entry : table) {
+    if (entry.id == id)
+      result = &entry;
+  }
+  return result;
+}  /* find_builtin_info */
 
 const an_opcode_info *find_opcode_by_name(const std::string &name)
 /*

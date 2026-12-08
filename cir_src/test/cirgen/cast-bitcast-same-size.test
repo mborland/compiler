@@ -1,0 +1,68 @@
+; CAST bitcast between types of the same size (spec 8.8): a float and a 32-bit
+; integer, a double and a 64-bit integer, and two pointers are all accepted;
+; the LLVM is a plain bitcast or no cast.
+; RUN: sed 's/^ecil 1.0/ecil 1.4/' %S/Inputs/header.txt > %t.h
+; RUN: cat %t.h %s > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: %edg-cir --emit=llvm %t.ecil | %FileCheck %s
+
+; CHECK-LABEL: define {{.*}}@fi(
+; CHECK: bitcast float %{{.*}} to i32
+; CHECK-LABEL: define {{.*}}@di(
+; CHECK: bitcast double %{{.*}} to i64
+; CHECK-LABEL: define {{.*}}@if(
+; CHECK: bitcast i32 %{{.*}} to float
+; CHECK-LABEL: define {{.*}}@pp(
+
+frame DECLS
+  STR 10 "fi"
+  STR 11 "di"
+  STR 12 "if"
+  STR 13 "pp"
+  TY_FUNC 21 11 0 [9]
+  TY_FUNC 22 11 0 [10]
+  TY_FUNC 23 11 0 [1]
+  TY_FUNC 24 11 0 [12]
+  DECL_FUNC 40 21 0 1 10
+  DECL_FUNC 41 22 0 1 11
+  DECL_FUNC 42 23 0 1 12
+  DECL_FUNC 43 24 0 1 13
+frame REGION
+  FUNC_BEGIN 40 0
+  PARAM 1 9 9 nil 0
+  LOCAL 2 1 nil 8 0
+  LREF 2
+  LREF 1
+  LOAD 0
+  CAST 11 1
+  STORE 0 0
+  FUNC_END 0
+  FUNC_BEGIN 41 0
+  PARAM 1 10 10 nil 0
+  LOCAL 2 3 nil 8 0
+  LREF 2
+  LREF 1
+  LOAD 0
+  CAST 11 3
+  STORE 0 0
+  FUNC_END 0
+  FUNC_BEGIN 42 0
+  PARAM 1 1 1 nil 0
+  LOCAL 2 9 nil 8 0
+  LREF 2
+  LREF 1
+  LOAD 0
+  CAST 11 9
+  STORE 0 0
+  FUNC_END 0
+  FUNC_BEGIN 43 0
+  PARAM 1 12 12 nil 0
+  LOCAL 2 13 nil 8 0
+  LREF 2
+  LREF 1
+  LOAD 0
+  CAST 11 13
+  STORE 0 0
+  FUNC_END 0
+frame END
+  END auto 0

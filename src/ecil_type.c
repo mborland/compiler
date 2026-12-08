@@ -269,6 +269,29 @@ The G-id of the target's int.
 }  /* ecil_target_int_type */
 
 
+uint32_t ecil_target_float_type(an_ecil_frame *frame)
+/*
+The G-id of the target's float (IEEE binary32).
+*/
+{
+  return ecil_intern_float_type(frame, (unsigned int)eff_ieee_single,
+                                (unsigned int)targ_sizeof_float,
+                                (unsigned int)targ_alignof_float);
+}  /* ecil_target_float_type */
+
+
+uint32_t ecil_target_long_type(an_ecil_frame *frame)
+/*
+The G-id of the target's long.
+*/
+{
+  return ecil_intern_int_type(frame,
+                              (unsigned int)(targ_sizeof_long * targ_char_bit),
+                              TRUE, (unsigned int)targ_sizeof_long,
+                              (unsigned int)targ_alignof_long);
+}  /* ecil_target_long_type */
+
+
 uint32_t ecil_target_double_type(an_ecil_frame *frame)
 /*
 The G-id of the target's double (IEEE binary64).
@@ -2820,6 +2843,7 @@ static const a_special_name special_names[] = {
   { "isinf_sign", ECIL_SPECIAL_FP_ISINF_SIGN },
   SPECIAL_FP_FAMILY("isinf", ECIL_SPECIAL_FP_ISINF),
   SPECIAL_FP_FAMILY("isfinite", ECIL_SPECIAL_FP_ISFINITE),
+  SPECIAL_FP_FAMILY("finite", ECIL_SPECIAL_FP_ISFINITE),
   SPECIAL_FP_FAMILY("isnormal", ECIL_SPECIAL_FP_ISNORMAL),
   SPECIAL_FP_FAMILY("issignaling", ECIL_SPECIAL_FP_ISSIGNALING),
   SPECIAL_FP_FAMILY("signbit", ECIL_SPECIAL_FP_SIGNBIT),
@@ -2832,11 +2856,102 @@ static const a_special_name special_names[] = {
   { "isunordered", ECIL_SPECIAL_FP_ISUNORDERED },
   { "c23_va_start", ECIL_SPECIAL_C23_VA_START },
   { "alloca_with_align", ECIL_SPECIAL_ALLOCA_ALIGN },
+  { "prefetch", (unsigned int)ebi_prefetch },
+  { "__clear_cache", (unsigned int)ebi_clear_cache },
+  { "return_address", (unsigned int)ebi_return_address },
+  { "frame_address", (unsigned int)ebi_frame_address },
+  { "powi", (unsigned int)ebi_powi },
+  { "powif", (unsigned int)ebi_powi },
+  { "powil", (unsigned int)ebi_powi },
+  { "object_size", (unsigned int)ebi_object_size },
+  { "dynamic_object_size", ECIL_SPECIAL_DYNAMIC_OBJECT_SIZE },
   { "add_overflow_p", ECIL_SPECIAL_ADD_OVERFLOW_P },
   { "sub_overflow_p", ECIL_SPECIAL_SUB_OVERFLOW_P },
   { "mul_overflow_p", ECIL_SPECIAL_MUL_OVERFLOW_P },
   { NULL, 0 }
 };
+
+/* The suffixed libm builtins (L1) that glibc exports from libm as functions
+   of the same name without __builtin_ (nm -D of glibc 2.42, the cir-env
+   image; the complex functions, which the writer cannot send, are not in the
+   list): the bases for f32, f64, f128, f32x and f64x, and those that only f128
+   has.  A call is an ordinary CALL, with the facts of the unsuffixed base. */
+static const char *const libm_suffixed_bases[] = {
+  "acos", "acosh", "acospi", "asin", "asinh", "asinpi", "atan", "atan2",
+  "atan2pi", "atanh", "atanpi", "cbrt", "ceil", "copysign", "cos", "cosh",
+  "cospi", "erf", "erfc", "exp", "exp2", "expm1", "fabs", "fdim", "floor",
+  "fma", "fmax", "fmin", "fmod", "frexp", "hypot", "ilogb", "ldexp", "lgamma",
+  "llrint", "llround", "log", "log10", "log1p", "log2", "logb", "lrint",
+  "lround", "modf", "nan", "nearbyint", "nextafter", "pow", "remainder",
+  "remquo", "rint", "round", "roundeven", "scalbln", "scalbn", "sin", "sinh",
+  "sinpi", "sqrt", "tan", "tanh", "tanpi", "tgamma", "trunc", NULL
+};
+
+static const char *const libm_f128_bases[] = {
+  "exp10", "fmaximum_num", "fminimum_num", "sincos", NULL
+};
+
+static const char *const libm_suffixes[] = {
+  "f32", "f64", "f128", "f32x", "f64x", NULL
+};
+
+/* The half-precision builtins (L1) that are computed in float and converted
+   back (writer.md 9.12 says why each is exact): the base, the float function
+   and its number of parameters. */
+typedef struct a_half_libm {
+  const char    *base;
+  const char    *float_name;
+  unsigned int  nparams;
+  unsigned int  bits;       /* 1 fabs, 2 copysign: IEEE bit operations on the
+                               half, not a float round trip (that quiets a
+                               signaling NaN); 0 otherwise. */
+} a_half_libm;
+
+static const a_half_libm half_libm_table[] = {
+  { "fabs", "fabsf", 1, 1 }, { "copysign", "copysignf", 2, 2 },
+  { "sqrt", "sqrtf", 1, 0 }, { "floor", "floorf", 1, 0 },
+  { "ceil", "ceilf", 1, 0 }, { "trunc", "truncf", 1, 0 },
+  { "round", "roundf", 1, 0 }, { "roundeven", "roundevenf", 1, 0 },
+  { "rint", "rintf", 1, 0 }, { "nearbyint", "nearbyintf", 1, 0 },
+  { "fmax", "fmaxf", 2, 0 }, { "fmin", "fminf", 2, 0 },
+  { NULL, NULL, 0, 0 }
+};
+
+/* The GNU math builtins (X1) that are a libm function and a conversion of
+   its result, as gcc expands them: pow10 is exp10, and the integer rounding
+   forms are floor, ceil, round and rint converted to int, long or long long
+   (the result type of the builtin).  The f and l variants take float and long
+   double. */
+typedef struct a_libm_conv {
+  const char  *name;
+  const char  *libm_name;
+  a_boolean   wide;         /* The libm function returns long. */
+} a_libm_conv;
+
+#define LIBM_CONV3(name, libm) \
+  { name, libm, FALSE }, { name "f", libm "f", FALSE }, \
+  { name "l", libm "l", FALSE }
+#define LIBM_CONV3_WIDE(name, libm) \
+  { name, libm, TRUE }, { name "f", libm "f", TRUE }, \
+  { name "l", libm "l", TRUE }
+
+/* gcc calls lrint and lround for irint and iround, then cuts the result to
+   int, and floor or ceil and a conversion for the others. */
+static const a_libm_conv libm_conv_table[] = {
+  LIBM_CONV3("pow10", "exp10"),
+  LIBM_CONV3("ifloor", "floor"), LIBM_CONV3("iceil", "ceil"),
+  LIBM_CONV3_WIDE("irint", "lrint"), LIBM_CONV3_WIDE("iround", "lround"),
+  LIBM_CONV3("lfloor", "floor"), LIBM_CONV3("lceil", "ceil"),
+  LIBM_CONV3("llfloor", "floor"), LIBM_CONV3("llceil", "ceil"),
+  { NULL, NULL, FALSE }
+};
+
+#define COMPOSED_NAME_POOL 8192u  /* The names that the table composes. */
+
+STATIC_THREAD char
+                *composed_names;  /* The pool, with its used size. */
+STATIC_THREAD size_t
+                composed_names_size;
 
 /* An entry of the name table: what a name is, as a builtin and as a libc
    function. */
@@ -2851,8 +2966,9 @@ typedef struct a_name_entry {
                                   /* Its signature classes, if so. */
 } a_name_entry;
 
-#define NAME_TABLE_SLOTS 2048u    /* A power of two, above twice the names
-                                     (the libc names and the specials). */
+#define NAME_TABLE_SLOTS 4096u    /* A power of two, above twice the names
+                                     (the libc names, the specials and the
+                                     suffixed libm names). */
 
 STATIC_THREAD a_name_entry
                 *name_table;
@@ -2895,7 +3011,84 @@ Release the name table.
 {
   free(name_table);
   name_table = NULL;
+  free(composed_names);
+  composed_names = NULL;
+  composed_names_size = 0;
 }  /* free_name_table */
+
+
+static const char *compose_name(const char *base, const char *suffix)
+/*
+Return base followed by suffix, in the pool of composed names (NULL if the
+pool is full or does not exist).
+*/
+{
+  size_t      n = strlen(base) + strlen(suffix) + 1;
+  const char  *name = NULL;
+
+  if (composed_names != NULL &&
+      composed_names_size + n <= COMPOSED_NAME_POOL) {
+    char  *p = composed_names + composed_names_size;
+
+    (void)snprintf(p, n, "%s%s", base, suffix);
+    composed_names_size += n;
+    name = p;
+  }  /* if */
+  return name;
+}  /* compose_name */
+
+
+static void add_suffixed_libm_names(a_name_entry *table)
+/*
+Add the suffixed libm functions (libm_suffixed_bases and libm_f128_bases with
+the suffixes), each with the facts of its base, and the half-precision names
+(base + "f16"), whose special id is ECIL_SPECIAL_HALF_LIBM.
+*/
+{
+  size_t  i;
+  size_t  j;
+  size_t  k;
+
+  for (k = 0; libm_suffixes[k] != NULL; k++) {
+    for (j = 0; j < 2; j++) {
+      const char *const  *bases = (j == 0) ? libm_suffixed_bases :
+                                             libm_f128_bases;
+
+      if (j == 1 && strcmp(libm_suffixes[k], "f128") != 0) continue;
+      for (i = 0; bases[i] != NULL; i++) {
+        const char    *name = compose_name(bases[i], libm_suffixes[k]);
+        a_name_entry  *e;
+        a_name_entry  *base_entry = name_entry_slot(table, bases[i]);
+
+        if (name != NULL) {
+          e = name_entry_slot(table, name);
+          e->name = name;
+          e->library = TRUE;
+          if (base_entry->name != NULL) {
+            e->library_facts = base_entry->library_facts;
+            e->library_signature = base_entry->library_signature;
+          }  /* if */
+        }  /* if */
+      }  /* for */
+    }  /* for */
+  }  /* for */
+  for (i = 0; libm_conv_table[i].name != NULL; i++) {
+    a_name_entry  *e = name_entry_slot(table, libm_conv_table[i].name);
+
+    e->name = libm_conv_table[i].name;
+    e->special_id = ECIL_SPECIAL_LIBM_CONV;
+  }  /* for */
+  for (i = 0; half_libm_table[i].base != NULL; i++) {
+    const char  *name = compose_name(half_libm_table[i].base, "f16");
+
+    if (name != NULL) {
+      a_name_entry  *e = name_entry_slot(table, name);
+
+      e->name = name;
+      e->special_id = ECIL_SPECIAL_HALF_LIBM;
+    }  /* if */
+  }  /* for */
+}  /* add_suffixed_libm_names */
 
 
 static a_boolean build_name_table(void)
@@ -2935,6 +3128,9 @@ Build the name table on first use; return FALSE if memory ran out.
         e->name = special_names[i].name;
         e->special_id = special_names[i].id;
       }  /* for */
+      composed_names = (char *)malloc(COMPOSED_NAME_POOL);
+      composed_names_size = 0;
+      add_suffixed_libm_names(table);
       name_table = table;
     }  /* if */
   }  /* if */
@@ -3775,6 +3971,180 @@ initializers calls it (spec 12.5).
   }  /* if */
   return bad_array_function_gid;
 }  /* ecil_throw_bad_array_new_length_function */
+
+
+unsigned int ecil_half_libm_lookup(const char   *name,
+                                   const char   **p_float_name,
+                                   unsigned int *p_nparams)
+/*
+Look up the name of a call (__builtin_<base>f16) in the table of the
+half-precision builtins computed in float: the table index plus 1 (0 if it is
+not there), with the float function and its number of parameters.  The index
+can be given back (index > 0) to get the same answer for it.
+*/
+{
+  unsigned int  found = 0;
+  size_t        n = (name != NULL) ? strlen(name) : 0;
+  size_t        i;
+
+  if (n > 13 && strncmp(name, "__builtin_", 10) == 0 &&
+      strcmp(name + n - 3, "f16") == 0) {
+    for (i = 0; half_libm_table[i].base != NULL && found == 0; i++) {
+      size_t  b = strlen(half_libm_table[i].base);
+
+      if (b == n - 13 && strncmp(name + 10, half_libm_table[i].base, b) == 0) {
+        found = (unsigned int)i + 1;
+      }  /* if */
+    }  /* for */
+  }  /* if */
+  if (found != 0) {
+    *p_float_name = half_libm_table[found - 1].float_name;
+    *p_nparams = half_libm_table[found - 1].nparams;
+  }  /* if */
+  return found;
+}  /* ecil_half_libm_lookup */
+
+
+unsigned int ecil_libm_conv_lookup(const char *name, const char **p_libm_name)
+/*
+Look up the name of a call (__builtin_<name>) in the table of the GNU math
+builtins that are a libm call and a conversion: the table index plus 1 (0 if
+it is not there), with the libm function.
+*/
+{
+  unsigned int  found = 0;
+  size_t        i;
+
+  if (name != NULL && strncmp(name, "__builtin_", 10) == 0) {
+    for (i = 0; libm_conv_table[i].name != NULL && found == 0; i++) {
+      if (strcmp(name + 10, libm_conv_table[i].name) == 0) {
+        found = (unsigned int)i + 1;
+        *p_libm_name = libm_conv_table[i].libm_name;
+      }  /* if */
+    }  /* for */
+  }  /* if */
+  return found;
+}  /* ecil_libm_conv_lookup */
+
+
+a_boolean ecil_libm_conv_wide(unsigned int index)
+/*
+TRUE if the libm function of the table entry returns long.
+*/
+{
+  return index != 0 && libm_conv_table[index - 1].wide;
+}  /* ecil_libm_conv_wide */
+
+
+const char *ecil_libm_conv_name(unsigned int index)
+/*
+The libm function of the table entry that ecil_libm_conv_lookup returned the
+index (plus 1) of.
+*/
+{
+  return index == 0 ? NULL : libm_conv_table[index - 1].libm_name;
+}  /* ecil_libm_conv_name */
+
+
+void ecil_half_libm_info(unsigned int  index,
+                         const char    **p_float_name,
+                         unsigned int  *p_nparams,
+                         unsigned int  *p_bits)
+/*
+The float function, the number of parameters and the bit-operation kind (0
+none, 1 fabs, 2 copysign) of the table entry that ecil_half_libm_lookup
+returned the index (plus 1) of.
+*/
+{
+  *p_float_name = half_libm_table[index - 1].float_name;
+  *p_nparams = half_libm_table[index - 1].nparams;
+  *p_bits = half_libm_table[index - 1].bits;
+}  /* ecil_half_libm_info */
+
+
+uint32_t ecil_libm_function(an_ecil_frame *frame,
+                            const char    *name,
+                            uint32_t      float_t,
+                            uint32_t      result_t,
+                            unsigned int  nparams,
+                            uint32_t      *p_type)
+/*
+The G-id of the libm function name of type R(T, ...) with nparams parameters,
+T the floating type float_t and R result_t (0: T too), declared on first use
+with the facts of Clang's table (a function of that symbol that the program
+declares is shared: its type must be the same).  *p_type is the function type.
+*/
+{
+  uint32_t  name_sid = ecil_intern_cstring(frame, name);
+  uint32_t  gid = 0;
+  uint32_t  ft = 0;
+
+  *p_type = 0;
+  if (float_t != 0 && name_sid != 0 && nparams >= 1 && nparams <= 2) {
+    uint32_t  key[7];
+    uint32_t  i;
+
+    if (result_t == 0) result_t = float_t;
+    key[0] = (uint32_t)egk_func_type;
+    key[1] = result_t;
+    key[2] = 0;
+    key[3] = 0;
+    key[4] = 0;
+    for (i = 0; i < nparams; i++) key[5 + i] = float_t;
+    ft = ecil_word_lookup(key, 5 + nparams);
+    if (ft == 0) {
+      ft = ecil_new_gid(egk_func_type);
+      if (ft != 0) {
+        an_ecil_buffer  *saved;
+
+        ecil_gid_info(ft)->ref = result_t;
+        ecil_gid_info(ft)->count = nparams;
+        ecil_word_register(key, 5 + nparams, ft);
+        saved = ecil_frame_enter_decl(frame);
+        ecil_rec_begin(frame, eop_ty_func);
+        ecil_arg_uint(frame, ft);
+        ecil_arg_uint(frame, result_t);
+        ecil_arg_uint(frame, 0);
+        ecil_arg_array(frame, &key[5], nparams);
+        ecil_rec_end(frame);
+        ecil_frame_leave_decl(frame, saved);
+      }  /* if */
+    }  /* if */
+    gid = ft != 0 ? symbol_binding_lookup(name_sid, egk_func) : 0;
+    if (gid != 0) {
+      if (ecil_gid_info(gid)->decl_type != ft) {
+        ecil_note_unsupported("a declaration of a libm function that "
+                              "conflicts with the one a half-precision "
+                              "builtin calls");
+        gid = 0;
+      }  /* if */
+    } else if (ft != 0) {
+      gid = ecil_new_gid(egk_func);
+      if (gid != 0) {
+        a_func_state  state;
+        unsigned int  facts = 0;
+        a_name_entry  *e = build_name_table() ?
+                           name_entry_slot(name_table, name) : NULL;
+
+        if (e != NULL && e->name != NULL) facts = e->library_facts;
+        state.type = ft;
+        state.linkage = (unsigned int)elk_external;
+        state.flags = C_mode() ? 0u : (unsigned int)ECIL_DECL_FUNC_EXTERN_C;
+        if ((facts & ECIL_FACT_NOTHROW) != 0) {
+          state.flags |= ECIL_DECL_FUNC_NOTHROW;
+        }  /* if */
+        state.name = name_sid;
+        state.late = FALSE;
+        state.facts = facts & ~(ECIL_FACT_NORETURN | ECIL_FACT_NOTHROW);
+        ecil_mark_symbol_name(name_sid);
+        emit_func_decl_if_changed(frame, gid, &state);
+        symbol_binding_register(name_sid, gid);
+      }  /* if */
+    }  /* if */
+    if (gid != 0) *p_type = ft;
+  }  /* if */
+  return gid;
+}  /* ecil_libm_function */
 
 
 static a_boolean routine_is_structor(a_routine_ptr rout)

@@ -1,0 +1,1 @@
+eccp -DTEST_NUMBER=1 --c23 --gcc --gnu_version=150000 --no_warnings Test_name.c

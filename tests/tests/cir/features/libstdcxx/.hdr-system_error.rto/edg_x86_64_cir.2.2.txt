@@ -1,0 +1,2 @@
+./a.out
+system_error: ok

@@ -16,6 +16,7 @@ Kinds:
                local of the outermost with a zero initializer, a store through
                the member chain (type_nest_global / type_nest_local: one)
   throws       N THROWs, each in the initializer of the one before (C++)
+  x_throw_seq  N throw statements in a row in one block (C++; M6.2 TS)
   tries        N nested try blocks (C++ EH)
   mixed7       N brackets of block, if, while, switch, try with a ternary
                statement and an empty cleanup after each (the seven kinds)
@@ -344,6 +345,20 @@ def gen(kind, n):
         out += ["  CONST_INT 1 5", "  STORE 2 0", "  THROW_END 123 nil"] * n
         out += ["  FULLEXPR_END", "  CONST_INT 1 0", "  RETURN_STMT true",
                 "  FUNC_END 0", "frame END", "  END auto 0"]
+    elif kind == "x_throw_seq":
+        # N THROW statements in a row in one block (the TS measurement of M6.2:
+        # each throw leaves the rest of the block unreachable, so the counted
+        # depth stays 1); needs header12_cxx_eh.
+        out = ["frame DECLS", '  STR 10 "f"', '  STR 122 "_ZTIi"',
+               "  TY_FUNC 20 1 0 []", "  DECL_FUNC 30 20 0 1 10",
+               "  DECL_ABI_DATA 123 2 1 0 0 122",
+               "  TYPEINFO_DEF 123 0 0 nil nil", "frame REGION",
+               "  FUNC_BEGIN 30 0"]
+        out += ["  FULLEXPR_BEGIN", "  THROW_BEGIN 1", "  CONST_INT 1 5",
+                "  STORE 2 0", "  THROW_END 123 nil",
+                "  FULLEXPR_END"] * n
+        out += ["  CONST_INT 1 0", "  RETURN_STMT true", "  FUNC_END 0",
+                "frame END", "  END auto 0"]
     elif kind == "cleanup_call":
         # SEC-D3-3 (the auditor's call form): N active cleanups in one block,
         # each `CLEANUP_BEGIN 3 nil 0; CALL h; CLEANUP_BODY` (about 10 bytes
@@ -664,7 +679,7 @@ def main():
     NONCONST = len(sys.argv) > 4
     if len(sys.argv) > 3:
         COPIES = int(sys.argv[3])
-    sys.stdout.write(open(HEADER_EH if kind in ("throws", "tries", "mixed7", "cleanup_call") else
+    sys.stdout.write(open(HEADER_EH if kind in ("throws", "tries", "mixed7", "cleanup_call", "x_throw_seq") else
                           HEADER_CXX if kind.startswith("cxx_") or kind in ("gland", "gtern", "gblocks", "gternt", "cleanup_min", "cxx_gotos")
                           else HEADER).read())
     sys.stdout.write("\n".join(gen(kind, n)) + "\n")

@@ -435,6 +435,36 @@ from the operand type.  Returns a null value for an invalid combination.
   return result;
 }  /* a_emitter::arithmetic */
 
+static unsigned bitcast_bits(mlir::Type t)
+/*
+The size in bits of an integer, floating-point or vector type for a bitcast,
+and 0 for any other type (a record, an array, a bool ...).
+*/
+{
+  unsigned bits = 0;
+
+  if (auto int_type = mlir::dyn_cast<cir::IntType>(t)) {
+    bits = int_type.getWidth();
+  } else if (mlir::isa<cir::FP16Type>(t) || mlir::isa<cir::BF16Type>(t)) {
+    bits = 16;
+  } else if (mlir::isa<cir::SingleType>(t)) {
+    bits = 32;
+  } else if (mlir::isa<cir::DoubleType>(t)) {
+    bits = 64;
+  } else if (mlir::isa<cir::FP80Type>(t)) {
+    bits = 80;
+  } else if (mlir::isa<cir::FP128Type>(t)) {
+    bits = 128;
+  } else if (auto long_double = mlir::dyn_cast<cir::LongDoubleType>(t)) {
+    bits = bitcast_bits(long_double.getUnderlying());
+  } else if (auto vector = mlir::dyn_cast<cir::VectorType>(t)) {
+    unsigned element = bitcast_bits(vector.getElementType());
+
+    bits = element * static_cast<unsigned>(vector.getSize());
+  }
+  return bits;
+}  /* bitcast_bits */
+
 bool a_emitter::cast_value(uint32_t kind, mlir::Value v, mlir::Type to,
                            mlir::Value &out)
 /*
@@ -457,11 +487,24 @@ Apply an ECIL cast kind.
   case eck_int_to_ptr: ck = cir::CastKind::int_to_ptr; break;
   case eck_ptr_to_int: ck = cir::CastKind::ptr_to_int; break;
   case eck_bitcast:
-    /* Strict: pointer/integer conversions have their own cast kinds. */
+    /* Strict (spec 8.8): between two pointers, or between two integer,
+       floating or vector types of the same size in bits.  Pointer and
+       integer conversions have their own cast kinds; the pinned verifier
+       accepts any bitcast and LLVM asserts on an invalid one. */
     if (mlir::isa<cir::PointerType>(v.getType()) !=
-        mlir::isa<cir::PointerType>(to))
+        mlir::isa<cir::PointerType>(to)) {
       ok = format_error("CAST bitcast between a pointer and a non-pointer "
                         "type (use ptr_to_int or int_to_ptr)");
+    } else if (!mlir::isa<cir::PointerType>(to)) {
+      unsigned from_bits = bitcast_bits(v.getType());
+      unsigned to_bits = bitcast_bits(to);
+
+      if (from_bits == 0 || to_bits == 0)
+        ok = format_error("CAST bitcast needs two integer, floating or "
+                          "vector types");
+      else if (from_bits != to_bits)
+        ok = format_error("CAST bitcast between types of different sizes");
+    }
     break;
   case eck_array_to_ptrdecay: ck = cir::CastKind::array_to_ptrdecay; break;
   default:
@@ -1824,14 +1867,51 @@ when the flags say so.
 
 /* The expression dispatcher. */
 
+static bool builtin_has_emitter(uint64_t id)
+/*
+True for the builtin ids builtin_operation implements (expect, unreachable
+and trap are handled by the BUILTIN record itself).
+*/
+{
+  bool result = false;
+
+  switch (id) {
+  case ebi_alloca:
+  case ebi_bswap:
+  case ebi_clz:
+  case ebi_ctz:
+  case ebi_popcount:
+  case ebi_parity:
+  case ebi_ffs:
+  case ebi_clrsb:
+  case ebi_add_overflow:
+  case ebi_sub_overflow:
+  case ebi_mul_overflow:
+  case ebi_is_fp_class:
+  case ebi_signbit:
+  case ebi_object_size:
+  case ebi_alloca_aligned:
+  case ebi_prefetch:
+  case ebi_clear_cache:
+  case ebi_return_address:
+  case ebi_frame_address:
+  case ebi_powi:
+    result = true;
+    break;
+  default:
+    break;
+  }
+  return result;
+}  /* builtin_has_emitter */
+
 bool a_emitter::builtin_operation(uint64_t id,
                                   llvm::SmallVectorImpl<mlir::Value> &args,
                                   a_type *result_type)
 /*
-The minor-5 builtins: alloca, byte swap, bit counting and the overflow-
-checked arithmetic.  The CIR operations want unsigned (or, for ffs and clrsb,
-signed) operands of fixed widths, so operands are converted around them as
-CIRGen does.
+The builtins that become operations: alloca, aligned alloca, object size,
+byte swap, bit counting and the overflow-checked arithmetic.  The CIR
+operations want unsigned (or, for ffs and clrsb, signed) operands of fixed
+widths, so operands are converted around them as CIRGen does.
 */
 {
   bool ok = true;
@@ -1855,9 +1935,31 @@ CIRGen does.
     return out;
   };
 
+  auto constant_uint = [&](mlir::Value v, uint64_t &out) {
+    /* A non-negative integer constant (a CONST_INT operand). */
+    bool found = false;
+    auto constant = v.getDefiningOp<cir::ConstantOp>();
+    auto value = constant ? mlir::dyn_cast<cir::IntAttr>(constant.getValue())
+                          : cir::IntAttr();
+
+    if (value) {
+      /* The constant can be wider than 64 bits (an __int128 CONST_INT):
+         read the APInt, never getSInt or getUInt, which assert. */
+      cir::IntType t = mlir::cast<cir::IntType>(value.getType());
+      const llvm::APInt &bits = value.getValue();
+      if (!(t.isSigned() && bits.isNegative()) && bits.getActiveBits() <= 64) {
+        out = bits.getZExtValue();
+        found = true;
+      }
+    }
+    return found;
+  };
+
   if (id == ebi_alloca) {
-    if (args.size() != 1 || !int_of(args[0]) || result_type == nullptr) {
-      ok = format_error("__builtin_alloca needs one integer argument");
+    if (args.size() != 1 || !int_of(args[0]) || result_type == nullptr ||
+        !mlir::isa<cir::PointerType>(result_type->cir)) {
+      ok = format_error("__builtin_alloca needs one integer argument and a "
+                        "pointer result type");
     } else {
       mlir::Type byte = compat::int_type(ctx_, 8, false);
       mlir::Value size = args[0];
@@ -1870,6 +1972,141 @@ CIRGen does.
                                      alignment_attr(16), size);
       push_prvalue(builder_.createBitcast(loc(), memory, result_type->cir));
     }
+  } else if (id == ebi_alloca_aligned) {
+    uint64_t align = 0;
+
+    if (args.size() != 2 || !int_of(args[0])) {
+      ok = format_error("alloca_aligned needs an integer size and an "
+                        "alignment");
+    } else if (!constant_uint(args[1], align) || align == 0 ||
+               (align & (align - 1)) != 0 || align > ECIL_ALLOCA_ALIGN_MAX) {
+      ok = format_error("alloca_aligned needs a constant alignment that is a "
+                        "power of two from 1 to 2^28 bytes");
+    } else if (result_type == nullptr ||
+               !mlir::isa<cir::PointerType>(result_type->cir)) {
+      ok = format_error("alloca_aligned needs a pointer result type");
+    } else {
+      mlir::Type byte = compat::int_type(ctx_, 8, false);
+      mlir::Value size = args[0];
+      mlir::Value memory;
+      if (int_of(size).getWidth() != 64 || int_of(size).isSigned())
+        size = builder_.createCast(loc(), cir::CastKind::integral, size,
+                                   compat::int_type(ctx_, 64, false));
+      memory = builder_.createAlloca(loc(), cir::PointerType::get(byte),
+                                     "bi_alloca_aligned",
+                                     alignment_attr(align), size);
+      push_prvalue(builder_.createBitcast(loc(), memory, result_type->cir));
+    }
+  } else if (id == ebi_object_size) {
+    uint64_t kind = 0;
+    cir::IntType result_int = result_type != nullptr
+        ? mlir::dyn_cast<cir::IntType>(result_type->cir) : cir::IntType();
+
+    if (args.size() != 2 || !mlir::isa<cir::PointerType>(args[0].getType())) {
+      ok = format_error("object_size needs a pointer and a constant kind");
+    } else if (!constant_uint(args[1], kind) ||
+               (kind & ECIL_OBJECT_SIZE_TYPE) > 2 ||
+               (kind & ~static_cast<uint64_t>(ECIL_OBJECT_SIZE_TYPE |
+                                              ECIL_OBJECT_SIZE_DYNAMIC)) !=
+                   0) {
+      ok = format_error("object_size needs a constant kind with type 0 to 2 "
+                        "and no bit but the dynamic flag");
+    } else if (!result_int || result_int.isSigned() ||
+               result_int.getWidth() != 8 * type_size(args[0].getType())) {
+      ok = format_error("object_size needs an unsigned integer result type "
+                        "as wide as a pointer");
+    } else {
+      /* Type 2 is the minimum; a null pointer is unknown (nullunknown, as
+         clang's CIRGen); dynamic from the flag.  Types 1 and 3 do not exist
+         in cir.objsize and the writer never sends them. */
+      push_prvalue(cir::ObjSizeOp::create(
+          builder_, loc(), result_type->cir, args[0],
+          (kind & 2) != 0, /*nullunknown=*/true,
+          (kind & ECIL_OBJECT_SIZE_DYNAMIC) != 0).getResult());
+    }
+  } else if (id == ebi_prefetch) {
+    uint64_t rw = 0;
+    uint64_t locality = 0;
+
+    if (args.size() != 3 || !mlir::isa<cir::PointerType>(args[0].getType())) {
+      ok = format_error("prefetch needs a pointer first operand");
+    } else if (!constant_uint(args[1], rw) || rw > 1) {
+      ok = format_error("prefetch needs a constant rw of 0 or 1");
+    } else if (!constant_uint(args[2], locality) || locality > 3) {
+      ok = format_error("prefetch needs a constant locality from 0 to 3");
+    } else if (result_type != nullptr) {
+      ok = format_error("prefetch has no value: its result type must be "
+                        "nil");
+    } else {
+      mlir::Type void_pointer = compat::pointer_to(compat::void_type(ctx_));
+      mlir::Value address = args[0];
+      if (address.getType() != void_pointer)
+        address = builder_.createBitcast(loc(), address, void_pointer);
+      compat::prefetch_op(builder_, loc(), address,
+                          static_cast<unsigned>(locality), rw != 0);
+    }
+  } else if (id == ebi_clear_cache) {
+    if (args.size() != 2 || !mlir::isa<cir::PointerType>(args[0].getType()) ||
+        !mlir::isa<cir::PointerType>(args[1].getType())) {
+      ok = format_error("clear_cache needs two pointer operands");
+    } else if (result_type != nullptr) {
+      ok = format_error("clear_cache has no value: its result type must be "
+                        "nil");
+    } else {
+      mlir::Type void_pointer = compat::pointer_to(compat::void_type(ctx_));
+      mlir::Value begin = args[0];
+      mlir::Value end = args[1];
+      if (begin.getType() != void_pointer)
+        begin = builder_.createBitcast(loc(), begin, void_pointer);
+      if (end.getType() != void_pointer)
+        end = builder_.createBitcast(loc(), end, void_pointer);
+      compat::clear_cache_op(builder_, loc(), begin, end);
+    }
+  } else if (id == ebi_return_address || id == ebi_frame_address) {
+    uint64_t level = 0;
+    const char *name = id == ebi_return_address ? "return_address"
+                                                : "frame_address";
+
+    if (args.size() != 1 || !constant_uint(args[0], level) ||
+        level > ECIL_FRAME_LEVEL_MAX) {
+      ok = format_error(std::string(name) + " needs a constant level from 0 "
+                        "to " + std::to_string(ECIL_FRAME_LEVEL_MAX));
+    } else if (result_type == nullptr ||
+               !mlir::isa<cir::PointerType>(result_type->cir)) {
+      ok = format_error(std::string(name) + " needs a pointer result type");
+    } else {
+      mlir::Value address = id == ebi_return_address
+          ? compat::return_address_op(builder_, loc(), level)
+          : compat::frame_address_op(builder_, loc(), level);
+      if (address.getType() != result_type->cir)
+        address = builder_.createBitcast(loc(), address, result_type->cir);
+      push_prvalue(address);
+    }
+  } else if (id == ebi_powi) {
+    mlir::Type x_type = args.size() == 2 ? args[0].getType() : mlir::Type();
+    bool x_ok = x_type &&
+                (mlir::isa<cir::SingleType>(x_type) ||
+                 mlir::isa<cir::DoubleType>(x_type) ||
+                 mlir::isa<cir::FP80Type>(x_type) ||
+                 (mlir::isa<cir::LongDoubleType>(x_type) &&
+                  mlir::isa<cir::FP80Type>(
+                      mlir::cast<cir::LongDoubleType>(x_type)
+                          .getUnderlying())));
+    cir::IntType n_type = args.size() == 2 ? int_of(args[1]) : cir::IntType();
+
+    if (!x_ok) {
+      ok = format_error("powi needs a floating first operand of format "
+                        "ieee_single, ieee_double or x87_80");
+    } else if (!n_type || !n_type.isSigned() || n_type.getWidth() != 32) {
+      ok = format_error("powi needs a signed 32-bit integer exponent");
+    } else if (result_type == nullptr || result_type->cir != x_type) {
+      ok = format_error("powi needs a result type that is the type of its "
+                        "first operand");
+    } else {
+      push_prvalue(compat::llvm_intrinsic_call(
+          builder_, loc(), "powi", x_type, mlir::ValueRange{args[0],
+                                                           args[1]}));
+    }
   } else if (id == ebi_is_fp_class || id == ebi_signbit) {
     if (args.empty() || !cir::isAnyFloatingPointType(args[0].getType())) {
       ok = format_error("floating-point class builtins need a floating "
@@ -1877,16 +2114,13 @@ CIRGen does.
     } else if (id == ebi_signbit) {
       push_prvalue(compat::sign_bit(builder_, loc(), args[0]));
     } else {
-      auto constant = args.size() == 2
-                          ? args[1].getDefiningOp<cir::ConstantOp>()
-                          : cir::ConstantOp();
-      auto mask = constant ? mlir::dyn_cast<cir::IntAttr>(constant.getValue())
-                           : cir::IntAttr();
-      if (!mask) {
-        ok = format_error("is_fp_class needs a constant mask");
+      uint64_t mask = 0;
+      if (args.size() != 2 || !constant_uint(args[1], mask) ||
+          (mask & ~static_cast<uint64_t>(0x3FF)) != 0) {
+        ok = format_error("is_fp_class needs a constant mask of "
+                          "ECIL_FP_CLASS bits");
       } else {
-        push_prvalue(compat::is_fp_class(builder_, loc(), args[0],
-                                         mask.getUInt()));
+        push_prvalue(compat::is_fp_class(builder_, loc(), args[0], mask));
       }
     }
   } else if (id >= ebi_add_overflow && id <= ebi_mul_overflow) {
@@ -1936,6 +2170,9 @@ CIRGen does.
     }
   } else if (args.size() != 1 || !int_of(args[0])) {
     ok = format_error("bit builtin needs one integer argument");
+  } else if (id != ebi_bswap && result_type != nullptr &&
+             !mlir::isa<cir::IntType>(result_type->cir)) {
+    ok = format_error("bit builtin needs an integer result type");
   } else {
     mlir::Value x = args[0];
     mlir::Value out;
@@ -1968,13 +2205,19 @@ CIRGen does.
       out = compat::bit_op(builder_, loc(), compat::a_bit_op::find_first_set,
                            with_sign(x, true));
       break;
-    default:
+    case ebi_clrsb:
       out = compat::bit_op(builder_, loc(),
                            compat::a_bit_op::redundant_sign_bits,
                            with_sign(x, true));
       break;
+    default:
+      /* builtin_has_emitter admits only the ids above. */
+      ok = internal("builtin " + std::to_string(id) + " reached the bit "
+                    "builtin switch");
+      break;
     }
-    push_prvalue(id == ebi_bswap ? out : to_result(out));
+    if (ok)
+      push_prvalue(id == ebi_bswap ? out : to_result(out));
   }
   return ok;
 }  /* a_emitter::builtin_operation */
@@ -2534,15 +2777,23 @@ Handle one expression record.
     } else if (id == ebi_trap) {
       cir::TrapOp::create(builder_, loc());
       start_new_block();
-    } else if (id >= ebi_alloca && id <= ebi_signbit) {
+    } else if (builtin_has_emitter(id)) {
       a_type *result_type = nullptr;
       uint64_t result_gid = 0;
       if (r.ops[2].kind != ecil::an_operand_kind::nil &&
           uint_operand(r.ops[2], result_gid))
         result_type = type_at(result_gid);
       ok = builtin_operation(id, args, result_type);
+    } else if (ecil::find_builtin_info(id) == nullptr) {
+      /* The validator rejects an id that is not in ECIL_BUILTINS. */
+      ok = format_error("BUILTIN: unknown builtin id " + std::to_string(id));
     } else {
-      ok = unsupported("builtin " + std::to_string(id));
+      /* An id the table has and no emitter handles yet (a contract row ahead
+         of its library side): unsupported, never an internal error.  The
+         internal error is for a case forgotten inside an emitter's own
+         switch (builtin_operation). */
+      ok = unsupported(std::string("builtin ") +
+                       ecil::find_builtin_info(id)->name);
     }
     break;
   }

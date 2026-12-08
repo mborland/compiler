@@ -133,7 +133,8 @@ enum class an_operand_class : uint8_t {
   floating,  /* f32, f64 or fbits. */
   flags,     /* uint, no bits outside mask. */
   enumerator,/* uint in [lo, hi]. */
-  integer_or_nil  /* integer, or nil (1.1). */
+  integer_or_nil, /* integer, or nil (1.1). */
+  builtin_id      /* uint that names an entry of ECIL_BUILTINS (1.4). */
 };  /* an_operand_class */
 
 struct an_operand_spec {
@@ -167,6 +168,16 @@ struct an_opcode_info {
 
 const an_opcode_info *find_opcode_info(uint8_t opcode);
 /* Return the schema entry for opcode, or nullptr if it is unassigned. */
+
+struct a_builtin_info {
+  uint32_t    id;
+  uint8_t     nargs;  /* The exact operand count of the BUILTIN record. */
+  uint8_t     minor;  /* The ECIL minor that introduced the id. */
+  const char *name;
+};  /* a_builtin_info */
+
+const a_builtin_info *find_builtin_info(uint64_t id);
+/* Return the ECIL_BUILTINS entry for id, or nullptr if the id is unknown. */
 
 const an_opcode_info *find_opcode_by_name(const std::string &name);
 /* Case-insensitive lookup by spelling, or nullptr. */

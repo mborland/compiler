@@ -1,4 +1,1 @@
-fe_only -DTEST_NUMBER=1 --c++23 --diag_suppress=cir_warning Test_name.c
-Error: CIR back end: the definition of '_ZN9__gnu_cxx11char_traitsIcE4moveEPcPKcm' was dropped: it uses a construct the CIR back end cannot express: the builtin function __builtin_constant_p (and it is referenced)
-
-1 error detected in the compilation of "Test_name.c".
+eccp -DTEST_NUMBER=1 --c++23 --diag_suppress=cir_warning Test_name.c

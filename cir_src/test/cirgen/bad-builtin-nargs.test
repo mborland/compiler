@@ -1,0 +1,28 @@
+; BUILTIN's operand count is the table's (ECIL_BUILTINS), in every minor: the
+; reader's validator rejects a trap that claims one argument and a signbit
+; that claims two as format errors (exit status 2), before any emitter runs.
+; RUN: cat %S/Inputs/header.txt %s | sed 's/@ID@/3/;s/@N@/1/' > %t.txt
+; RUN: %ecil-asm %t.txt -o %t.ecil
+; RUN: %not %edg-cir --emit=cir %t.ecil 2>&1 | %FileCheck %s --check-prefix=TRAP
+; RUN: sh -c '%edg-cir --emit=cir %t.ecil > /dev/null 2>&1; test $? -eq 2'
+; RUN: cat %S/Inputs/header.txt %s | sed 's/@ID@/16/;s/@N@/2/' > %t2.txt
+; RUN: %ecil-asm %t2.txt -o %t2.ecil
+; RUN: %not %edg-cir --emit=cir %t2.ecil 2>&1 | %FileCheck %s --check-prefix=SIGNBIT
+; RUN: sh -c '%edg-cir --emit=cir %t2.ecil > /dev/null 2>&1; test $? -eq 2'
+
+; TRAP: BUILTIN operand 2: builtin trap takes 0 arguments, not 1
+; SIGNBIT: BUILTIN operand 2: builtin signbit takes 1 arguments, not 2
+
+frame DECLS
+  STR 10 "f"
+  TY_FUNC 21 11 0 []
+  DECL_FUNC 40 21 0 1 10
+frame REGION
+  FUNC_BEGIN 40 0
+  CONST_INT 1 0
+  CONST_INT 1 0
+  BUILTIN @ID@ @N@ 1
+  DROP
+  FUNC_END 1
+frame END
+  END auto 0

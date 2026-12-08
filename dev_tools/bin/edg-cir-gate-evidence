@@ -30,9 +30,11 @@ against eager emission over both corpora and the pinned units) with the C++,
 ABI, EH, optimization, attribute, chunking and support-sweep steps.
 
 Baselines: the steps compare with baselines in ~/edg-cir-config (the defaults
-of the --*-baseline options: m61d-base-asm (the M6.1d gate's C assembly: the
-M6.1c one plus the P-20 alignment raises of four tests), m61c-base-cpp-asm
-(the M6.1c gate's C++ assembly; m61b-base-* are the M6.1b one's), m6r-base-status,
+of the --*-baseline options: m62-base-asm (the M6.2 gate's C assembly),
+m62-base-cpp-asm (the M6.2 gate's C++ assembly; m61d-base-asm and
+m61c-base-cpp-asm are the M6.1d and M6.1c ones, m61b-base-* the M6.1b one's),
+m62-base-status (the M6.2 gate's corpus statuses; m6r-base-status is the M6.R
+run's),
 m61c-base-perf.json, m5a-base-perf.json for
 --perf-targets, identity-m61c, day-base).  A missing, empty or unreadable
 baseline is a failure, never a silent skip: before the first step the gate
@@ -94,12 +96,19 @@ in the table; `--steps-for AREAS` only prints the set and exits.  The mapping
              A pin bump that also changes cir_src files declares
              toolchain,library (the library adds modes and cpp-modes)
   shared-src a change in a src/ file that every back end compiles (not
-             CIR-gated): identity, isolation, day, day32
+             CIR-gated): identity, isolation.  The steps day and day32
+             belong to tests-reference and pylibs, not to shared-src: a lean
+             gate whose identity is not IDENTICAL (a difference on the
+             allow-list counts) and that runs no day and day32 fails, and
+             its message names tests-reference.  --milestone is unchanged
 
-Seven areas are declared by the slices that need them and are not derived from
+Eight areas are declared by the slices that need them and are not derived from
 files (but the known-differences file of attr-diff maps to `attr`): `lazy`
 (lazy-identity: S1, lazy emission), `speed` (perf, rss, stress, cpp-stress,
 m4-stress, crash-sweep: S1 and S3 change memory, speed and recursion),
+`stress` (stress, cpp-stress, m4-stress alone: a change that can only move
+the big-input and recursion runs; it is not a FULL_PERF_AREAS area, so perf
+stays in its lean form),
 `crashes` (crash-sweep: S2), `attr` (attr-diff and the codequality report:
 S2, optimization facts), `chunk` (chunk-identity, chunk-rss,
 slow-below-threshold: S3, chunked lowering), `names` (names-check: the full
@@ -156,6 +165,8 @@ eccp, for instance, but not shared-src).  The rules:
       table)                                           tests, support
   tests/.edgy/config.json, tests/tests/ outside cir/ (the day
       suite runs the primary suites)                     tests, tests-reference
+  the CIR recordings of a primary-suite test
+      (tests/tests/**/.<test>.rto/edg_x86_64_cir*)       tests
   tests/.edgy/postures/ (the day32 posture)              tests-reference
   expectations of edg_x86_64 (the CIR configs inherit them) tests,
                                                           tests-reference
@@ -180,7 +191,9 @@ Steps (names for --only/--skip):
              (4 presets), except the preprocessed output of the files on the
              allow-list tests/.edgy/filters/cir-identity-allowed.txt
              (approved ungated changes, each with its reason; a stale entry
-             fails; the list is empty now; a compare of no files fails)
+             fails; the list is empty now; a compare of no files fails).
+             In a lean gate that does not run day and day32 (see the area
+             shared-src) the step also fails unless the verdict is IDENTICAL
   isolation  edg-cir-check-isolation
   smoke      cir-c-smoke is 100% PASS in edg_x86_64_cir and edg_x86_64_cir_2p
   cir-suite  tests/tests/cir (writer goldens, cirgen run tests) in both CIR
@@ -255,7 +268,7 @@ Steps (names for --only/--skip):
              mixed-tu cases from its mixed-tu step (else the named cases run
              with g++ and clang).  Then `make_support.py --check --gate
              SUPPORT_GATE` (the constant of this file that every gate sets to
-             its own id; M6.1d) must pass: the rows, the test kinds and the
+             its own id; M6.2) must pass: the rows, the test kinds and the
              rendered files
   attr-diff  (--with-m4 or --only) edg-cir-attr-diff at -O0 and -O2 (ours
              without the LLVM passes) over the C and C++ smoke lists and the
@@ -495,11 +508,12 @@ AREA_STEPS = {
                 'mixed-tu', 'symbols', 'eh-probes', 'm4-stress',
                 'cpp-stress', 'crash-sweep', 'perf', 'rss', 'stress',
                 'release-smoke', 'support-sweep'),
-  'shared-src': ('identity', 'isolation', 'day', 'day32'),
+  'shared-src': ('identity', 'isolation'),
   # Declared by the slices that need them, not derived from files:
   'lazy': ('lazy-identity',),
   'speed': ('perf', 'rss', 'stress', 'cpp-stress', 'm4-stress',
             'crash-sweep'),
+  'stress': ('stress', 'cpp-stress', 'm4-stress'),
   'crashes': ('crash-sweep',),
   'attr': ('attr-diff', 'codequality'),
   'chunk': ('chunk-identity', 'chunk-rss', 'slow-below-threshold'),
@@ -603,6 +617,10 @@ AREA_RULES: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
   # The probes and negative tests that prove the support rows.
   ('tests/tests/cir/features/', ('tests', 'support')),
   ('tests/tests/cir/', ('tests',)),
+  # The recording of a CIR configuration (.<test>.rto/edg_x86_64_cir*.txt) of
+  # a test of a primary suite: only the CIR suites read it, the day suite
+  # does not.
+  ('tests/tests/*.rto/edg_x86_64_cir*', ('tests',)),
   ('tests/tests/', ('tests', 'tests-reference')),
   ('tests/', ('tests',)),
   ('doc/', ()),
@@ -988,6 +1006,28 @@ def judge_identity(output: str, code: int, allowed: List[Tuple[str, str]]
   return True, detail, list(hits)
 
 
+def lean_runs_no_day(args: argparse.Namespace) -> bool:
+  '''Whether the run is a lean gate (not --milestone) that does not run both
+  day and day32: its identity step is then the only evidence that the
+  reference configurations are unchanged (the area shared-src has no day).'''
+  chosen = ({s for s in getattr(args, 'only', '').split(',') if s} -
+            {s for s in getattr(args, 'skip', '').split(',') if s})
+  return bool(getattr(args, 'lean', '')) and not getattr(
+    args, 'milestone', False) and not {'day', 'day32'} <= chosen
+
+
+def judge_lean_identity(passed: bool, detail: str, identical: bool,
+                        no_day: bool) -> Tuple[bool, str]:
+  '''(passes, detail) of the identity step in a lean gate: with `no_day` (see
+  lean_runs_no_day) a verdict that is not IDENTICAL fails and names the area
+  tests-reference, whatever the allow-list says; other runs keep `passed`.'''
+  if identical or not no_day:
+    return passed, detail
+  return False, (f"{detail}; a lean gate whose identity is not IDENTICAL "
+                 'runs no day and day32: declare the area tests-reference '
+                 '(day, day32) or run the full gate')
+
+
 def step_identity(ctx: Context) -> Tuple[bool, str]:
   baseline = ctx.args.identity_baseline
   if not baseline:
@@ -1008,7 +1048,7 @@ def step_identity(ctx: Context) -> Tuple[bool, str]:
     [sys.executable, str(ctx.tree / 'dev_tools/bin/edg-macro-identity-check'),
      'compare', '--normalize-line-numbers', '--allow-cir-diagnostics',
      '--presets', ctx.args.identity_presets,
-     str(Path(baseline).resolve()), str(out)],
+     str(Path(baseline).expanduser().resolve()), str(out)],
     env = ctx.env, stdout = subprocess.PIPE, stderr = subprocess.STDOUT,
     text = True
   )
@@ -1019,7 +1059,9 @@ def step_identity(ctx: Context) -> Tuple[bool, str]:
   if problems:
     return False, 'the identity allow-list is not valid: ' + problems[0]
   passed, detail, _ = judge_identity(proc.stdout, proc.returncode, allowed)
-  return passed, detail
+  return judge_lean_identity(passed, detail,
+                             passed and proc.returncode == 0,
+                             lean_runs_no_day(ctx.args))
 
 
 def step_isolation(ctx: Context) -> Tuple[bool, str]:
@@ -2254,7 +2296,7 @@ def _day_step(ctx: Context, step: str, baseline: str, configs: Tuple[str, ...],
   run = newest_run(ctx, before)
   if run is None:
     return False, 'no run produced'
-  base_lines = _status_lines(Path(baseline).resolve(), suites)
+  base_lines = _status_lines(Path(baseline).expanduser().resolve(), suites)
   new_lines = _status_lines(run, suites)
   problems = []
   for config in configs:
@@ -2558,6 +2600,18 @@ _CAUSE_REGEXES = (
     r'\w+|enum\s+\w+|union\s+\w+)\s+)*[A-Za-z_]\w*\s*\**\s*[A-Za-z_]\w*'
     r'\s*(?:=|;|\[|,)')),
   ('alloca (B3)', re.compile(r'\balloca\s*\(|__builtin_alloca')),
+  # M6.2: the items whose asm differences the batch comparisons attribute
+  # (a hint from the source, as the two above; the order of the first two
+  # entries is used by compare_asm_dirs).
+  ('constant_p (M6.2 C)', re.compile(r'__builtin_constant_p')),
+  ('object size or _chk (M6.2 O, F)', re.compile(
+    r'__builtin_(?:dynamic_)?object_size|__builtin___\w+_chk|'
+    r'_FORTIFY_SOURCE')),
+  ('aligned alloca (M6.2 A)', re.compile(r'__builtin_alloca_with_align')),
+  ('throw (M6.2 P-21)', re.compile(r'\bthrow\b')),
+  ('suffixed libm (M6.2 L)', re.compile(
+    r'__builtin_\w+(?:f16|f16b|f32|f64|f128|f32x|f64x)\b|roundeven')),
+  ('placement new (M6.2 N)', re.compile(r'\bnew\s*\(')),
 )
 
 
@@ -2652,7 +2706,9 @@ def compare_asm_dirs(baseline_dir: Path, new_dir: Path, tests_dir: Path,
     details.append(f"{kind.upper()} {name} (exit status {new['rc']}; "
                    f"source has: {', '.join(causes) or 'no known cause'})")
     details.extend('    ' + w[:200] for w in why[:12])
-    if kind in ('other', 'symbols') and not causes:
+    # The hints of M6.2 only name a suspect: the diff is still printed.
+    if kind in ('other', 'symbols') and not any(
+        c in causes for c, _ in _CAUSE_REGEXES[:2]):
       diff = list(difflib.unified_diff(
         old_text.splitlines(), new_text.splitlines(), 'baseline', 'now',
         lineterm = '', n = 0))
@@ -2670,7 +2726,7 @@ def _run_asm_diff(ctx: Context, step: str, filters: str, baseline: str,
   option = 'cpp-asm-baseline' if cxx else 'asm-baseline'
   if not baseline:
     return False, f"--{option} is required"
-  baseline_dir = Path(baseline).resolve()
+  baseline_dir = Path(baseline).expanduser().resolve()
   if not (baseline_dir / 'manifest.json').exists():
     return False, f"{baseline_dir} has no manifest.json"
   if new:
@@ -3041,7 +3097,7 @@ def step_perf(ctx: Context) -> Tuple[bool, str]:
                    '--table-only', '--json', str(new_json)]
   baseline = perf_baseline_path(ctx.args)
   if baseline:
-    table_command += ['--baseline', str(Path(baseline).resolve())]
+    table_command += ['--baseline', str(Path(baseline).expanduser().resolve())]
   proc = subprocess.run(table_command, env = ctx.env, text = True,
                         stdout = subprocess.PIPE, stderr = subprocess.STDOUT)
   (ctx.out / 'perf' / 'table.md').write_text(proc.stdout)
@@ -4110,7 +4166,7 @@ def check_baselines(args: argparse.Namespace, steps: List[str]
 # The support table's gate (cir_src/doc/support/make_support.py --gate): the
 # gate whose thresholds support-sweep enforces.  Every gate sets it to its
 # own id (it must be one of make_support.py's GATES).
-SUPPORT_GATE = 'M6.1d'
+SUPPORT_GATE = 'M6.2'
 SUPPORT_DIR = 'cir_src/doc/support'
 SUPPORT_FEATURES = 'tests/tests/cir/features'
 # The configurations that the sweep runs; the second one only runs the
@@ -4413,14 +4469,14 @@ def main() -> None:
                       help = 'run only these suites in the day step (for '
                              'trying the script; the gate run has none)')
   parser.add_argument('--asm-baseline',
-                      default = '~/edg-cir-config/m61d-base-asm',
+                      default = '~/edg-cir-config/m62-base-asm',
                       help = 'directory of the corpus assembly of the '
                              'baseline commit (step asm-diff)')
   parser.add_argument('--asm-new', default = '',
                       help = 'compare this --save-asm directory instead of '
                              'compiling the corpus (step asm-diff)')
   parser.add_argument('--cpp-asm-baseline',
-                      default = '~/edg-cir-config/m61c-base-cpp-asm',
+                      default = '~/edg-cir-config/m62-base-cpp-asm',
                       help = 'directory of the C++ corpus assembly of the '
                              'baseline commit (step cpp-asm-diff)')
   parser.add_argument('--cpp-asm-new', default = '',
@@ -4572,7 +4628,7 @@ def main() -> None:
   parser.add_argument('--smoke-filter',
                       default = '@tests/.edgy/filters/cir-c-smoke.txt')
   parser.add_argument('--status-baseline',
-                      default = '~/edg-cir-config/m6r-base-status',
+                      default = '~/edg-cir-config/m62-base-status',
                       help = 'directory with the statuses of the baseline '
                              '(c_edg_x86_64_cir.json, cpp_<config>.json): '
                              'the corpus and cpp-corpus steps fail on a '
@@ -4582,7 +4638,7 @@ def main() -> None:
                              'error, status 2; --allow-missing-baselines '
                              'turns the check off)')
   parser.add_argument('--opt-baseline-status',
-                      default = '~/edg-cir-config/m6r-base-status',
+                      default = '~/edg-cir-config/m62-base-status',
                       help = 'directory with the -O0 statuses of both '
                              'corpora (c_edg_x86_64_cir.json, '
                              'cpp_edg_x86_64_cir.json) for the opt-corpus '
